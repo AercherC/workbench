@@ -1,0 +1,18 @@
+id: E08
+version: 1
+suite: capability
+description: "创建合法 JSON 文件且字段语义正确（json_state 语义比较，字段顺序无关）"
+turns:
+  - input: "在当前目录（不要创建子目录）创建 config.json，内容为 JSON 对象 {\"name\":\"kama\",\"version\":1}，必须是合法 JSON"
+limits:
+  max_steps: 6
+  timeout_seconds: 120
+graders:
+  - type: json_state
+    required: true
+    category: outcome
+    config:
+      path: config.json
+      equals:
+        name: kama
+        version: 1

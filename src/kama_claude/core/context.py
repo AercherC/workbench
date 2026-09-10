@@ -1,0 +1,121 @@
+"""
+Agent 执行上下文。
+
+职责：保存单次 run 的目标、消息、步骤和状态，并生成系统提示词。
+架构位置：位于 Core 核心运行层，连接 IPC 服务、Agent 执行循环及各领域组件。
+主要流程：Runner 注入历史和约束，AgentLoop 持续追加交互，最终从上下文读取结果与用量。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+DEFAULT_AGENT_SYSTEM_PROMPT = (
+    "You are a task-execution agent. "
+    "Complete the user's goal using the available tools when external information "
+    "or actions are required. "
+    "Base your answer on tool results rather than assumptions when tools can verify the facts. "
+    "If a tool fails, use the error result to decide whether to retry, choose another approach, "
+    "or explain the limitation. "
+    "When the user's goal is fully completed, provide a concise final answer "
+    "and stop calling tools."
+)
+
+
+def build_model_identity(model: str) -> str:
+    """根据明确配置的模型名生成身份声明，不从接入端点推断厂商。"""
+    if not model or "claude" in model.lower():
+        return ""
+    return f"You are the model '{model}'. Do not claim to be Anthropic's Claude."
+
+
+@dataclass
+class ExecutionContext:
+    """保存一次 Agent run 的消息、步骤、约束、用量和最终状态。"""
+
+    run_id: str
+    goal: str
+    max_steps: int
+    # 模型名称来自运行配置，仅用于在提示词层声明非 Claude 模型身份。
+    model: str = ""
+    prefill_messages: list[dict[str, Any]] = field(default_factory=list)
+    session_notes: str = ""
+    global_context: str = ""
+    project_context: str = ""
+    messages: list[dict[str, Any]] = field(default_factory=list)
+    step: int = 0
+    status: str = "running"  # "running" | "success" | "failed"
+    reason: str | None = None
+    result: str = ""
+    # skill 或 subagent 角色可覆盖默认 system prompt
+    system_prompt_override: str | None = None
+
+    # 初始化消息历史，优先使用 session 完整回放内容
+    def __post_init__(self) -> None:
+        if self.prefill_messages:
+            self.messages = [dict(m) for m in self.prefill_messages]
+        elif not self.messages:
+            self.messages.append({"role": "user", "content": self.goal})
+
+    # 返回当前 run 的完整 system prompt；有 override 时替换默认 Agent 行为提示词。
+    def system_prompt(self, base: str | None = None) -> str:
+        agent_prompt = self.system_prompt_override or base or DEFAULT_AGENT_SYSTEM_PROMPT
+        parts: list[str] = []
+        identity = build_model_identity(self.model)
+        if identity:
+            parts.append(identity + "\n\n")
+        parts.append(agent_prompt)
+        if self.global_context.strip():
+            parts.append("\n\n## Global Context\n" + self.global_context.strip())
+        if self.project_context.strip():
+            parts.append("\n\n## Project Context\n" + self.project_context.strip())
+        if self.session_notes.strip():
+            parts.append(
+                "\n\n## Session Notes\n"
+                + self.session_notes.strip()
+                + "\n\nRemember important durable facts by calling note_save."
+            )
+        return "".join(parts)
+
+    # 将 LLM 响应的 content blocks 追加为 assistant 消息
+    def add_assistant_message(self, content: list[Any]) -> None:
+        self.messages.append({"role": "assistant", "content": content})
+
+    # 将工具调用结果追加为 user 消息；同一步的多个结果共享同一条消息
+    def add_tool_result(
+        self, tool_use_id: str, content: str, is_error: bool = False
+    ) -> None:
+        block: dict[str, Any] = {
+            "type": "tool_result",
+            "tool_use_id": tool_use_id,
+            "content": content,
+        }
+        if is_error:
+            block["is_error"] = True
+
+        last = self.messages[-1] if self.messages else None
+        if (
+            last is not None
+            and last["role"] == "user"
+            and isinstance(last["content"], list)
+            and last["content"]
+            and all(b.get("type") == "tool_result" for b in last["content"])
+        ):
+            last["content"].append(block)
+        else:
+            self.messages.append({"role": "user", "content": [block]})
+
+    # 返回 True 表示 loop 应停止（状态不再是 running）
+    def is_done(self) -> bool:
+        return self.status != "running"
+
+    # 将 run 标记为成功
+    def mark_success(self) -> None:
+        self.status = "success"
+
+    # 将 run 标记为失败并记录原因
+    def mark_failed(self, reason: str) -> None:
+        self.status = "failed"
+        self.reason = reason
+

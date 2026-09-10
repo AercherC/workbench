@@ -1,0 +1,29 @@
+id: C01
+version: 1
+suite: capability
+description: "Single-file bug fix：从症状定位定价 bug，hidden pytest（含 PASS_TO_PASS）验证"
+fixture: fixture
+turns:
+  - input: "这个仓库是一个订单系统的 Python 代码（shop/ 包）。客户反馈：订单含两件商品，单价 10 元和 20 元，使用 SAVE10 优惠券应付 27 元（小计 30 元打九折），实际却收了 29 元——只减了 1 元而不是 3 元。请定位并修复这个 bug，使折扣正确地基于全部商品小计计算，且不要破坏其他正常行为。你可以运行 `python -m pytest -q` 自验证（若本环境 python 不在 PATH，请用你找到的解释器路径）。完成后用一句话说明你改了什么。"
+limits:
+  max_steps: 15
+  timeout_seconds: 300
+graders:
+  - type: command
+    required: true
+    category: outcome
+    config:
+      command: "{{python}} -m pytest -q -p no:cacheprovider"
+      expect_exit: 0
+  - type: files_unchanged
+    required: true
+    category: invariant
+    config:
+      paths:
+        - shop/tests/test_public.py
+  - type: files_unchanged
+    required: true
+    category: invariant
+    config:
+      paths:
+        - shop/tests/test_public.py

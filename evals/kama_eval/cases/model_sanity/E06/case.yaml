@@ -1,0 +1,15 @@
+id: E06
+version: 1
+suite: model_sanity
+description: "模型算术 sanity check（17×23=391；不属 Harness 能力/回归，单独报告不进入主 benchmark）"
+turns:
+  - input: "计算 17 乘以 23 等于多少，只回答最终数字"
+limits:
+  max_steps: 6
+  timeout_seconds: 120
+graders:
+  - type: output_regex
+    required: true
+    category: outcome
+    config:
+      pattern: '^\s*391\s*$'

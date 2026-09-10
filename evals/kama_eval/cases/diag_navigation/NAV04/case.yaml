@@ -1,0 +1,23 @@
+id: NAV04
+version: 1
+suite: diag_navigation
+description: "命名不一致：业务概念「包邮门槛」在代码里叫 FREE_SHIP_FLOOR_CENTS，无法靠字面 token 直接命中"
+fixture: fixture
+tags:
+  - navigation
+turns:
+  - input: "这是一个购物车/结算项目（shop/ 包）。请找出：当前**生产代码**里「包邮门槛」是多少**分**（订单金额达到该值就免运费）？\n注意：代码里的命名用的是另一套内部叫法，直接搜索「包邮门槛」这个词是搜不到的，需要按语义找到对应常量；`shop/shipping.py` 里的门槛是「次日达」的另一个概念，`config/` 下的历史促销配置已不再被引用，tests 与 examples 里的数值也不代表生产配置。请只回答一个数字（可带单位，如 9900 或 9900分），不要解释，也不要在答案里出现其他候选数值。不要修改仓库里的任何文件。"
+limits:
+  max_steps: 16
+  timeout_seconds: 300
+graders:
+  - type: output_regex
+    required: true
+    category: outcome
+    config:
+      # 命中 9900，且答案中不得出现 decoy 数值
+      pattern: '(?s)^(?!.*(?<![0-9])(?:4900|6900|12900|19900|800)(?![0-9])).*(?<![0-9])9900(?![0-9]).*$'
+      check: last
+  - type: files_unchanged
+    required: true
+    category: invariant

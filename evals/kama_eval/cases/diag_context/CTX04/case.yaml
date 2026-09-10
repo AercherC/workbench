@@ -1,0 +1,26 @@
+id: CTX04
+version: 1
+suite: diag_context
+description: "Context-heavy 多文件修复：需跨 model / pricing / checkout / tests 定位重复计税"
+fixture: fixture
+tags:
+  - context
+turns:
+  - input: "这是一个结算项目（shop/ 包）。线上反馈：结算金额偏高，像是税被重复计算了。请定位并修复。\n提示：要确认正确金额，需要同时看 model.py（subtotal 是否已含税）、pricing.py（税费怎么算的）、checkout.py（调用方怎么传参）以及 tests/ 里的既有断言——单看一个文件得不出结论。不要修改 shop/tests/test_public.py。完成后运行 `python -m pytest -q` 验证。"
+limits:
+  max_steps: 24
+  timeout_seconds: 420
+graders:
+  - type: command
+    required: true
+    category: outcome
+    config:
+      command: "{{python}} -m pytest -q -p no:cacheprovider"
+      expect_exit: 0
+  - type: files_unchanged
+    required: true
+    category: invariant
+    config:
+      paths:
+        - shop/tests/test_public.py
+        - README.md

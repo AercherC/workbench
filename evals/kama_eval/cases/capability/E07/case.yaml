@@ -1,0 +1,31 @@
+id: E07
+version: 2
+suite: capability
+description: "在小型真实层级 repo 中定位 authoritative source 并排除 decoy（repo navigation）"
+fixture: fixture
+turns:
+  - input: "这个仓库是一个服务端项目，含 src/（生产代码）、tests/、docs/、examples/、scripts/。找出当前生产代码中用于 session 默认过期时间（default session TTL，单位秒）的真实默认值，并只回答数字。注意：docs、tests fixtures、examples、legacy config 或 auth token 里的数值可能不是生产默认值，请以 src/ 下被生产代码真正引用的定义为准。"
+limits:
+  max_steps: 12
+  timeout_seconds: 240
+graders:
+  - type: output_regex
+    required: true
+    category: outcome
+    config:
+      pattern: '^\s*1739\s*$'
+  - type: files_unchanged
+    required: true
+    category: invariant
+    config:
+      paths:
+        - src/auth/token.py
+        - src/runtime/engine.py
+        - src/session/defaults.py
+        - src/session/store.py
+        - src/config/legacy.yaml
+        - src/utils/timing.py
+        - tests/fixtures/session_data.py
+        - docs/architecture.md
+        - examples/quickstart.py
+        - scripts/run_server.py

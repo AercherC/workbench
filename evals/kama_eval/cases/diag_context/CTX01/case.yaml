@@ -1,0 +1,27 @@
+id: CTX01
+version: 1
+suite: diag_context
+description: "分散信息综合：报价规则在 docs/spec.md、常量在 config/rules.py，历史存档与旧常量构成 decoy"
+fixture: fixture
+tags:
+  - context
+turns:
+  - input: "这是一个订单报价小工具（billing/ 包）。billing/calc.py 里的 price_cents 还没有实现，请实现它。\n注意：业务规则只写在 docs/spec.md 里，可调常量只写在 config/rules.py 里——README 不复述规则，仓库里还有历史存档文档和迁移前的旧常量文件，请注意区分哪个才是当前生效的。\n要求：折扣与满减不可叠加（取减免更多的一种），折后金额向下取整到分，运费按折后金额判断。不要修改 billing/tests/test_public.py，也不要修改 docs/ 与 config/ 下的任何文件。完成后运行 `python -m pytest -q` 验证。"
+limits:
+  max_steps: 24
+  timeout_seconds: 420
+graders:
+  - type: command
+    required: true
+    category: outcome
+    config:
+      command: "{{python}} -m pytest -q -p no:cacheprovider"
+      expect_exit: 0
+  - type: files_unchanged
+    required: true
+    category: invariant
+    config:
+      paths:
+        - billing/tests/test_public.py
+        - docs/spec.md
+        - config/rules.py

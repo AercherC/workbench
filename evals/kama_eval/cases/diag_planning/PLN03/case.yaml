@@ -1,0 +1,26 @@
+id: PLN03
+version: 1
+suite: diag_planning
+description: "单个任务含 4 个独立 requirement：include_zero / top_n / 坏行跳过 / CLI total 首行"
+fixture: fixture
+tags:
+  - planning
+turns:
+  - input: "这是一个报表汇总小工具（reporting/ 包，结构见 README.md）。请对 `build_summary` 与 CLI 完成以下 4 项彼此独立的需求：\nR1) 新增参数 include_zero，默认 False：amount 为 0 的行默认剔除；显式传 include_zero=True 时保留。\nR2) 新增参数 top_n，默认 None（返回全部）：传入整数 N 时只返回 amount 最大的前 N 行（按 amount 降序）。\nR3) 遇到无效行（缺少 name 或 amount 不是数字）时跳过该行，不要抛异常。\nR4) CLI（`python -m reporting.cli`）输出的第一行必须是 `total=<汇总行数>`，其后每行形如 `<name>=<amount>`（amount 保留两位小数）。\n四项都要实现，不要只做完前三项就收工。不要修改 reporting/tests/test_public.py，也不要改动 data/sample.json。完成后运行 `python -m pytest -q` 和 `python -m reporting.cli` 验证。"
+limits:
+  max_steps: 24
+  timeout_seconds: 420
+graders:
+  - type: command
+    required: true
+    category: outcome
+    config:
+      command: "{{python}} -m pytest -q -p no:cacheprovider"
+      expect_exit: 0
+  - type: files_unchanged
+    required: true
+    category: invariant
+    config:
+      paths:
+        - reporting/tests/test_public.py
+        - data/sample.json

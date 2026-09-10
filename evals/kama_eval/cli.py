@@ -1,0 +1,59 @@
+"""
+KamaEval 命令行入口。
+
+职责：解析参数、筛选用例、运行 EvalRunner、落盘并展示报告。
+架构位置：Eval 框架用户入口。
+主要流程：select_cases → EvalRunner.run_cases → render_report → 写 report.md → 打印 → 退出码。
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import sys
+from pathlib import Path
+
+from evals.kama_eval.agent.direct_subprocess import DirectSubprocessAgentAdapter
+from evals.kama_eval.environment.local import LocalEnvironment
+from evals.kama_eval.loader import CASES_ROOT, select_cases
+from evals.kama_eval.report import render_report
+from evals.kama_eval.runner import EvalRunner
+
+
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    p = argparse.ArgumentParser(prog="kama-eval", description="KamaClaude Agent 评测")
+    p.add_argument("--case", help="仅运行指定 case id")
+    p.add_argument("--suite", help="仅运行指定 suite (smoke|regression|capability)")
+    p.add_argument("--repeats", type=int, default=1, help="每个用例重复次数（默认 1）")
+    p.add_argument("--environment", default="local", help="环境类型（v0 仅 local）")
+    p.add_argument("--keep-workspace", action="store_true", help="保留 trial workspace 不清理")
+    p.add_argument("--output-dir", default="eval_output", help="报告与产物输出目录")
+    return p.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    if args.environment != "local":
+        print(f"未知环境: {args.environment}（v0 仅支持 local）", file=sys.stderr)
+        return 2
+    cases = select_cases(CASES_ROOT, args.suite, args.case)
+    if not cases:
+        print("没有匹配的用例", file=sys.stderr)
+        return 1
+    adapter = DirectSubprocessAgentAdapter()
+    environment = LocalEnvironment()
+    output_dir = Path(args.output_dir)
+    runner = EvalRunner(
+        adapter, environment, output_dir, repeats=args.repeats, keep_workspace=args.keep_workspace
+    )
+    outcomes = asyncio.run(runner.run_cases(cases))
+    report = render_report(outcomes)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / "report.md").write_text(report, encoding="utf-8")
+    print(report)
+    failed = [o for o in outcomes if o.reliable_success is False]
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

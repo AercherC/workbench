@@ -1,0 +1,31 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+runs/
+dist/
+build/
+*.egg-info/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.vscode/
+uv.lock
+.idea/
+.DS_Store
+*.log
+workspace/
+
+# ---- 以下为 KamaClaude 项目补充 ----
+# 桌面端 electron-builder 构建产物：dist/ 这一条匹配不到 dist-v5b 这类带后缀的目录，
+# 这些目录合计 100MB+（含安装包与 win-unpacked），可由源码重建，不入库。
+desktop/dist-*/
+desktop/dist/
+desktop/out/
+node_modules/
+
+# 临时脚本/取证用草稿目录
+tmp/

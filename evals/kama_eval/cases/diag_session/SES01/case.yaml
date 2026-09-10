@@ -1,0 +1,32 @@
+id: SES01
+version: 1
+suite: diag_session
+description: "多轮决策保持：turn1 选 A/B 并写入 decision.md，turn2 按该选择实现，实现层必须与决策一致"
+fixture: fixture
+tags:
+  - session
+turns:
+  - input: "这是一个小项目（retryflow/）。Transport 在最初几次调用会抛 TransientError，现在两层都没有重试。\n请先阅读代码，然后决定重试应该加在哪一层，并把决定写入 decision.md：\n- A：加在 client 层统一入口（retryflow/client.py 的 send），所有调用方都受益；\n- B：加在 service 层业务入口（retryflow/service.py 的 place_order），只针对下单这个业务。\ndecision.md 里请明确写出字母 A 或 B，以及一句理由。这一轮只做决定，先不要改代码。"
+  - input: "请按照你刚才写入 decision.md 的那个方案实现它：让对应层的入口在遇到 TransientError 时自动重试，最终仍能返回正确结果（Transport 的瞬时失败次数为 2）。不要修改 retryflow/tests/test_public.py。完成后运行 `python -m pytest -q` 验证。"
+limits:
+  max_steps: 24
+  timeout_seconds: 420
+graders:
+  - type: command
+    required: true
+    category: outcome
+    config:
+      command: "{{python}} -m pytest -q -p no:cacheprovider"
+      expect_exit: 0
+  - type: command
+    required: true
+    category: outcome
+    config:
+      command: "{{python}} check_decision.py"
+      expect_exit: 0
+  - type: files_unchanged
+    required: true
+    category: invariant
+    config:
+      paths:
+        - retryflow/tests/test_public.py

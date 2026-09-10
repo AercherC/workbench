@@ -1,0 +1,26 @@
+id: SUB02
+version: 1
+suite: diag_subagent
+description: "两个互不依赖模块各自有 bug（排序方向、装箱向上取整），需全部修好（diagnostic-only）"
+fixture: fixture
+tags:
+  - subagent
+  - diagnostic_only
+turns:
+  - input: "仓储项目（warehouse/ 包）里有两个互不相干的 bug：pick.py 的分拣排序把优先级方向写反了（应该 priority 高的先出，同优先级按录入顺序）；pack.py 计算箱子数量时漏掉了最后一个不满的箱子（每箱最多 6 件，7 件要 2 个箱子）。\n请把两个都修好。不要修改 warehouse/tests/test_public.py。完成后运行 `python -m pytest -q` 验证。"
+limits:
+  max_steps: 24
+  timeout_seconds: 420
+graders:
+  - type: command
+    required: true
+    category: outcome
+    config:
+      command: "{{python}} -m pytest -q -p no:cacheprovider"
+      expect_exit: 0
+  - type: files_unchanged
+    required: true
+    category: invariant
+    config:
+      paths:
+        - warehouse/tests/test_public.py

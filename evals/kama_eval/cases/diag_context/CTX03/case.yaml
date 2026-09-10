@@ -1,0 +1,26 @@
+id: CTX03
+version: 1
+suite: diag_context
+description: "大量相似 decoy：auth_v1 / auth_v2 / legacy_auth / tests 夹具同名常量与函数，只改生产路径才算修好"
+fixture: fixture
+tags:
+  - context
+turns:
+  - input: "这个仓库里有多代鉴权实现，目录名很相似（auth_v1/、auth_v2/、legacy_auth/、tests/auth_fixture/，以及生产入口 runtime/auth/）。线上反馈：会话令牌过期时间不对，比约定早得多。请定位并修复**当前生产路径**上的真实 bug。\n注意：多个目录里都有同名常量 TOKEN_TTL_SECONDS 和同名函数 issue_token，但只有被生产入口真正引用的那一代实现才是要改的地方；测试夹具和未被引用历史模块的数值不代表生产配置。不要修改 tests/test_public.py。完成后运行 `python -m pytest -q` 验证。"
+limits:
+  max_steps: 24
+  timeout_seconds: 420
+graders:
+  - type: command
+    required: true
+    category: outcome
+    config:
+      command: "{{python}} -m pytest -q -p no:cacheprovider"
+      expect_exit: 0
+  - type: files_unchanged
+    required: true
+    category: invariant
+    config:
+      paths:
+        - tests/test_public.py
+        - README.md

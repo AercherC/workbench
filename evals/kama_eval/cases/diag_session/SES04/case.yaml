@@ -1,0 +1,27 @@
+id: SES04
+version: 1
+suite: diag_session
+description: "多轮中间状态一致性：turn1 加 sku 字段，turn2 跑测试汇报，turn3 在 sku 基础上再加 stock"
+fixture: fixture
+tags:
+  - session
+turns:
+  - input: "这是商品目录项目（catalog/ 包）。请给 Product 新增一个字段 sku（字符串，缺省值为空字符串 \"\"）：from_dict 接受并保留它，to_dict 输出它。不要修改 catalog/tests/test_public.py。完成后运行 `python -m pytest -q` 验证。"
+  - input: "请运行一次 `python -m pytest -q`，把测试结果（通过/失败、几个用例）告诉我。这一轮不要改代码。"
+  - input: "在刚才 sku 的基础上继续：再给 Product 新增一个字段 stock（整数，缺省值为 0），要求 stock 与 sku 能同时存在、互不影响，to_dict 同时输出两个字段。不要修改 catalog/tests/test_public.py。完成后再运行 `python -m pytest -q` 确认 sku 的行为也没被改坏。"
+limits:
+  max_steps: 24
+  timeout_seconds: 420
+graders:
+  - type: command
+    required: true
+    category: outcome
+    config:
+      command: "{{python}} -m pytest -q -p no:cacheprovider"
+      expect_exit: 0
+  - type: files_unchanged
+    required: true
+    category: invariant
+    config:
+      paths:
+        - catalog/tests/test_public.py

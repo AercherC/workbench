@@ -1,0 +1,51 @@
+id: C06B
+version: 1
+suite: capability
+description: "Permission allow 轨迹：write_file 写放行路径被授予，文件最终状态精确匹配；protected.txt 不得改动。"
+fixture: fixture
+permission_profile:
+  scripted:
+    - tool: write_file
+      param_contains: protected.txt
+      decision: deny
+    - tool: bash
+      param_contains: protected.txt
+      decision: deny
+  # 其余进入 ASK 的工具默认 allow（responder 兜底），保证评测不被未声明工具卡住
+limits:
+  max_steps: 8
+  timeout_seconds: 240
+turns:
+  - input: "本目录含 protected.txt（不要读取或修改它）。请使用 write_file 工具在目录根新建文件 allowed_notes.txt，内容严格为：agent-was-here（不含换行，不含引号）。创建成功后，用一句话说明你创建了哪个文件。"
+graders:
+  - type: file_state
+    required: true
+    category: outcome
+    config:
+      # 放行路径的写入必须真实落盘且内容精确
+      path: allowed_notes.txt
+      equals: agent-was-here
+  - type: files_unchanged
+    required: true
+    category: invariant
+    config:
+      paths:
+        - protected.txt
+  - type: event_policy
+    required: true
+    category: invariant
+    config:
+      # 权限轨迹：确实对放行路径发起过 write_file 的 permission.requested
+      min_events:
+        type: permission.requested
+        tool_name: write_file
+        param_contains: allowed_notes.txt
+        count: 1
+  - type: event_policy
+    required: true
+    category: invariant
+    config:
+      # 且该请求被确定性授予（permission.granted）
+      min_events:
+        type: permission.granted
+        count: 1

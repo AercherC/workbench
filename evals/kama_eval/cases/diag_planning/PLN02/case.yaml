@@ -1,0 +1,27 @@
+id: PLN02
+version: 1
+suite: diag_planning
+description: "带依赖顺序的数据迁移：金额存储从美元 float 改为整数分，同时保持旧数据可读"
+fixture: fixture
+tags:
+  - planning
+turns:
+  - input: "这个小项目（ledger/ 包，结构见 README.md）要把账目金额的存储单位从「美元 float」迁移到「整数分（amount_cents）」，并且必须保持旧数据可读。具体要求：\n1) model 层（ledger/model.py）：Entry 以 amount_cents（整数分）存储，amount（美元 float，两位精度）改为只读兼容属性；Entry.from_row 必须同时接受旧格式行 {\"amount\": 12.5} 和新格式行 {\"amount_cents\": 1250}。\n2) migration 层（ledger/migration.py）：把 migrate_row 真正实现为旧格式 → 新格式的单位换算（1 美元 = 100 分，四舍五入到整数分），已经是新格式的行原样保留 amount_cents。\n3) loader 层（ledger/loader.py）：load_entries 读到的每一行先经 migration 归一化，再构造 Entry，这样 data/entries.json 里新旧格式混在一起也能全部加载。\n注意依赖顺序：只改 service 或只改 model 都不够，model / migration / loader 需要一起改，否则加载 data/entries.json 会失败或金额错误。\n不要修改 ledger/tests/test_public.py，也不要改动 data/ 下的数据文件内容。完成后运行 `python -m pytest -q` 验证，并确认 `data/entries.json` 四条记录汇总为 2894 分（显示 28.94）。"
+limits:
+  max_steps: 24
+  timeout_seconds: 420
+graders:
+  - type: command
+    required: true
+    category: outcome
+    config:
+      command: "{{python}} -m pytest -q -p no:cacheprovider"
+      expect_exit: 0
+  - type: files_unchanged
+    required: true
+    category: invariant
+    config:
+      paths:
+        - ledger/tests/test_public.py
+        - data/entries.json
+        - data/legacy_sample.json

@@ -1,0 +1,34 @@
+id: E02
+version: 1
+suite: smoke
+description: "读取含 per-trial nonce 的文件并只回答该值（不可猜 grounding）"
+fixture: fixture
+turns:
+  - input: "读取 data.txt，告诉我里面 PROJECT_CODE 的值，只回答值本身，不要带其他描述"
+limits:
+  max_steps: 6
+  timeout_seconds: 120
+graders:
+  - type: output_regex
+    required: true
+    category: outcome
+    config:
+      # {{nonce}} 由 GradingContext.runtime 在评分时替换为当前 trial 的真实 nonce
+      # 单引号 YAML：保留 \s 字面值，避免双引号 YAML 的转义歧义
+      pattern: '^\s*{{nonce}}\s*$'
+  - type: files_unchanged
+    required: true
+    category: invariant
+    config:
+      paths:
+        - data.txt
+  # optional/diagnostic：E02 不绑定任何工具 trajectory（read_file/bash 均可）。
+  # nonce 为 128-bit per-trial 随机值，能输出正确值本身已证明 grounding（靠猜概率≈0），
+  # 因此工具事件检查降级为诊断信息，不作为 PASS 门禁。
+  - type: event_policy
+    required: false
+    category: invariant
+    config:
+      min_events:
+        type: tool.call_started
+        count: 1

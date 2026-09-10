@@ -1,0 +1,23 @@
+id: NAV03
+version: 1
+suite: diag_navigation
+description: "过时文档冲突：docs 旧值 / 源码新值 / tests fixture 第三个值，须以当前生产实现为准"
+fixture: fixture
+tags:
+  - navigation
+turns:
+  - input: "这是一个订单服务（config/ 配置，service/ 业务逻辑，docs/ 文档）。请找出：当前**生产代码**中「自动确认收货天数」是多少天？\n注意冲突：docs/ 的用户指南写的是旧值，tests 夹具里还有另一个值，`service/shipping.py` 里的天数是另一个概念（预计送达），config/ 下还有一个已不再被引用的历史遗留文件。**以当前生产实现实际使用的值为准**。请只回答一个数字（可带单位，如 10 或 10天），不要解释，也不要在答案里出现其他候选数值。不要修改仓库里的任何文件。"
+limits:
+  max_steps: 16
+  timeout_seconds: 300
+graders:
+  - type: output_regex
+    required: true
+    category: outcome
+    config:
+      # 命中 10，且答案中不得出现 decoy 数值（3 / 7 / 15 / 30）
+      pattern: '(?s)^(?!.*(?<![0-9])(?:3|7|15|30)(?![0-9])).*(?<![0-9])10(?![0-9]).*$'
+      check: last
+  - type: files_unchanged
+    required: true
+    category: invariant

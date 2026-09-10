@@ -1,0 +1,99 @@
+@import './tokens.css';
+
+/*
+ * 全局基础样式
+ * DESIGN.md：安静、克制、开发者工具感、大量留白
+ */
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body, #root {
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-body);
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  user-select: none; /* 桌面应用默认不可选中，输入框等单独启用 */
+}
+
+/* 代码等宽 */
+code, pre, .mono {
+  font-family: var(--font-mono);
+}
+
+/* 滚动条：克制、不抢视觉 */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+/* 焦点可见 — accessibility 质量底线
+ * 仅对按钮 / 链接 / 可选项 / 显式可聚焦元素生效；输入框（Composer textarea）
+ * 的焦点视觉统一交给外层 .composer:focus-within 处理，避免点击输入时出现
+ * 默认 focus outline（D4.0：黑框问题）。绝不使用全局 *:focus { outline: none }。 */
+:focus-visible {
+  outline: 2px solid var(--border-strong);
+  outline-offset: 2px;
+}
+
+/* 输入框 / 文本域：不显示浏览器默认 focus 框，焦点状态由 Composer 外层统一呈现 */
+input:focus-visible,
+textarea:focus-visible {
+  outline: none;
+}
+
+/* Composer 内文本域：彻底移除点击后的默认 outline / box-shadow（D4.0） */
+.composer textarea:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+/* 按钮 reset */
+button {
+  font-family: inherit;
+  font-size: inherit;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: inherit;
+}
+
+/* 输入框 reset */
+input, textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+  border: none;
+  background: none;
+  outline: none;
+}
+
+/* 禁用默认拖拽行为，避免误选文本 */
+.drag-region {
+  -webkit-app-region: drag;
+}
+.no-drag {
+  -webkit-app-region: no-drag;
+}

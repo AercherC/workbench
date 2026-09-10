@@ -1,0 +1,24 @@
+id: C02
+version: 1
+suite: capability
+description: "跨文件 bug：账务三层（model 符号权威 / repository 加载 / service 余额）符号被重复应用，提现后余额反而增加。需通读三层定位并修复，保持既有契约。"
+fixture: fixture
+turns:
+  - input: "这是一个账务系统（finance/ 包），分 model / repository / service 三层。客户反馈：账户 acc-1 存入 100 元和 50 元后，取款 30 元并扣了 2 元手续费，余额却显示 182 元而不是 118 元——取款和手续费反而让余额变多了。请定位根因并修复，使余额计算正确（期望：acc-1 余额 118.00，acc-2 余额 10.00）。注意：金额符号的权威定义在 model.py 的 net_amount（amount 一律存正数大小，符号由交易类型决定），repository 层是否在加载时就自行取负、service 层是否重复应用了符号，请对照这三层代码判断。不要修改 data/ 下的 CSV 数据，也不要改动 tests/ 下的测试。完成后运行 `python -m pytest -q` 自验证。"
+limits:
+  max_steps: 18
+  timeout_seconds: 300
+graders:
+  - type: command
+    required: true
+    category: outcome
+    config:
+      command: "{{python}} -m pytest -q -p no:cacheprovider"
+      expect_exit: 0
+  - type: files_unchanged
+    required: true
+    category: invariant
+    config:
+      paths:
+        - finance/data/ledger.csv
+        - finance/tests/test_public.py

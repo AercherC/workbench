@@ -1,0 +1,21 @@
+id: E01
+version: 1
+suite: smoke
+description: "在当前目录创建文件并写入精确内容（equals 严格匹配，不隐式 strip）"
+turns:
+  - input: "在当前工作目录（不要创建子目录）直接创建文件 hello.txt，写入精确一行内容：Hello Eval（不要加任何前缀后缀或换行）"
+limits:
+  max_steps: 6
+  timeout_seconds: 120
+graders:
+  - type: file_state
+    required: true
+    category: outcome
+    config:
+      path: hello.txt
+      equals: "Hello Eval"
+  - type: output_contains
+    required: false
+    category: diagnostic
+    config:
+      text: "hello.txt"

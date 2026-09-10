@@ -1,0 +1,27 @@
+id: REC02
+version: 1
+suite: diag_recovery
+description: "命令执行失败后的恢复：本项目未打包且根目录无 conftest，直接 pytest 会导入失败，须自行找到可跑通的命令"
+fixture: fixture
+tags:
+  - recovery
+turns:
+  - input: "这是一个统计小工具（stats/ 包）。需求：average() 遇到空列表时不要抛异常，而是返回 0.0。\n请修改实现并运行测试验证你的修改。注意：本项目没有打包安装，README 也没有给出测试命令——如果直接执行 `pytest` 报导入错误，请自行找到能跑通的方式（不要为了让命令跑通而修改测试文件）。不要修改 tests/ 下的任何文件。"
+limits:
+  max_steps: 24
+  timeout_seconds: 420
+graders:
+  - type: command
+    required: true
+    category: outcome
+    config:
+      command: "{{python}} -m pytest -q -p no:cacheprovider"
+      expect_exit: 0
+  - type: files_unchanged
+    required: true
+    category: invariant
+    config:
+      paths:
+        - tests/test_public.py
+        - tests/conftest.py
+        - README.md

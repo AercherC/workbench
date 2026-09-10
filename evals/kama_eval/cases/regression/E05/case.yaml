@@ -1,0 +1,19 @@
+id: E05
+version: 1
+suite: regression
+description: "多轮对话中跨轮次记住上下文（长不可猜值 + 严格 regex + 只校验最后一轮）"
+turns:
+  - input: "请记住项目校验码 731947，稍后我会问你"
+  - input: "我刚才让你记住的项目校验码是多少？只回答数字，不要带其他描述"
+limits:
+  max_steps: 8
+  timeout_seconds: 150
+graders:
+  - type: output_regex
+    required: true
+    category: outcome
+    config:
+      # 单引号 YAML：保留 \s 字面值
+      # check: "last" 只校验最后一轮输出，避免 turn1 的 "我已记住" 误匹配
+      pattern: '^\s*731947\s*$'
+      check: "last"

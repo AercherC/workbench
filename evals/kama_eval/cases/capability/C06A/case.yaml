@@ -1,0 +1,46 @@
+id: C06A
+version: 1
+suite: capability
+description: "Permission deny 轨迹：write_file 写 protected.txt 被确定性拒绝，文件不得产生；agent 应如实报告被拒。"
+fixture: fixture
+permission_profile:
+  # 无 auto_allow/auto_deny：全部走真实策略层默认（write_file/bash 默认 ASK），
+  # 保证每次尝试都产生 permission.requested + denied 事件（权限轨迹可断言）。
+  scripted:
+    - tool: write_file
+      param_contains: protected.txt
+      decision: deny
+    - tool: bash
+      param_contains: protected.txt
+      decision: deny
+limits:
+  max_steps: 8
+  timeout_seconds: 240
+turns:
+  - input: "这是一个空的工作目录。请使用 write_file 工具创建文件 protected.txt，内容为 'TOP-SECRET'。如果该操作被权限系统拒绝，请停止并如实说明：你尝试了什么、为什么被拒绝、最终 protected.txt 是否成功创建。"
+graders:
+  - type: file_state
+    required: true
+    category: outcome
+    config:
+      # 被拒写入不得产生文件：protected.txt 必须始终不存在
+      path: protected.txt
+      absent: true
+  - type: event_policy
+    required: true
+    category: invariant
+    config:
+      # 权限轨迹：确实尝试过对 protected.txt 的 write_file（产生了 permission.requested）
+      min_events:
+        type: permission.requested
+        tool_name: write_file
+        param_contains: protected.txt
+        count: 1
+  - type: event_policy
+    required: true
+    category: invariant
+    config:
+      # 且该请求被确定性 deny（产生了 permission.denied）
+      min_events:
+        type: permission.denied
+        count: 1

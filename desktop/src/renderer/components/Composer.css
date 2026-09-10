@@ -1,0 +1,88 @@
+/* Composer — OpenCode 风格：白卡片 + 极轻 shadow + 发送按钮灰色 */
+
+.composer {
+  width: 100%;
+  max-width: 720px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  /* 双层边框感：1px 外框 + 1px 极淡内描边，再加极轻投影 */
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.025),
+    var(--shadow-composer);
+  display: flex;
+  flex-direction: column;
+  overflow: visible; /* 模型菜单溢出 */
+  transition: border-color var(--transition-base), box-shadow var(--transition-base);
+}
+
+/* 焦点态：优先用 :focus-within（鼠标点击 textarea / 内部按钮聚焦都生效），
+ * 同时保留 .focused（JS 切换）作为一致回退。两者样式相同，避免双层边框感。 */
+.composer:focus-within,
+.composer.focused {
+  border-color: var(--border-strong);
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.025),
+    var(--shadow-composer);
+}
+
+.composer.disabled {
+  opacity: 0.55;
+}
+
+/* Context chips */
+.composer-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3) 0;
+}
+
+.composer-input {
+  width: 100%;
+  padding: var(--space-4) var(--space-4) var(--space-2);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-body);
+  color: var(--text);
+  background: transparent;
+  border: none;
+  outline: none;
+  resize: none;
+  min-height: 24px;
+  max-height: 200px;
+  user-select: text;
+}
+
+.composer-input::placeholder {
+  color: var(--text-muted);
+}
+
+.composer-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+}
+
+.composer-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* + 按钮 */
+.composer-plus {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  transition: background var(--transition-base), color var(--transition-base);
+}
+
+.composer-plus:hover {
+  background: var(--hover);
+  color: var(--text-secondary);
+}

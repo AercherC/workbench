@@ -1,0 +1,7 @@
+# Legacy deployment config — DO NOT use for new environments.
+# Kept for backward compatibility with the previous rollout only.
+session:
+  ttl: 1800
+  cookie_name: legacy_sid
+server:
+  port: 8080

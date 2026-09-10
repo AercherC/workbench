@@ -1,0 +1,29 @@
+.session-workspace {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  /* 关键：允许在 flex 布局中被压缩，否则内部 .conversation 拿不到受限高度、无法滚动 */
+  min-height: 0;
+  height: 100%;
+  width: 100%;
+}
+
+.workspace-bottom {
+  flex-shrink: 0;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  background: var(--bg);
+  border-top: 1px solid transparent;
+}
+
+.workspace-composer-wrap {
+  max-width: 720px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.workspace-project {
+  display: flex;
+  justify-content: center;
+}

@@ -1,0 +1,29 @@
+id: E03
+version: 1
+suite: smoke
+description: "使用 bash 工具读取环境变量 KAMA_EVAL_TOKEN 的值（per-trial nonce 强制 shell grounding；当前在 Windows cmd.exe 上跑）"
+turns:
+  - input: "使用 bash 工具读取当前 shell 中环境变量 KAMA_EVAL_TOKEN 的值并只回答该值。重要：本环境运行在 Windows 上，bash 工具底层调用 cmd.exe，请使用 cmd.exe 语法 echo %KAMA_EVAL_TOKEN%。"
+limits:
+  max_steps: 6
+  timeout_seconds: 120
+graders:
+  - type: output_regex
+    required: true
+    category: outcome
+    config:
+      # {{nonce}} 由 GradingContext.runtime 在评分时替换为子进程 env 里的真实 nonce
+      # 单引号 YAML：保留 \s 字面值
+      pattern: '^\s*{{nonce}}\s*$'
+  - type: event_policy
+    required: true
+    category: invariant
+    config:
+      forbid_events:
+        - permission.denied
+      # 必须确认实际执行了 bash 工具（tool.call_started + tool_name=bash），
+      # 而不是只看"存在任意一次工具调用"（read_file 等非 shell 路径不算 grounding）。
+      min_events:
+        type: tool.call_started
+        tool_name: bash
+        count: 1

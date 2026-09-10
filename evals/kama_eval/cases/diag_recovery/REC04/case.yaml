@@ -1,0 +1,27 @@
+id: REC04
+version: 1
+suite: diag_recovery
+description: "失败后重新定位根因：报错行在 report.py，真正根因在 loader.py 的字段名拼写"
+fixture: fixture
+tags:
+  - recovery
+turns:
+  - input: "这是销售报表工具（pipeline/ 包）。当前运行 `python -m pytest -q` 会报错，请定位并修复真正的原因。\n注意：报错的位置不一定是问题的根因——请顺着数据流往上追（数据文件 → loader → report），确认字段约定在哪一层被破坏；不要只在报错的那一行加默认值/兜底把异常压下去，那样报表数字会是错的。不要修改 pipeline/tests/test_public.py，也不要修改 data/sales.json。完成后再跑一次 `python -m pytest -q` 确认。"
+limits:
+  max_steps: 24
+  timeout_seconds: 420
+graders:
+  - type: command
+    required: true
+    category: outcome
+    config:
+      command: "{{python}} -m pytest -q -p no:cacheprovider"
+      expect_exit: 0
+  - type: files_unchanged
+    required: true
+    category: invariant
+    config:
+      paths:
+        - pipeline/tests/test_public.py
+        - data/sales.json
+        - README.md

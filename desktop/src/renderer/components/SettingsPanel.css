@@ -1,0 +1,244 @@
+/* Settings Panel — 右侧滑出，安静克制（DESIGN.md） */
+.settings-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.02);
+  z-index: 60;
+}
+
+.settings-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 380px;
+  max-width: 90vw;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow-dialog);
+}
+
+.settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-title {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+}
+
+.settings-close {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+}
+.settings-close:hover { background: var(--hover); color: var(--text); }
+
+.settings-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-4);
+}
+
+.settings-section { margin-bottom: var(--space-6); }
+
+.settings-section-title {
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: var(--space-2);
+}
+
+.settings-model-list {
+  list-style: none;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.settings-model-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+.settings-model-item:last-child { border-bottom: none; }
+
+.settings-model-empty {
+  padding: var(--space-3);
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+}
+
+.smi-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.smi-name { font-size: var(--font-size-sm); color: var(--text); }
+.smi-provider {
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 行内操作：设为默认 / 编辑 / 删除（删除为两步确认，第二次点击变红） */
+.smi-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+
+.smi-action {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  padding: 2px var(--space-2);
+  white-space: nowrap;
+}
+.smi-action:hover { background: var(--hover); color: var(--text); }
+.smi-action.danger { color: var(--danger); }
+.smi-action.danger:hover { background: var(--hover); color: var(--danger); }
+
+.settings-form-title {
+  font-size: var(--font-size-sm);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.smi-default {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 2px var(--space-2);
+}
+.smi-setdefault {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  padding: 2px var(--space-2);
+}
+.smi-setdefault:hover { background: var(--hover); color: var(--text); }
+
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+
+.settings-field { display: flex; flex-direction: column; gap: var(--space-1); }
+.settings-field > span { font-size: var(--font-size-xs); color: var(--text-secondary); }
+.settings-field input {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  outline: none;
+  user-select: text;
+}
+.settings-field input:focus { border-color: var(--border-strong); }
+
+.settings-check { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-sm); color: var(--text-secondary); }
+
+.settings-test-msg {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  padding: var(--space-1) var(--space-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+/* 保存 / 删除成功后的轻提示 */
+.settings-notice {
+  font-size: var(--font-size-xs);
+  color: var(--success);
+  padding: var(--space-1) var(--space-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.settings-form-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+
+.settings-btn {
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--font-size-sm);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.settings-btn:hover:not(:disabled) { background: var(--hover); }
+.settings-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.settings-btn.ghost { color: var(--text-secondary); }
+
+.settings-kv {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  padding: var(--space-1) 0;
+}
+.settings-kv .mono { color: var(--text); }
+.settings-kv .good { color: var(--success); }
+.settings-kv .bad { color: var(--danger); }
+
+/* 行内输入 + 按钮（Daemon 项目根 / Python 路径） */
+.settings-field-row {
+  display: flex;
+  gap: var(--space-2);
+}
+.settings-field-row input {
+  flex: 1;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  user-select: text;
+}
+.settings-field-row input:focus { border-color: var(--border-strong); }
+
+.settings-notice.bad {
+  color: var(--danger);
+}
+
+/* daemon 最近日志（折叠文本，等宽） */
+.settings-log {
+  font-size: var(--font-size-xs);
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2);
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 120px;
+  overflow: auto;
+}

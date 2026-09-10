@@ -1,0 +1,322 @@
+/* Chat / Conversation — 安静开发者工具风格，无气泡卡片 */
+
+/* 对话区是唯一的滚动容器：
+ * - flex:1 + min-height:0 保证它能被压缩到父容器高度以内（否则会被内容撑开、滚不动）
+ * - overscroll-behavior: contain 避免滚到底后把滚动传给外层
+ * - 注意：这里刻意不用 flex 居中（用 .conversation-inner 的 auto margin）。
+ *   若用 display:flex + 拉伸，内层会被压成容器高度、子项被 flex-shrink 挤扁，
+ *   结果既不滚动也看不清内容。 */
+.conversation {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  width: 100%;
+  display: block;
+}
+
+.conversation-inner {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* 「显示更早的消息」— 长历史默认只渲染最近 N 条，避免一次性挂载上千个节点导致卡死 */
+.conversation-more {
+  align-self: center;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  background: var(--surface);
+  transition: background var(--transition-fast);
+}
+
+.conversation-more:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+/* 消息 — 左对齐，不做气泡卡片 */
+.msg {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  flex-shrink: 0;
+  /* 渲染性能：视口外的消息跳过布局与绘制，长历史滚动才不会卡 */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 40px;
+}
+
+.msg-label {
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.msg-user .msg-label {
+  color: var(--text-secondary);
+}
+
+.msg-content {
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-body);
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Agent Run Block — 工具调用序列 */
+.agent-run-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-left: 2px solid var(--border);
+  padding-left: var(--space-3);
+  margin-left: 2px;
+}
+
+/* Tool Call Card */
+.tool-card {
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  flex-shrink: 0;
+  /* 同 .msg：视口外不参与布局/绘制，历史里成百个工具卡片也不会拖慢滚动 */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 32px;
+}
+
+.tool-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2) var(--space-2);
+  border-radius: var(--radius-sm);
+  text-align: left;
+  transition: background var(--transition-fast);
+}
+
+.tool-row:hover {
+  background: var(--hover);
+}
+
+.tool-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  flex-shrink: 0;
+}
+
+.tool-card.running .tool-icon { color: var(--text-muted); }
+.tool-card.success .tool-icon { color: var(--success); }
+.tool-card.failed .tool-icon { color: var(--danger); }
+
+.tool-name {
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  color: var(--text);
+  min-width: 52px;
+}
+
+.tool-target {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-duration {
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.tool-chevron {
+  display: flex;
+  color: var(--text-muted);
+  transition: transform var(--transition-fast);
+  flex-shrink: 0;
+}
+
+.tool-chevron.open {
+  transform: rotate(180deg);
+}
+
+/* Tool detail */
+.tool-detail {
+  padding: var(--space-2) var(--space-2) var(--space-3) calc(var(--space-2) + 16px + var(--space-2));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  border-top: 1px solid var(--border);
+  margin-top: 2px;
+}
+
+.tool-detail-row {
+  display: flex;
+  gap: var(--space-3);
+  font-size: var(--font-size-xs);
+}
+
+.tool-detail-label {
+  color: var(--text-muted);
+  min-width: 64px;
+  flex-shrink: 0;
+}
+
+.tool-detail-value {
+  color: var(--text-secondary);
+  word-break: break-all;
+}
+
+.tool-detail-output {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
+}
+
+.tool-detail-output.error {
+  color: var(--danger);
+}
+
+/* Permission Card */
+.permission-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.perm-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.perm-icon {
+  color: var(--warning);
+  display: flex;
+}
+
+.perm-title {
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  color: var(--text);
+}
+
+.perm-desc {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
+.perm-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+.perm-field {
+  display: flex;
+  gap: var(--space-3);
+  font-size: var(--font-size-sm);
+}
+
+.perm-label {
+  color: var(--text-muted);
+  min-width: 56px;
+  flex-shrink: 0;
+}
+
+.perm-value {
+  color: var(--text);
+  word-break: break-all;
+}
+
+.perm-actions {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
+
+.perm-btn {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  transition: background var(--transition-fast);
+}
+
+.perm-btn.deny {
+  color: var(--text-secondary);
+}
+
+.perm-btn.deny:hover {
+  background: var(--hover);
+}
+
+.perm-btn.allow {
+  background: var(--text);
+  color: var(--surface);
+}
+
+.perm-btn.allow:hover {
+  opacity: 0.85;
+}
+
+/* Error Notice */
+.error-notice {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.error-title {
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  color: var(--danger);
+}
+
+.error-reason {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
+.error-label {
+  color: var(--text-muted);
+}
+
+.error-retry {
+  align-self: flex-start;
+  margin-top: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  color: var(--text);
+  border: 1px solid var(--border);
+  transition: background var(--transition-fast);
+}
+
+.error-retry:hover {
+  background: var(--hover);
+}
