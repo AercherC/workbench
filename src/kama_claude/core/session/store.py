@@ -63,17 +63,63 @@ class SessionStore:
         data = json.loads((self.session_dir(sid) / "meta.json").read_text(encoding="utf-8"))
         return Session.from_dict(data)
 
+    # 探测会话是否已经产生过对话记录，返回三元值以区分"确认没有"与"无法判定"：
+    #   True  —— thread.jsonl 中存在至少一条 user/assistant 消息
+    #   False —— 确认没有任何对话记录（文件缺失、为空，或整行均为无效行）
+    #   None  —— 读取失败，无法判定；调用方须保守处理（不隐藏、不删除）
+    # 逐行短路，命中首条有效消息即返回，避免为了判断而读取整份 thread。
+    def has_conversation(self, sid: str) -> bool | None:
+        path = self.session_dir(sid) / "thread.jsonl"
+        if not path.is_file():
+            return False
+        try:
+            with path.open(encoding="utf-8") as f:
+                for line in f:
+                    if not line.strip():
+                        continue
+                    try:
+                        row = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if isinstance(row, dict) and row.get("role") in ("user", "assistant"):
+                        return True
+        except OSError:
+            logger.warning("cannot probe session thread sid=%s", sid, exc_info=True)
+            return None
+        return False
+
     # 枚举所有可恢复会话，忽略缺失或损坏的元数据，并按最近更新时间倒序返回。
+    # 只有真正产生过对话记录的会话才会出现：新建后从未聊过的空会话不进入历史列表。
     def list_sessions(self) -> list[Session]:
         sessions: list[Session] = []
         for session_path in self._root.glob("sess-*"):
             if not session_path.is_dir() or not (session_path / "meta.json").is_file():
+                continue
+            if self.has_conversation(session_path.name) is False:
+                logger.info("skip empty session id=%s", session_path.name)
                 continue
             try:
                 sessions.append(self.read_meta(session_path.name))
             except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError):
                 logger.warning("skip broken session meta path=%s", session_path / "meta.json")
         return sorted(sessions, key=lambda item: item.updated_at, reverse=True)
+
+    # 删除没有任何对话记录的空会话目录，返回被删除的 session id 列表。
+    # 覆盖"只写了 meta.json 却没有 thread"的历史残留；无法判定时保守保留，绝不误删。
+    def purge_empty_sessions(self) -> list[str]:
+        removed: list[str] = []
+        for session_path in self._root.glob("sess-*"):
+            if not session_path.is_dir():
+                continue
+            if self.has_conversation(session_path.name) is not False:
+                continue
+            try:
+                shutil.rmtree(session_path)
+            except OSError:
+                logger.warning("cannot purge empty session id=%s", session_path.name, exc_info=True)
+                continue
+            removed.append(session_path.name)
+        return removed
 
     # 追加一条 Anthropic API 消息到 thread.jsonl
     def append_message(

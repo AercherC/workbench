@@ -14,6 +14,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from kama_claude.core.actions.snapshot import SemanticsSnapshotEvent
+from kama_claude.core.actions.tracker import ActionSemanticsTracker
 from kama_claude.core.bus.events import RunFinishedEvent, RunStartedEvent
 from kama_claude.core.compact.compactor import Compactor
 from kama_claude.core.config import KamaConfig
@@ -31,19 +33,20 @@ from kama_claude.core.session.model import Session
 from kama_claude.core.session.store import SessionStore
 from kama_claude.core.subagent.registry import BackgroundTaskRegistry
 from kama_claude.core.subagent.tool import AgentResultTool, SpawnAgentTool
-from kama_claude.core.task.manager import TaskManager
+from kama_claude.core.task.plan_manager import PlanManager
 from kama_claude.core.tools.builtin import (
     BashTool,
     ListDirTool,
     NoteSaveTool,
     ReadFileTool,
-    TaskCreateTool,
     TaskGetTool,
     TaskListTool,
+    TaskPlanTool,
     TaskUpdateTool,
     WriteFileTool,
 )
 from kama_claude.core.tools.registry import ToolRegistry
+from kama_claude.core.tools.workspace import resolve_workspace
 from kama_claude.core.trace.provider import TracingProvider
 from kama_claude.core.trace.writer import TraceWriter
 
@@ -88,10 +91,10 @@ class AgentRunner:
         # 跨 run 共享的后台 subagent 任务注册表
         self._task_registry = BackgroundTaskRegistry()
 
-    # 构建工具注册表，注入 TaskManager（任务工具共享同一实例）；可选注入 SpawnAgentTool
+    # 构建工具注册表，注入 PlanManager（任务工具共享同一实例）；可选注入 SpawnAgentTool
     def _build_registry(
         self,
-        task_manager: TaskManager,
+        plan_manager: PlanManager,
         *,
         session: Session | None = None,
         store: SessionStore | None = None,
@@ -101,6 +104,7 @@ class AgentRunner:
         child_runs_dir: Path | None = None,
         session_id: str = "",
         tool_whitelist: list[str] | None = None,
+        workspace: Path | None = None,
     ) -> ToolRegistry:
         allowed: set[str] | None = set(tool_whitelist) if tool_whitelist else None
 
@@ -108,14 +112,20 @@ class AgentRunner:
             return allowed is None or name in allowed
 
         registry = ToolRegistry()
-        for t in [ReadFileTool(), BashTool(), WriteFileTool(), ListDirTool()]:
+        # 文件系统工具统一以会话 workspace 为相对路径根；None 时维持 daemon cwd 语义
+        for t in [
+            ReadFileTool(workspace),
+            BashTool(workspace),
+            WriteFileTool(workspace),
+            ListDirTool(workspace),
+        ]:
             if _ok(t.name):
                 registry.register(t)
         for t in [
-            TaskCreateTool(task_manager),
-            TaskUpdateTool(task_manager),
-            TaskListTool(task_manager),
-            TaskGetTool(task_manager),
+            TaskPlanTool(plan_manager),
+            TaskUpdateTool(plan_manager),
+            TaskListTool(plan_manager),
+            TaskGetTool(plan_manager),
         ]:
             if _ok(t.name):
                 registry.register(t)
@@ -138,6 +148,7 @@ class AgentRunner:
                         session_id=session_id,
                         depth=0,
                         model=self._config.llm.default_model,
+                        workspace=workspace,
                     )
                 )
             if _ok("agent_result"):
@@ -174,14 +185,28 @@ class AgentRunner:
             notes = ""
         run_path.mkdir(parents=True, exist_ok=True)
 
-        global_ctx = load_context_file(Path("~/.kama/context.md").expanduser())
-        project_ctx = load_context_file(Path(".kama/context.md"))
+        # 会话绑定的 workspace：文件系统工具与项目上下文都以它为根；None 保持 daemon cwd 语义
+        workspace = (
+            resolve_workspace(session.workspace_path) if session is not None else None
+        )
 
-        task_manager = TaskManager(run_path / ".tasks")
+        global_ctx = load_context_file(Path("~/.kama/context.md").expanduser())
+        project_ctx = load_context_file(
+            (workspace or Path.cwd()) / ".kama" / "context.md"
+        )
 
         bus = self._bus if self._bus is not None else EventBus()
         for h in self._extra_handlers:
             bus.subscribe(h)
+
+        # Planning State：挂到 bus 上旁路发布 plan.*/task.* 事件，并渲染进 system prompt
+        plan_manager = PlanManager(run_path / ".tasks", bus=bus, run_id=run_id)
+
+        # Action Semantics（Phase 3）：默认开启的纯记录协作者；关闭时 None（零开销零行为差异）。
+        # 只记录：不设阈值、不干预，run 结束时经 semantics.snapshot 旁路事件落盘供 Eval 对账。
+        semantics_tracker = (
+            ActionSemanticsTracker() if self._config.actions.enabled else None
+        )
 
         context = ExecutionContext(
             run_id=run_id,
@@ -193,6 +218,7 @@ class AgentRunner:
             global_context=global_ctx,
             project_context=project_ctx,
             system_prompt_override=system_prompt_override,
+            plan_renderer=plan_manager.render_plan,
         )
         prefill_len = len(history)
 
@@ -218,7 +244,7 @@ class AgentRunner:
                     else self._runs_dir
                 )
                 registry = self._build_registry(
-                    task_manager,
+                    plan_manager,
                     session=session,
                     store=store,
                     run_id=run_id,
@@ -227,6 +253,7 @@ class AgentRunner:
                     child_runs_dir=child_runs_dir,
                     session_id=session_id_str,
                     tool_whitelist=tool_whitelist,
+                    workspace=workspace,
                 )
                 session_dir = (
                     store.session_dir(session.id)
@@ -240,6 +267,7 @@ class AgentRunner:
                     compactor=compactor,
                     compact_threshold=self._config.compaction.auto_threshold,
                     session_id=session_id_str,
+                    semantics_tracker=semantics_tracker,
                 )
                 await loop.run(context)
             except asyncio.CancelledError:
@@ -252,6 +280,19 @@ class AgentRunner:
                 )
                 if not context.is_done():
                     context.mark_failed("runtime_error")
+
+            # 语义快照（Phase 3）：run 结束时发一条旁路事件供观测与 Eval 对账。
+            # 刻意发布在 run.finished **之前**：既有测试锁定 run.finished 是事件流末尾，
+            # snapshot 作为额外追加事件不得改变原始事件的相对次序。
+            # 只观测不参与决策（用途边界见 core/actions/snapshot.py 模块 docstring）。
+            if semantics_tracker is not None:
+                await bus.publish(
+                    SemanticsSnapshotEvent(
+                        run_id=run_id,
+                        snapshot=semantics_tracker.snapshot(),
+                        ts=_now(),
+                    )
+                )
 
             await bus.publish(
                 RunFinishedEvent(

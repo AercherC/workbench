@@ -265,13 +265,11 @@ def write_baseline_results(
 
 
 if __name__ == "__main__":
-    # 从一次真实运行的 report.md 固化结果 JSON（需先 load_dotenv 以读取模型配置）。
+    # 从一次真实运行的 report.md 固化结果 JSON。模型取自运行时配置：
+    # get_config() 内部自行解析可信 dotenv 来源，无需（也不应）按 cwd 额外 load_dotenv。
     import argparse
     import sys
 
-    from dotenv import load_dotenv
-
-    load_dotenv()
     from kama_claude.core.config import get_config
 
     p = argparse.ArgumentParser(description="固化 KamaEval baseline 运行结果")

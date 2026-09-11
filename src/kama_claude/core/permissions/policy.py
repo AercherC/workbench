@@ -55,6 +55,12 @@ DEFAULT_POLICIES: dict[str, ToolPolicy] = {
     "read_file":  ToolPolicy(default=PermissionDecision.ALLOW),
     "list_dir":   ToolPolicy(default=PermissionDecision.ALLOW),
     "note_save":  ToolPolicy(default=PermissionDecision.ALLOW),
+    # 规划类工具只读写 run 目录内的 plan.json，无外部副作用，显式放行
+    # （未登记工具兜底 ASK，曾导致 task_* 每次调用都弹审批）
+    "task_plan":  ToolPolicy(default=PermissionDecision.ALLOW),
+    "task_update": ToolPolicy(default=PermissionDecision.ALLOW),
+    "task_list":  ToolPolicy(default=PermissionDecision.ALLOW),
+    "task_get":   ToolPolicy(default=PermissionDecision.ALLOW),
 }
 
 # 未在 DEFAULT_POLICIES 中登记的工具的兜底策略

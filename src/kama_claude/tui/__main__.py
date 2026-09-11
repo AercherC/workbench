@@ -31,7 +31,7 @@ def _setup_logging(level: str) -> None:
     root.addHandler(handler)
 
 
-# kama-tui 入口：解析 --replay 参数后启动 TUI 应用
+# kama-tui 入口：解析 --replay / --workspace 参数后启动 TUI 应用
 def main() -> None:
     parser = argparse.ArgumentParser(prog="kama-tui", description="KamaClaude TUI")
     parser.add_argument(
@@ -39,11 +39,22 @@ def main() -> None:
         metavar="RUN_ID",
         help="Replay events from a past run on connect",
     )
+    parser.add_argument(
+        "--workspace",
+        metavar="DIR",
+        default=None,
+        help="Directory the session binds to (defaults to the current directory)",
+    )
     args = parser.parse_args()
 
     config = get_config()
     _setup_logging(config.logging.level)
-    app = KamaTuiApp(config.host, config.port, replay_run_id=args.replay)
+    app = KamaTuiApp(
+        config.host,
+        config.port,
+        replay_run_id=args.replay,
+        workspace=args.workspace,
+    )
     app.run()
 
 

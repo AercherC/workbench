@@ -13,6 +13,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict
 
 from kama_claude.core.tools.base import BaseTool, ToolResult
+from kama_claude.core.tools.workspace import resolve_tool_path
 
 _MAX_BYTES = 256 * 1024  # 256 KB
 
@@ -31,7 +32,8 @@ class ReadFileTool(BaseTool):
     name = "read_file"
     description = (
         "Read a UTF-8 text file and return its contents. "
-        "Paths are resolved relative to the current working directory. "
+        "Relative paths resolve against the session workspace when bound, "
+        "otherwise the daemon working directory. "
         "Files larger than 256 KB are rejected — read a narrower file instead."
     )
     input_schema: dict[str, object] = {
@@ -45,9 +47,13 @@ class ReadFileTool(BaseTool):
         "required": ["path"],
     }
 
+    # workspace 为会话绑定的路径解析根；None 表示维持 daemon cwd 的既有语义
+    def __init__(self, workspace: Path | None = None) -> None:
+        self._workspace = workspace
+
     # 读取文件文本；不存在、目录、过大或二进制时返回结构化错误
     async def invoke(self, params: dict[str, object]) -> ToolResult:
-        path = Path(ReadFileParams.model_validate(params).path).expanduser()
+        path = resolve_tool_path(ReadFileParams.model_validate(params).path, self._workspace)
 
         if not path.exists():
             return ToolResult(

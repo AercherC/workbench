@@ -18,6 +18,7 @@ from evals.kama_eval.environment.local import LocalEnvironment
 from evals.kama_eval.loader import CASES_ROOT, select_cases
 from evals.kama_eval.report import render_report
 from evals.kama_eval.runner import EvalRunner
+from evals.kama_eval.trace_eval import write_trace_outputs
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -51,6 +52,15 @@ def main(argv: list[str] | None = None) -> int:
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "report.md").write_text(report, encoding="utf-8")
     print(report)
+
+    # 双维度评测（Trace 层）：聚合各 trial 的 trace_summary.json → metrics.json + trace_report.md。
+    # 失败降级为 stderr 警告，不影响既有 Result 评测的退出码语义。
+    try:
+        trace_report = write_trace_outputs(outcomes, output_dir)
+        print(trace_report)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[trace] 聚合失败（不影响 result 评测）: {exc}", file=sys.stderr)
+
     failed = [o for o in outcomes if o.reliable_success is False]
     return 1 if failed else 0
 

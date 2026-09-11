@@ -19,6 +19,7 @@ from evals.kama_eval.graders.base import GradingContext, build_grader
 from evals.kama_eval.loader import LoadedCase
 from evals.kama_eval.metrics import extract_metrics
 from evals.kama_eval.recorder import save_artifact
+from evals.kama_eval.trace_eval import capture_run_artifacts
 from evals.kama_eval.schema import AgentRunArtifact, MilestoneResult, TrialResult
 
 logger = logging.getLogger(__name__)
@@ -164,6 +165,12 @@ async def run_trial(
         milestones=milestone_results,
     )
     save_artifact(artifact, artifact_dir)
+    # 双维度评测（Trace 层）：cleanup 前归集 trace/plan/diff 产物并做轨迹分析。
+    # 任何 trace 侧异常都不应影响既有 Result 评测语义（降级为 warning）。
+    try:
+        capture_run_artifacts(artifact, artifact_dir, env, case, result)
+    except Exception:
+        logger.exception("trace capture failed case=%s repeat=%d", case.id, repeat_index)
     if not keep_workspace:
         await environment.cleanup(env)
     return result

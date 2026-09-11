@@ -3,12 +3,24 @@
 
 职责：允许 Agent 在权限控制下运行受时限约束的本地 shell 命令。
 架构位置：位于 Agent 能力执行层，由 AgentLoop 调用，并受工具注册、权限和外部协议约束。
-主要流程：校验命令和超时，创建子进程并收集输出，将退出码、超时或异常转换为 ToolResult。
+主要流程：解析 shell（优先真实 bash），校验命令和超时，创建子进程并收集输出，
+          将退出码、超时或异常转换为 ToolResult。
+
+设计不变量：
+    找不到 bash 时行为与「从未引入 shell 解析」完全一致 ——
+    create_subprocess_shell（Windows = cmd.exe，POSIX = /bin/sh）。
+    这保证旧会话 / 未装 Git Bash 的机器零行为变化。
 """
 
 from __future__ import annotations
 
 import asyncio
+import locale
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -16,6 +28,58 @@ from kama_claude.core.tools.base import BaseTool, ToolResult
 
 _MAX_OUTPUT_BYTES = 64 * 1024  # 64 KB
 _DEFAULT_TIMEOUT = 60
+
+# daemon 自身以 CREATE_NO_WINDOW | DETACHED_PROCESS 启动、没有控制台；子进程若不带
+# CREATE_NO_WINDOW，Windows 会为控制台程序（bash/cmd）新分配一个可见窗口 ——
+# 表现为每次执行 bash 都闪一个 cmd 窗。该标志让 console 照常分配但不显示窗口。
+_CHILD_CREATION_FLAGS = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+
+
+# 定位一个真实的 POSIX bash；找不到返回 None（回退系统 shell）
+def _resolve_bash() -> Path | None:
+    """解析顺序：PATH 上的 bash（排除 WSL 的 System32\\bash.exe，其路径语义完全不同）
+    → 由 git.exe 反推同仓 bash → Windows 常见安装位兜底。"""
+    found = shutil.which("bash")
+    if found and "system32" not in found.lower():
+        return Path(found)
+    git = shutil.which("git")
+    if git:
+        git_root = Path(git).parent.parent
+        for rel in ("bin/bash.exe", "usr/bin/bash.exe"):
+            candidate = git_root / rel
+            if candidate.is_file():
+                return candidate
+    for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)")):
+        if base:
+            candidate = Path(base) / "Git" / "bin" / "bash.exe"
+            if candidate.is_file():
+                return candidate
+    return None
+
+
+# Windows ANSI 代码页（中文系统 = cp936）；其余平台退回 locale 推断
+def _local_encoding() -> str:
+    """不能用 locale.getpreferredencoding(False)：进程开了 UTF-8 模式
+    （PYTHONUTF8=1，常见于受控环境）时它会返回 utf-8，失去「本地编码」含义。
+    cmd.exe 的输出恒为控制台 ANSI 代码页，mbcs 才是它的稳定名字。"""
+    return "mbcs" if sys.platform == "win32" else locale.getpreferredencoding(False)
+
+
+# 解码子进程输出：首选编码由实际使用的 shell 决定，失败退回另一种，最后保底替换
+def _decode_output(data: bytes, *, prefer_local: bool) -> str:
+    """cmd.exe 恒以本地 ANSI 代码页输出（中文 Windows = cp936），须本地编码优先；
+    Git Bash 生态输出 UTF-8，须 UTF-8 优先。
+    注意不能只靠「先试 UTF-8」：部分 GBK 串恰好是合法 UTF-8，
+    会静默解成另一种乱码（希腊字母），所以选择权必须交给发起方。"""
+    first = _local_encoding() if prefer_local else "utf-8"
+    second = "utf-8" if prefer_local else _local_encoding()
+    try:
+        return data.decode(first)
+    except UnicodeDecodeError:
+        try:
+            return data.decode(second)
+        except UnicodeDecodeError:
+            return data.decode(first, errors="replace")
 
 
 class BashParams(BaseModel):
@@ -33,6 +97,9 @@ class BashTool(BaseTool):
     name = "bash"
     description = (
         "Execute a shell command and return its output (stdout + stderr combined). "
+        "Runs under POSIX bash when available (including Git Bash on Windows), "
+        "so pipes, $((...)), heredocs and coreutils like tail/pwd work; "
+        "falls back to cmd.exe on Windows or /bin/sh elsewhere. "
         "Non-interactive only — commands requiring user input will hang and time out. "
         "Prefer short, focused commands. Output is truncated at 64 KB."
     )
@@ -51,6 +118,12 @@ class BashTool(BaseTool):
         "required": ["command"],
     }
 
+    # workspace 为会话绑定的命令执行目录；None 表示维持 daemon cwd 的既有语义
+    def __init__(self, workspace: Path | None = None) -> None:
+        self._workspace = workspace
+        # 构造时解析一次；None 表示回退系统 shell（Windows = cmd.exe，POSIX = /bin/sh）
+        self._bash = _resolve_bash()
+
     # 在子进程中执行 shell 命令，合并 stdout/stderr，超时或非零退出码时返回错误
     async def invoke(self, params: dict[str, object]) -> ToolResult:
         p = BashParams.model_validate(params)
@@ -58,11 +131,28 @@ class BashTool(BaseTool):
         timeout = p.timeout
 
         try:
-            proc = await asyncio.create_subprocess_shell(
-                command,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.STDOUT,
-            )
+            if self._bash is not None:
+                # bash -c：与工具名、模型习惯一致 —— POSIX 语法（/d/ 路径、tail、
+                # pwd、heredoc）全部可用。argv 列表传参，不受空格/引号影响。
+                # PYTHONUTF8=1 让 python 子进程在管道下也输出 UTF-8，与解码策略一致。
+                proc = await asyncio.create_subprocess_exec(
+                    str(self._bash),
+                    "-c",
+                    command,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.STDOUT,
+                    cwd=self._workspace,
+                    env={**os.environ, "PYTHONUTF8": "1"},
+                    creationflags=_CHILD_CREATION_FLAGS,
+                )
+            else:
+                proc = await asyncio.create_subprocess_shell(
+                    command,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.STDOUT,
+                    cwd=self._workspace,
+                    creationflags=_CHILD_CREATION_FLAGS,
+                )
             try:
                 stdout_bytes, _ = await asyncio.wait_for(
                     proc.communicate(), timeout=timeout
@@ -78,7 +168,7 @@ class BashTool(BaseTool):
         except Exception as exc:
             return ToolResult(content=str(exc), is_error=True, error_type="runtime_error")
 
-        output = stdout_bytes.decode("utf-8", errors="replace")
+        output = _decode_output(stdout_bytes, prefer_local=self._bash is None)
         truncated = len(stdout_bytes) > _MAX_OUTPUT_BYTES
         if truncated:
             output = output[:_MAX_OUTPUT_BYTES] + "\n[truncated]"
@@ -91,4 +181,3 @@ class BashTool(BaseTool):
                 error_type="runtime_error",
             )
         return ToolResult(content=output or "[no output]")
-

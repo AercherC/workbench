@@ -20,12 +20,11 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-from dotenv import load_dotenv
-
 from evals.kama_eval.git_meta import git_info
 from evals.kama_eval.permission_profile import build_permission_setup
 from evals.kama_eval.schema import AgentRunArtifact, PermissionProfile, TrialLimits
 from kama_claude.core.config import KamaConfig, get_config
+from kama_claude.core.config_loader import load_runtime_environment
 from kama_claude.core.events.bus import EventBus
 from kama_claude.core.llm import make_provider
 from kama_claude.core.runner import AgentRunner
@@ -33,7 +32,7 @@ from kama_claude.core.runs import new_run_id
 from kama_claude.core.session.model import Session
 from kama_claude.core.session.store import SessionStore
 
-# evals/kama_eval/worker.py → parents[2] = 项目根（含 .env 与 src/）
+# evals/kama_eval/worker.py → parents[2] = 项目根（含 src/，用于 git 元信息与路径推导）
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -187,8 +186,9 @@ async def _drive(request: WorkerRequest) -> AgentRunArtifact:
 
 
 def main(req_path: Path, res_path: Path) -> None:
-    # worker 子进程 cwd 是隔离 workspace，需显式从项目根加载 .env 以拿到 LLM 凭据
-    load_dotenv(_PROJECT_ROOT / ".env", override=False)
+    # worker 子进程 cwd 是隔离 workspace，凭据必须来自与 cwd 无关的可信来源。
+    # 走统一解析器（显式 KAMA_ENV_FILE → ~/.kama/.env → 开发态源码根），不再硬绑项目根 .env。
+    load_runtime_environment()
     data = json.loads(req_path.read_text(encoding="utf-8"))
     request = WorkerRequest.from_dict(data)
     artifact = asyncio.run(_drive(request))

@@ -5,6 +5,7 @@ import json
 import logging
 import time
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from rich.markdown import Markdown
@@ -13,6 +14,7 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import VerticalScroll
 from textual.css.query import NoMatches
+from textual.markup import escape
 from textual.message import Message
 from textual.widget import Widget
 from textual.widgets import Label, Static, TextArea
@@ -628,11 +630,19 @@ class KamaTuiApp(App[None]):
     )
 
     # 初始化连接参数和 TUI 内部状态
-    def __init__(self, host: str, port: int, replay_run_id: str | None = None) -> None:
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        replay_run_id: str | None = None,
+        workspace: str | None = None,
+    ) -> None:
         super().__init__()
         self._host = host
         self._port = port
         self._replay_run_id = replay_run_id
+        # 会话绑定的 workspace；None 时建会话回退为客户端 cwd
+        self._workspace = workspace
         self._client: SocketClient | None = None
         self._current_llm: LLMStreamBlock | None = None
         self._pending_tool_blocks: dict[str, ToolCallBlock] = {}
@@ -641,6 +651,7 @@ class KamaTuiApp(App[None]):
         self._session_picker: SessionPicker | None = None
         self._session_pick_future: asyncio.Future[str | None] | None = None
         self._busy = False
+        self._activity: tuple[str, str] | None = None  # 当前 Agent 活动状态 (kind, message)
         self._last_context_pct: float = 0.0
         self._slash_items: list[tuple[str, str]] = []
         self._subagent_run_ids: dict[str, str] = {}  # child run_id -> description
@@ -904,10 +915,20 @@ class KamaTuiApp(App[None]):
             "disconnected": "red",
             "connecting": "dim",
         }.get(state, "dim")
+        # 运行中时用 Agent 活动状态替代泛化的 running，让用户直接看懂"现在在干什么"
+        activity = ""
+        if state == "running" and self._activity is not None:
+            kind, message = self._activity
+            activity = f"  [cyan]{escape(message)}[/cyan] [dim]({escape(kind)})[/dim]"
         header.update(
             f"[bold]KamaClaude[/bold]  [dim]{self._host}:{self._port}[/dim]"
-            f"{session}  [{color}]{state}[/{color}]"
+            f"{session}  [{color}]{state}[/{color}]{activity}"
         )
+
+    # 记录当前 Agent 活动状态并刷新标题；status=idle 时清空，避免留下过期阶段
+    def _set_activity(self, kind: str, message: str, status: str) -> None:
+        self._activity = None if status == "idle" else (kind, message)
+        self._update_header("running" if self._busy else "ready")
 
     # 管理 SocketClient 生命周期：连接、订阅事件、断线重连
     async def _socket_loop(self) -> None:
@@ -953,6 +974,7 @@ class KamaTuiApp(App[None]):
                         "context.*",
                         "subagent.*",
                         "skill.*",
+                        "agent.*",
                     ],
                     "scope": "global",
                 }
@@ -1009,7 +1031,11 @@ class KamaTuiApp(App[None]):
                     Static(f"[yellow]恢复会话失败，已改为新建：{exc}[/yellow]", classes="log-line")
                 )
 
-        created = await client.send_command("session.create", {"mode": "chat"})
+        created = await client.send_command(
+            "session.create",
+            # 与桌面端对齐：会话绑定 workspace，否则文件系统工具只能落在 daemon cwd
+            {"mode": "chat", "workspace_path": self._workspace or str(Path.cwd())},
+        )
         self._session_id = str(created["session_id"])
         log.info("session created session_id=%s", self._session_id)
         self._append(Static(f"[dim]新会话 {self._session_id}[/dim]", classes="log-line"))
@@ -1110,10 +1136,23 @@ class KamaTuiApp(App[None]):
         elif t == "run.started":
             run_id = event.get("run_id", "")
             goal = event.get("goal", "")
+            self._activity = None
             self._append(Static(
                 f"[dim]run[/dim]  [cyan]{run_id}[/cyan]  [dim]{_preview(goal, 96)}[/dim]",
                 classes="run-header",
             ))
+
+        elif t == "agent.activity":
+            # 活动状态层旁路事件：只更新顶部阶段指示，不写入日志流（避免刷屏）
+            run_id = event.get("run_id", "")
+            if run_id in self._subagent_run_ids:
+                return
+            activity = event.get("activity") or {}
+            self._set_activity(
+                str(activity.get("type", "")),
+                str(activity.get("message", "")),
+                str(activity.get("status", "")),
+            )
 
         elif t == "skill.invoked":
             skill_name = event.get("skill_name", "")

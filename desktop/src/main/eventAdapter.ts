@@ -95,6 +95,8 @@ export function toMockEvent(e: DaemonEvent): MockEvent | null {
       return { type: 'assistant.token', token: e.token }
 
     // 以下事件当前没有独立 UI 含义，丢弃（不阻断后续事件）
+    // 其中 agent.activity（活动状态层）与 agent.observer（行为观测层）是新增的旁路事件，
+    // 本阶段仅做契约镜像，渲染留到下一阶段（避免本阶段改动 Desktop UI 布局）。
     default:
       return null
   }

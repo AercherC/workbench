@@ -21,6 +21,7 @@ from kama_claude.core.tools.invocation import invoke_tool
 from kama_claude.core.tools.registry import ToolRegistry
 
 if TYPE_CHECKING:
+    from kama_claude.core.actions.tracker import ActionSemanticsTracker
     from kama_claude.core.compact.compactor import Compactor
     from kama_claude.core.permissions.manager import PermissionManager
 
@@ -45,6 +46,7 @@ class AgentLoop:
         compactor: Compactor | None = None,
         compact_threshold: float = 0.80,
         session_id: str = "",
+        semantics_tracker: ActionSemanticsTracker | None = None,
     ) -> None:
         self._provider = provider
         self._registry = registry
@@ -53,6 +55,9 @@ class AgentLoop:
         self._compactor = compactor
         self._compact_threshold = compact_threshold
         self._session_id = session_id
+        # Action Semantics（Phase 3）：可选纯记录协作者，同 permission_manager/compactor 约定；
+        # None 时零开销、零行为差异。tracker 只记录，不设阈值、不干预。
+        self._semantics_tracker = semantics_tracker
 
     # 驱动 plan→act→observe 循环直到上下文终止；CancelledError 向上传播
     async def run(self, context: ExecutionContext) -> None:
@@ -96,15 +101,32 @@ class AgentLoop:
             # [act] execute each requested tool; errors become tool results so loop continues
             if response.stop_reason == "tool_use":
                 for tc in response.tool_calls:
+                    # 语义记录调用点（与 Recovery §4 的 A1 挂载点相同）：started 捕获画像，
+                    # finished 记录成败。tracker 为 None 时完全跳过。
+                    if self._semantics_tracker is not None:
+                        self._semantics_tracker.on_tool_started(
+                            tc.name, dict(tc.input), tc.id
+                        )
                     result = await invoke_tool(
                         self._registry, tc, self._bus, context.run_id,
                         permission_manager=self._permission_manager,
                         session_id=self._session_id,
                     )
+                    if self._semantics_tracker is not None:
+                        self._semantics_tracker.on_tool_finished(
+                            tc.id,
+                            ok=not result.is_error,
+                            error_class=(
+                                (result.error_type or "runtime_error")
+                                if result.is_error
+                                else None
+                            ),
+                        )
                     context.add_tool_result(tc.id, result.content, is_error=result.is_error)
             elif response.stop_reason == "max_tokens" and response.tool_calls:
                 # Output token limit hit mid-tool-call; input is incomplete.
                 # Add synthetic error results so the conversation stays balanced.
+                # 语义记录刻意不覆盖此分支：工具从未真正执行，不计入失败链/副作用状态。
                 for tc in response.tool_calls:
                     context.add_tool_result(
                         tc.id,
@@ -115,6 +137,10 @@ class AgentLoop:
 
             # Termination check — end_turn wins over max_steps if both hit on same step
             if response.stop_reason == "end_turn":
+                # 终止分支语义记录调用点（Recovery 未来在此消费 mutated_without_verify 做
+                # A2 实时判定；Phase 3 仅记录触达事实，不产生任何行为差异）。
+                if self._semantics_tracker is not None:
+                    self._semantics_tracker.note_run_finishing()
                 context.result = response.text or ""
                 context.mark_success()
             elif context.step >= context.max_steps:

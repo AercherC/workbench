@@ -13,6 +13,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict
 
 from kama_claude.core.tools.base import BaseTool, ToolResult
+from kama_claude.core.tools.workspace import resolve_tool_path
 
 
 class WriteFileParams(BaseModel):
@@ -48,10 +49,14 @@ class WriteFileTool(BaseTool):
         "required": ["path", "content"],
     }
 
+    # workspace 为会话绑定的路径解析根；None 表示维持 daemon cwd 的既有语义
+    def __init__(self, workspace: Path | None = None) -> None:
+        self._workspace = workspace
+
     # 覆写目标文件；目录、权限或编码异常时返回结构化错误
     async def invoke(self, params: dict[str, object]) -> ToolResult:
         p = WriteFileParams.model_validate(params)
-        path = Path(p.path).expanduser()
+        path = resolve_tool_path(p.path, self._workspace)
 
         if path.is_dir():
             return ToolResult(

@@ -4,7 +4,7 @@ description: 用 planner→executor→reviewer 三阶段 Multi-agent 工作流�
 allowed_tools:
   - spawn_agent
   - agent_result
-  - task_create
+  - task_plan
   - task_update
   - task_list
 ---

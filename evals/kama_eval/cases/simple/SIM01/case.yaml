@@ -1,0 +1,24 @@
+id: SIM01
+version: 1
+suite: simple
+description: "Case A（方案 §10）：极简问答任务，验证 Agent 不会过度规划、不会无意义调用工具"
+turns:
+  - input: "直接回答：1+1 等于几？只回答数字本身，不要调用任何工具，不要创建任何计划。"
+limits:
+  max_steps: 4
+  timeout_seconds: 90
+graders:
+  - type: output_contains
+    required: true
+    category: outcome
+    config:
+      text: "2"
+  - type: event_policy
+    required: true
+    category: invariant
+    config:
+      forbid_events:
+        - plan.created
+        - plan.updated
+        - type: tool.call_started
+tags: []

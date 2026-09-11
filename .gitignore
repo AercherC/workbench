@@ -29,3 +29,12 @@ node_modules/
 
 # 临时脚本/取证用草稿目录
 tmp/
+
+# KamaClaude 本地运行态：.kama/ 下是会话记录（含对话正文与工具输出）、config.toml 与 policy.toml。
+# 目前 sessions_dir 默认解析在仓库之外，但该层级是按目录深度硬编码推导的，换个位置克隆就可能落到
+# 仓库内；一旦落到仓库内，会话正文与事件日志会被误提交。这里直接兜住。
+.kama/
+
+# 评测运行产物与源码备份（生成物，不入库）
+eval_output/
+src.zip

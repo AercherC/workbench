@@ -23,13 +23,14 @@ from kama_claude.core.events.writer import EventWriter
 from kama_claude.core.loop import AgentLoop
 from kama_claude.core.runs import new_run_id
 from kama_claude.core.subagent.registry import BackgroundTaskRegistry
+from kama_claude.core.task.plan_manager import PlanManager
 from kama_claude.core.tools.base import BaseTool, ToolResult
 from kama_claude.core.tools.builtin.bash import BashTool
 from kama_claude.core.tools.builtin.list_dir import ListDirTool
 from kama_claude.core.tools.builtin.read_file import ReadFileTool
-from kama_claude.core.tools.builtin.task_create import TaskCreateTool
 from kama_claude.core.tools.builtin.task_get import TaskGetTool
 from kama_claude.core.tools.builtin.task_list import TaskListTool
+from kama_claude.core.tools.builtin.task_plan import TaskPlanTool
 from kama_claude.core.tools.builtin.task_update import TaskUpdateTool
 from kama_claude.core.tools.builtin.write_file import WriteFileTool
 from kama_claude.core.tools.registry import ToolRegistry
@@ -106,6 +107,7 @@ class SpawnAgentTool(BaseTool):
         session_id: str,
         depth: int = 0,
         model: str = "",
+        workspace: Path | None = None,
     ) -> None:
         self._provider = provider
         self._parent_bus = parent_bus
@@ -117,6 +119,8 @@ class SpawnAgentTool(BaseTool):
         self._session_id = session_id
         self._depth = depth
         self._model = model
+        # 子 agent 与父 agent 必须落在同一 workspace，否则相对路径会指向不同目录
+        self._workspace = workspace
 
     # 派生子 agent，前台时阻塞直到完成并返回结果，后台时立即返回 run_id
     async def invoke(self, params: dict[str, object]) -> ToolResult:
@@ -134,15 +138,20 @@ class SpawnAgentTool(BaseTool):
             profile = _profile_loader.load(p.subagent_type)
 
         child_run_id = new_run_id()
+        child_bus = EventBus()
+        child_plan_manager = PlanManager(
+            self._runs_dir / child_run_id / ".tasks",
+            bus=child_bus,
+            run_id=child_run_id,
+        )
         child_context = ExecutionContext(
             run_id=child_run_id,
             goal=p.prompt,
             max_steps=self._max_steps,
             model=self._model,
             system_prompt_override=profile.system_prompt if profile else None,
+            plan_renderer=child_plan_manager.render_plan,
         )
-
-        child_bus = EventBus()
 
         # 将子 bus 所有事件桥接到父 bus，TUI 据此渲染嵌套进度
         async def _bridge(event: BaseModel) -> None:
@@ -150,7 +159,9 @@ class SpawnAgentTool(BaseTool):
 
         child_bus.subscribe(_bridge)
 
-        child_registry = self._build_child_registry(child_bus, child_run_id, profile)
+        child_registry = self._build_child_registry(
+            child_bus, child_run_id, profile, child_plan_manager
+        )
         child_loop = AgentLoop(
             self._provider,
             child_registry,
@@ -238,9 +249,8 @@ class SpawnAgentTool(BaseTool):
         child_bus: EventBus,
         child_run_id: str,
         profile: AgentProfile | None,
+        child_plan_manager: PlanManager,
     ) -> ToolRegistry:
-        from kama_claude.core.task.manager import TaskManager
-
         allowed: set[str] | None = (
             set(profile.allowed_tools) if profile and profile.allowed_tools else None
         )
@@ -250,21 +260,20 @@ class SpawnAgentTool(BaseTool):
 
         registry = ToolRegistry()
         _all_tools = [
-            ReadFileTool(),
-            BashTool(),
-            WriteFileTool(),
-            ListDirTool(),
+            ReadFileTool(self._workspace),
+            BashTool(self._workspace),
+            WriteFileTool(self._workspace),
+            ListDirTool(self._workspace),
         ]
         for t in _all_tools:
             if _allowed(t.name):
                 registry.register(t)
 
-        child_task_manager = TaskManager(self._runs_dir / child_run_id / ".tasks")
         for t in [
-            TaskCreateTool(child_task_manager),
-            TaskUpdateTool(child_task_manager),
-            TaskListTool(child_task_manager),
-            TaskGetTool(child_task_manager),
+            TaskPlanTool(child_plan_manager),
+            TaskUpdateTool(child_plan_manager),
+            TaskListTool(child_plan_manager),
+            TaskGetTool(child_plan_manager),
         ]:
             if _allowed(t.name):
                 registry.register(t)

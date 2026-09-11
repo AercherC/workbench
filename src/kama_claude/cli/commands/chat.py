@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import sys
+from pathlib import Path
 from typing import Any
 
 import readchar
@@ -188,7 +189,7 @@ async def _read_key() -> str:
 
 
 # 异步核心：创建 chat session，循环读取单个按键；权限菜单激活时处理方向键/回车，否则正常编辑聊天消息
-async def _chat_async(config: KamaConfig) -> int:
+async def _chat_async(config: KamaConfig, workspace: str | None = None) -> int:
     client = SocketClient(config.host, config.port)
     try:
         await client.connect()
@@ -219,7 +220,11 @@ async def _chat_async(config: KamaConfig) -> int:
                 "scope": "global",
             },
         )
-        created = await client.send_command("session.create", {"mode": "chat"})
+        created = await client.send_command(
+            "session.create",
+            # 与桌面端对齐：会话绑定 workspace，否则文件系统工具只能落在 daemon cwd
+            {"mode": "chat", "workspace_path": workspace or str(Path.cwd())},
+        )
         session_id = str(created["session_id"])
         print(f"[session: {session_id}]")
 
@@ -284,12 +289,12 @@ async def _chat_async(config: KamaConfig) -> int:
     return 0
 
 
-# 执行 kama chat 命令
-def cmd_chat(config: KamaConfig) -> None:
+# 执行 kama chat 命令；workspace 缺省取当前目录，可用 --workspace 覆盖
+def cmd_chat(config: KamaConfig, workspace: str | None = None) -> None:
     global _VT_ENABLED
     _VT_ENABLED = _enable_vt()  # 让方向键重绘在 Windows 控制台也能显示 ANSI 转义
     try:
-        exit_code = asyncio.run(_chat_async(config))
+        exit_code = asyncio.run(_chat_async(config, workspace))
     except KeyboardInterrupt:
         sys.exit(130)
     sys.exit(exit_code)

@@ -62,9 +62,30 @@ All IPC messages are typed pydantic v2 models with a **discriminated union on th
 
 - `socket_server.py` — TCP server (`asyncio.start_server`); reads NDJSON lines, dispatches to registered `CommandHandler`s, handles JSON-RPC error cases. On `start()`, probes `host:port` first — errors if another daemon is already listening. Handlers registered via `server.register("method.name", handler_fn)`.
 
-### Config (`src/kama_claude/core/config.py`)
+### Config (`src/kama_claude/core/config.py` + `src/kama_claude/core/config_loader.py`)
 
 Four-tier priority: **built-in defaults → `~/.kama/config.toml` → `.env` → env vars**.
+
+The `.env` source is resolved by `config_loader.py`, **not** by cwd. Runtime dotenv precedence (first
+match wins, and the file never overrides a real process environment variable):
+
+1. existing process environment (always wins)
+2. explicit `KAMA_ENV_FILE` (absolute, or relative to cwd since the user named it explicitly)
+3. `~/.kama/.env` (long-term recommended location)
+4. development-only legacy fallback: the application source root's `.env` (located from the package's
+   own path via `pyproject.toml` + `src/kama_claude`, never from `Path.cwd()`)
+
+**Security boundary:** a workspace is data/code input, never a trusted credential source. A `.env`
+inside the current working directory (e.g. a downloaded repo) is **never** loaded, so a project
+cannot silently change provider endpoint/credentials. `load_runtime_environment()` runs once at
+daemon startup, before `KamaConfig` instantiation and provider construction.
+
+**Single credential entry point:** `core/config_loader.py` is the *only* module allowed to call
+`load_dotenv`. Every other caller — including the KamaEval worker, which used to do its own
+`load_dotenv(_PROJECT_ROOT / ".env")` because its subprocess cwd is an isolated workspace — must go
+through `load_runtime_environment()`. A guard test
+(`test_dotenv_loading_is_centralised_in_config_loader`) fails the suite if a second dotenv source
+reappears anywhere under `src/` or `evals/`.
 
 S0 keys: `host` (default `127.0.0.1`), `port` (default `7437`), `log_level`, `log_file`. Config file is silently skipped if absent; unknown keys cause a hard exit.
 
@@ -73,6 +94,32 @@ Relevant env vars: `KAMA_CONFIG`, `KAMA_HOST`, `KAMA_PORT`, `KAMA_LOG_LEVEL`, `K
 ### Daemon entry (`src/kama_claude/core/app.py`)
 
 `CoreApp.run()` is the single async entry point: loads config → sets up logging → creates `SocketServer` → registers handlers → waits for `SIGINT`/`SIGTERM` → calls `server.stop()`. Adding new handlers: instantiate a handler method on `CoreApp` and call `server.register()`.
+
+### CLI daemon lifecycle (`src/kama_claude/cli/commands/core.py`)
+
+`kama core start` spawns a detached background daemon; on Windows it needs `CREATE_NO_WINDOW |
+DETACHED_PROCESS`, or the daemon dies with the parent's console and `status` reports "not running"
+right after "started".
+
+The spawned `Popen` is **fire-and-forget** and must be disowned via `_disown()` (sets
+`returncode = 0`) right after creation, before any `return` / `sys.exit()`. Otherwise `Popen.__del__`
+polls the child process handle during interpreter shutdown, and Windows prints a bogus
+`Exception ignored ... OSError: [WinError 6] 句柄无效` traceback — harmless but reads like a failed
+start. Pinning test: `test_cli_core_lifecycle.py`.
+
+### Bash tool shell & encoding (`src/kama_claude/core/tools/builtin/bash.py`)
+
+The tool is named `bash`, so models send POSIX syntax (`tail`, heredocs, `$(( ))`, `/d/` paths).
+On Windows `create_subprocess_shell` would run **cmd.exe**, which fails on all of those —
+so the tool resolves a real bash first (`_resolve_bash`: PATH → derived from `git.exe` → Program
+Files; WSL's `System32\bash.exe` is explicitly excluded) and runs `bash -c <command>` via
+`create_subprocess_exec`. When no bash exists it falls back to the old `create_subprocess_shell`
+behavior. Output decoding follows the chosen shell (`_decode_output(prefer_local=...)`): cmd.exe
+always emits the local ANSI code page (`mbcs`, never trust
+`locale.getpreferredencoding` — a process with `PYTHONUTF8=1` reports utf-8), while Git Bash
+emits UTF-8 (children get `PYTHONUTF8=1` so piped python also emits UTF-8). Never decode
+"UTF-8 first" for cmd output: some GBK strings happen to be valid UTF-8 and silently turn into
+Greek gibberish. Pinning tests: `test_bash_shell.py`.
 
 ### Testing
 

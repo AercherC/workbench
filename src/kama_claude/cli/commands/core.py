@@ -89,6 +89,16 @@ def _read_startup_log(limit: int = 2000) -> str:
     return text[-limit:]
 
 
+# 把 fire-and-forget 的后台 daemon 从 Popen 的回收管辖里摘出去
+# 本进程不 wait 子进程，Popen 最终由 GC 回收，其 __del__ 会 poll 那个进程句柄；
+# 到解释器 shutdown 阶段句柄可能已失效，终端会打出
+# "Exception ignored ... OSError: [WinError 6] 句柄无效"（实测 Windows 5/5 复现）——
+# 异常被忽略、daemon 其实已正常起来，但用户会当成"启动失败"。returncode 一旦非 None，
+# _internal_poll 立即返回、不再触碰句柄，也不会被塞进 subprocess._active 让 atexit 再 poll。
+def _disown(proc: subprocess.Popen[bytes]) -> None:
+    proc.returncode = 0
+
+
 # 在后台启动 daemon，若已在运行则提示；启动失败时回显 daemon 真实报错并以非零码退出
 def cmd_core_start(config: KamaConfig) -> None:
     try:
@@ -118,6 +128,8 @@ def cmd_core_start(config: KamaConfig) -> None:
             stdout=log_file,
             stderr=subprocess.STDOUT,
         )
+    # 必须在任何 return / sys.exit 之前摘出去，否则退出路径上会打出那段伪 traceback
+    _disown(proc)
     _PID_FILE.write_text(str(proc.pid))
 
     if _wait_until_ready(config):

@@ -8,6 +8,7 @@ Agent 执行上下文。
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -50,6 +51,9 @@ class ExecutionContext:
     result: str = ""
     # skill 或 subagent 角色可覆盖默认 system prompt
     system_prompt_override: str | None = None
+    # Planning State 渲染器（runner 注入 PlanManager.render_plan）；返回空串时不注入。
+    # 用闭包而非直接依赖 task 模块，保持本上下文的零领域依赖。
+    plan_renderer: Callable[[], str] | None = None
 
     # 初始化消息历史，优先使用 session 完整回放内容
     def __post_init__(self) -> None:
@@ -76,6 +80,10 @@ class ExecutionContext:
                 + self.session_notes.strip()
                 + "\n\nRemember important durable facts by calling note_save."
             )
+        if self.plan_renderer is not None:
+            plan_section = self.plan_renderer()
+            if plan_section.strip():
+                parts.append("\n\n" + plan_section.strip())
         return "".join(parts)
 
     # 将 LLM 响应的 content blocks 追加为 assistant 消息

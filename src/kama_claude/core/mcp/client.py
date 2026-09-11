@@ -11,10 +11,16 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import subprocess
+import sys
 from dataclasses import dataclass, field
 from typing import Any
 
 log = logging.getLogger(__name__)
+
+# daemon 无控制台（CREATE_NO_WINDOW | DETACHED_PROCESS 启动）：stdio 子进程须同样
+# 带 CREATE_NO_WINDOW，否则 Windows 为 MCP server 新开一个可见控制台窗口
+_CHILD_CREATION_FLAGS = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
 
 class McpServerUnavailableError(Exception):
@@ -69,6 +75,7 @@ class McpClient:
             stderr=asyncio.subprocess.PIPE,
             env=merged_env,
             limit=self._STREAM_LIMIT,
+            creationflags=_CHILD_CREATION_FLAGS,
         )
         self._reader = self._proc.stdout
         self._writer_proc = self._proc.stdin

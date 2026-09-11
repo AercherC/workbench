@@ -13,6 +13,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field
 
 from kama_claude.core.tools.base import BaseTool, ToolResult
+from kama_claude.core.tools.workspace import resolve_tool_path
 
 _MAX_DEPTH_LIMIT = 5
 _DEFAULT_DEPTH = 2
@@ -43,7 +44,10 @@ class ListDirTool(BaseTool):
         "properties": {
             "path": {
                 "type": "string",
-                "description": "Directory to list. Defaults to the current working directory.",
+                "description": (
+                    "Directory to list. Defaults to the session workspace when bound, "
+                    "otherwise the daemon working directory."
+                ),
             },
             "max_depth": {
                 "type": "integer",
@@ -55,10 +59,14 @@ class ListDirTool(BaseTool):
         "required": [],
     }
 
+    # workspace 为会话绑定的路径解析根；None 表示维持 daemon cwd 的既有语义
+    def __init__(self, workspace: Path | None = None) -> None:
+        self._workspace = workspace
+
     # 遍历目录并拼装缩进树；不存在或不可读时返回结构化错误
     async def invoke(self, params: dict[str, object]) -> ToolResult:
         p = ListDirParams.model_validate(params)
-        root = Path(p.path).expanduser()
+        root = resolve_tool_path(p.path, self._workspace)
 
         if not root.exists():
             return ToolResult(

@@ -52,7 +52,9 @@ from kama_claude.core.bus.commands import (
 )
 from kama_claude.core.bus.envelope import EventPushEnvelope
 from kama_claude.core.config import KamaConfig, get_config
+from kama_claude.core.events.activity import ActivityTranslator
 from kama_claude.core.events.bus import EventBus
+from kama_claude.core.events.observer import Observer
 from kama_claude.core.llm import make_provider
 from kama_claude.core.logging_setup import setup_logging
 from kama_claude.core.mcp.server import McpServerManager
@@ -325,10 +327,22 @@ class CoreApp:
         # 让 CLI/TUI 等客户端能通过 event.subscribe 订阅到同一份实时事件流
         self._broadcaster = IpcEventBroadcaster(trace=self._trace)
         self._bus.subscribe(self._broadcaster.handle)
+        # 活动状态层（旁路）：把原始 tool/step 事件翻译为稳定的 agent.activity 事件。
+        # 只订阅、只追加事件，不改变既有事件协议与 Agent 执行逻辑；未挂载时（如 KamaEval
+        # 直接使用 AgentRunner 自带 bus）行为与改造前完全一致。
+        ActivityTranslator(self._bus).subscribe()
+        # 行为观测层（旁路）：只读订阅原始事件，识别重复失败/失败恢复/提前结束等行为模式，
+        # 以 agent.observer 事件追加诊断。同样不改变既有事件协议与 Agent 执行逻辑；
+        # 未挂载时（如 KamaEval 直接使用 AgentRunner 自带 bus）行为与改造前完全一致。
+        Observer(self._bus).subscribe()
         sessions_root = _ensure_sessions_dir(Path(self._config.sessions_dir).expanduser())
         self._sessions_root = sessions_root
         logger.info("sessions root: %s", sessions_root)
         store = SessionStore(sessions_root)
+        # 刻意不在启动时清理空会话目录：daemon 启动路径不得包含删除文件这类副作用。
+        # 实测在某些带删除守卫的环境（沙箱 / 安全软件 / 终端管控）下，rmtree 会被进程级拦截，
+        # 直接把 daemon 拖死在启动阶段。空会话不进历史由 SessionStore.list_sessions 的内容判定
+        # 保证（纯读取、零风险），磁盘残留则由 `kama sessions prune` 显式清理。
         assert self._config is not None
         compact_provider = make_provider(self._config.llm.default_model)
 
@@ -406,6 +420,17 @@ def _sanitize_ssl_cert_env() -> None:
 
 # 同步入口：启动 CoreApp 事件循环
 def run() -> None:
+    # kama-core 是 daemon 本体入口，不解析子命令。历史上带参数调用（如
+    # `kama-core stop`）时参数被静默忽略、然后照常尝试启动 —— 端口被占时只打
+    # "core already running"，用户会当成 "stop 失效"。这里显式拒绝并指路。
+    extra = sys.argv[1:]
+    if extra:
+        print(
+            f"kama-core 不接受参数 {extra!r}：它是 daemon 本体入口，不是生命周期命令。\n"
+            "请使用 kama CLI 的子命令：kama core start | stop | status",
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
     _sanitize_ssl_cert_env()
     asyncio.run(CoreApp().run())
 

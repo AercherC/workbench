@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from dotenv import load_dotenv
+from kama_claude.core.config_loader import load_runtime_environment
 
 _DEFAULT_HOST = "127.0.0.1"
 _DEFAULT_PORT = 7437
@@ -94,6 +94,16 @@ class CompactionConfig:
 
 
 @dataclass
+class ActionsConfig:
+    """动作语义层配置（Phase 3）：tracker 开关。
+
+    纯记录、无干预、零阈值——Recovery 的干预与阈值开关留给未来 [recovery] 段。
+    """
+
+    enabled: bool = True
+
+
+@dataclass
 class McpServerConfig:
     """单个 MCP 服务器的连接与启动参数。"""
 
@@ -126,15 +136,18 @@ class KamaConfig:
     trace: TraceConfig = field(default_factory=TraceConfig)
     permission: PermissionConfig = field(default_factory=PermissionConfig)
     compaction: CompactionConfig = field(default_factory=CompactionConfig)
+    actions: ActionsConfig = field(default_factory=ActionsConfig)
     mcp: McpConfig = field(default_factory=McpConfig)
 
 
 # 构建并返回运行时配置：默认值 → 全局 TOML → 项目本地 TOML → .env → 系统环境变量（后者优先级最高）
 def get_config() -> KamaConfig:
-    config = KamaConfig()
+    # 运行时 dotenv 必须在任何配置读取之前加载一次，且只从可信来源加载：
+    # 显式 KAMA_ENV_FILE → ~/.kama/.env → 开发态源码根 .env（见 config_loader）。
+    # daemon 级配置，不做 per-session / per-step 重复扫描；已存在的进程环境变量永不被覆盖。
+    load_runtime_environment()
 
-    # .env 必须在读取 KAMA_CONFIG 之前加载，以便 .env 中的 KAMA_CONFIG 能影响 TOML 路径
-    load_dotenv(".env", override=False)
+    config = KamaConfig()
 
     # 若显式指定 KAMA_CONFIG，只读该文件；否则按优先级叠加：全局 → 项目本地
     explicit = os.environ.get("KAMA_CONFIG")
@@ -161,7 +174,10 @@ def get_config() -> KamaConfig:
 
 # 将已解析的 TOML 根表写入 config；未知小节或类型错误时退出进程
 def _apply_toml(config: KamaConfig, data: dict[str, Any]) -> None:
-    known_top = {"core", "logging", "agent", "llm", "trace", "permission", "compaction", "mcp"}
+    known_top = {
+        "core", "logging", "agent", "llm", "trace",
+        "permission", "compaction", "actions", "mcp",
+    }
     unknown = set(data.keys()) - known_top
     if unknown:
         raise SystemExit(f"Unknown top-level config keys: {', '.join(sorted(unknown))}")
@@ -297,6 +313,20 @@ def _apply_toml(config: KamaConfig, data: dict[str, Any]) -> None:
                 "Config error: compaction.tool_result_keep must be a positive integer"
             )
             config.compaction.tool_result_keep = val
+
+    if "actions" in data:
+        actions = data["actions"]
+        if not isinstance(actions, dict):
+            raise SystemExit("Config error: [actions] must be a table")
+        # Phase 3 只有开关，没有任何阈值键（Recovery 的阈值届时放 [recovery]）
+        unknown_actions: set[str] = set(actions.keys()) - {"enabled"}
+        if unknown_actions:
+            raise SystemExit(f"Unknown [actions] keys: {', '.join(sorted(unknown_actions))}")
+        if "enabled" in actions:
+            val = actions["enabled"]
+            if not isinstance(val, bool):
+                raise SystemExit("Config error: actions.enabled must be a boolean")
+            config.actions.enabled = val
 
     if "mcp" in data:
         mcp = data["mcp"]

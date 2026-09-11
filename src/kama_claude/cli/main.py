@@ -15,6 +15,7 @@ from kama_claude.cli.commands.chat import cmd_chat
 from kama_claude.cli.commands.core import cmd_core_start, cmd_core_status, cmd_core_stop
 from kama_claude.cli.commands.ping import cmd_ping
 from kama_claude.cli.commands.run import cmd_run
+from kama_claude.cli.commands.sessions import cmd_sessions_list, cmd_sessions_prune
 from kama_claude.cli.commands.trace import cmd_trace
 from kama_claude.cli.commands.version import cmd_version
 from kama_claude.core.config import get_config
@@ -28,7 +29,12 @@ def main() -> None:
     subparsers = parser.add_subparsers(dest="command")
 
     subparsers.add_parser("ping", help="Ping the core daemon")
-    subparsers.add_parser("chat", help="Start a multi-turn chat session")
+    chat_parser = subparsers.add_parser("chat", help="Start a multi-turn chat session")
+    chat_parser.add_argument(
+        "--workspace",
+        default=None,
+        help="Directory the session binds to (defaults to the current directory)",
+    )
 
     run_parser = subparsers.add_parser("run", help="Run an agent task")
     run_parser.add_argument("--goal", required=True, help="Goal for the agent to accomplish")
@@ -46,6 +52,15 @@ def main() -> None:
     trace_parser.add_argument("--raw", action="store_true", help="Output raw NDJSON")
     trace_parser.add_argument("--follow", "-f", action="store_true", help="Follow new records")
 
+    sessions_parser = subparsers.add_parser("sessions", help="Inspect and tidy local sessions")
+    sessions_sub = sessions_parser.add_subparsers(dest="sessions_command")
+    list_parser = sessions_sub.add_parser("list", help="List sessions (empty ones hidden)")
+    list_parser.add_argument("--all", action="store_true", help="Include empty sessions")
+    prune_parser = sessions_sub.add_parser("prune", help="Delete sessions without any messages")
+    prune_parser.add_argument(
+        "--yes", action="store_true", help="Actually delete (default: dry-run)"
+    )
+
     args = parser.parse_args()
 
     if args.version:
@@ -58,7 +73,7 @@ def main() -> None:
     if args.command == "ping":
         cmd_ping(config)
     elif args.command == "chat":
-        cmd_chat(config)
+        cmd_chat(config, workspace=args.workspace)
     elif args.command == "run":
         cmd_run(args.goal, config)
     elif args.command == "core":
@@ -80,6 +95,14 @@ def main() -> None:
             raw=args.raw,
             follow=args.follow,
         )
+    elif args.command == "sessions":
+        if args.sessions_command == "list":
+            cmd_sessions_list(config, show_all=args.all)
+        elif args.sessions_command == "prune":
+            cmd_sessions_prune(config, yes=args.yes)
+        else:
+            sessions_parser.print_help()
+            sys.exit(1)
     else:
         parser.print_help()
         sys.exit(1)

@@ -103,7 +103,11 @@ class SessionManager:
 
         session.status = "active"
         session.updated_at = _now()
-        self._store.write_meta(session)
+        # 从未产生过消息的空会话不落盘，保持"空会话不进历史目录"的约定。
+        # 这条路径真实可达：TUI 新建会话后若断线重连，会用 session.resume 回到同一会话，
+        # 若无条件写盘就会把用户从未使用过的会话留在磁盘上。
+        if session.run_ids or self._store.has_conversation(sid) is not False:
+            self._store.write_meta(session)
         await self._bus.publish(SessionResumedEvent(session_id=sid, ts=session.updated_at))
         return session
 

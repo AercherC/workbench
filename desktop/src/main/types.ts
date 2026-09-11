@@ -179,6 +179,41 @@ export interface SkillInvokedEvent {
   ts: string
 }
 
+/**
+ * 活动状态层事件（镜像 src/kama_claude/core/events/activity.py）。
+ *
+ * 由 daemon 侧的 ActivityTranslator 把原始 tool/step 事件旁路翻译而来，
+ * 表达的是「Agent 当前处于哪个阶段」，不是模型内部思维（不含 reasoning/thinking）。
+ * 本阶段只做契约镜像，renderer 渲染留到下一阶段（TUI/Desktop 布局冻结）。
+ */
+export interface AgentActivityEvent {
+  type: 'agent.activity'
+  run_id: string
+  /** 稳定活动状态：type/message 描述阶段，related_tool 承载触发的工具名。 */
+  activity: {
+    type: 'planning' | 'exploring' | 'executing' | 'verifying' | 'recovering'
+    message: string
+    /** active=进行中；idle=该 run 已结束（用于清空阶段指示器）。 */
+    status: 'active' | 'idle'
+    related_tool: string | null
+    timestamp: string
+  }
+}
+
+export interface AgentObserverEvent {
+  type: 'agent.observer'
+  run_id: string
+  /**
+   * 行为诊断载荷：warning 是诊断标识（含 recovery_success 这类正向信号），
+   * severity 为严重度，metrics 承载该规则的量化指标（如 count / recovery_attempts）。
+   */
+  diagnostics: {
+    warning: 'repeated_failure' | 'recovery_success' | 'possible_early_stop'
+    severity: 'info' | 'low' | 'medium' | 'high'
+    metrics: Record<string, unknown>
+  }
+}
+
 export type DaemonEvent =
   | CoreStartedEvent
   | RunStartedEvent
@@ -204,6 +239,8 @@ export type DaemonEvent =
   | SubagentStartedEvent
   | SubagentFinishedEvent
   | SkillInvokedEvent
+  | AgentActivityEvent
+  | AgentObserverEvent
 
 // ---- 命令参数（client → daemon，供 D3.3 IPC handler 使用）----
 

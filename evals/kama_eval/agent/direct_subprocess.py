@@ -28,7 +28,7 @@ DEFAULT_TOOL_WHITELIST = [
     "list_dir",
     "bash",
     "note_save",
-    "task_create",
+    "task_plan",
     "task_update",
     "task_list",
     "task_get",

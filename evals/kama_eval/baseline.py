@@ -168,12 +168,11 @@ def _default_output_path() -> Path:
 
 
 if __name__ == "__main__":
-    # 重新生成默认冻结清单（需先 load_dotenv 以读取模型配置）。
+    # 重新生成默认冻结清单。模型取自运行时配置：get_config() 内部自行解析
+    # 可信 dotenv 来源（显式 KAMA_ENV_FILE → ~/.kama/.env → 开发态源码根），
+    # 因此这里不再需要（也不应）按 cwd 做一次额外的 load_dotenv。
     import sys
 
-    from dotenv import load_dotenv
-
-    load_dotenv()
     from kama_claude.core.config import get_config
 
     out = _default_output_path()
