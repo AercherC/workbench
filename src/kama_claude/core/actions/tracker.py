@@ -1,0 +1,162 @@
+"""
+动作语义追踪器（ActionSemanticsTracker，Phase 3）。
+
+职责：随单次 run 增量记录每个工具调用的语义结果，维护三类只读查询状态：
+失败链（严格连续 + 同工具峰值 + signature 滑窗历史）、mutate→verify 状态机、
+以及 RetrySafety 等画像的累计计数（只存储）。
+
+设计边界（Phase 3 方案 §3.4，拍板确认）：
+- **只记录与查询，不设阈值、不做任何干预**：查询接口在 Phase 3 运行时没有任何调用方，
+  是留给 Recovery Controller（下一阶段）的触发器输入；
+- RetrySafety **只存储、不消费**：计数随快照记录，运行时零读取路径；
+- 按 tool_use_id 幂等：同一次调用的重复 finished 事件只计一次（与 invoke 内部重试
+  多次发布 tool.call_failed 的事实对齐，按调用去重）；
+- tracker 为 None 时（config 关闭）loop/runner 零开销、零行为差异。
+"""
+
+from __future__ import annotations
+
+from collections import Counter, deque
+from collections.abc import Mapping
+
+from kama_claude.core.actions.semantics import (
+    ActionKind,
+    ActionSemantics,
+    WorkspaceEffect,
+    profile_action,
+)
+from kama_claude.core.actions.snapshot import FailureSignature, SemanticsSnapshot
+
+# signature 滑窗默认大小：覆盖"最近一段动作"而非全程，防止长 run 无界增长
+_DEFAULT_SIGNATURE_WINDOW = 50
+
+
+class ActionSemanticsTracker:
+    """随 run 维护动作语义状态；只记录与查询，不干预（详见模块 docstring）。"""
+
+    def __init__(self, *, signature_window: int = _DEFAULT_SIGNATURE_WINDOW) -> None:
+        self._window = max(1, signature_window)
+        # tool_use_id → (tool_name, 画像)：started 时捕获，finished 时消费
+        self._pending: dict[str, tuple[str, ActionSemantics]] = {}
+        self._finished: set[str] = set()
+        # --- 失败维度 ---
+        self._strict_streak = 0
+        self._max_strict = 0
+        self._chain_tool: str | None = None   # 同工具连续失败链（与离线分析同口径）
+        self._chain_len = 0
+        self._max_same_tool = 0
+        self._signatures: deque[tuple[str, str]] = deque(maxlen=self._window)
+        self._total_failures = 0
+        # --- mutate→verify（双口径状态机，见 snapshot 字段注释） ---
+        self._dirty = False
+        self._verified_since_mutation = False
+        self._structured_mutations = 0
+        self._shell_definite_mutations = 0
+        self._structured_attempts = 0
+        self._verified_after_structured: bool | None = None
+        # --- 其他 ---
+        self._verification_events = 0
+        self._retry_safety_counts: Counter[str] = Counter()
+        self._finish_notified = False
+
+    # --- 生命周期调用点（loop/runner 接线） -------------------------------------
+
+    # 工具执行前调用：捕获语义画像；结构化写尝试驱动"结构化口径"状态机
+    def on_tool_started(
+        self, tool_name: str, params: Mapping[str, object], tool_use_id: str
+    ) -> None:
+        sem = profile_action(tool_name, params)
+        self._pending[tool_use_id] = (tool_name, sem)
+        if sem.kind is ActionKind.WRITE:
+            # 与离线 verified_after_edit 对齐：验证必须发生在最后一次结构化写尝试之后
+            self._structured_attempts += 1
+            self._verified_after_structured = False
+
+    # 工具调用收尾调用（成功或最终失败各一次；按 tool_use_id 幂等）
+    def on_tool_finished(self, tool_use_id: str, *, ok: bool, error_class: str | None) -> None:
+        if tool_use_id in self._finished:
+            return  # 同一次调用的重复收尾（内部重试等）只计一次
+        record = self._pending.pop(tool_use_id, None)
+        if record is None:
+            return  # 未知调用（如 tracker 中途挂载）：防御性忽略
+        tool_name, sem = record
+        self._finished.add(tool_use_id)
+        # RetrySafety 只存储：累计计数随快照记录，运行时零消费
+        self._retry_safety_counts[sem.retry_safety.value] += 1
+
+        if ok:
+            # 任何成功打断严格链与同工具链
+            self._strict_streak = 0
+            self._chain_tool, self._chain_len = None, 0
+            if sem.is_verification:
+                self._verification_events += 1
+                self._verified_since_mutation = True
+                if self._structured_attempts > 0:
+                    self._verified_after_structured = True
+            if sem.workspace_effect is WorkspaceEffect.DEFINITE:
+                # 超集口径：任一 DEFINITE 成功即 dirty；验证须在最后一次改动之后
+                self._dirty = True
+                self._verified_since_mutation = False
+                if sem.kind is ActionKind.WRITE:
+                    self._structured_mutations += 1
+                else:
+                    self._shell_definite_mutations += 1
+            return
+
+        # --- 失败：严格链（任何工具）+ 同工具链 + signature 滑窗 ---
+        error = error_class or "unknown"
+        self._strict_streak += 1
+        self._max_strict = max(self._max_strict, self._strict_streak)
+        if self._chain_tool == tool_name:
+            self._chain_len += 1
+        else:
+            self._chain_tool, self._chain_len = tool_name, 1
+        self._max_same_tool = max(self._max_same_tool, self._chain_len)
+        self._signatures.append((tool_name, error))
+        self._total_failures += 1
+
+    # 终止分支调用点（mark_success 前）：Phase 3 仅记录触达事实；
+    # Recovery 阶段将在此处消费 mutated_without_verify()（A2 实时判定）
+    def note_run_finishing(self) -> None:
+        self._finish_notified = True
+
+    # --- 只读查询（Phase 3 运行时无调用方；Recovery 阶段的 A1/A2 触发器输入） ------
+
+    # 严格连续失败次数：任何成功清零，失败（按调用去重）累加
+    def strict_failure_streak(self) -> int:
+        return self._strict_streak
+
+    # 最近一段动作中的 failure signature 历史：键 (tool_name, error_class)，不要求连续
+    def signature_history(self) -> Mapping[tuple[str, str], int]:
+        return Counter(self._signatures)
+
+    # A2 查询：出现过 DEFINITE 改动、且其后没有任何验证成功
+    def mutated_without_verify(self) -> bool:
+        return self._dirty and not self._verified_since_mutation
+
+    # 固化为可序列化快照（供 semantics.snapshot 事件与对账使用）
+    def snapshot(self) -> SemanticsSnapshot:
+        counts = Counter(self._signatures)
+        ranked = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0][0], kv[0][1]))
+        return SemanticsSnapshot(
+            strict_failure_streak=self._strict_streak,
+            max_strict_failure_streak=self._max_strict,
+            max_same_tool_failure_streak=self._max_same_tool,
+            total_failures=self._total_failures,
+            signatures=[
+                FailureSignature(tool=t, error_class=e, count=c) for (t, e), c in ranked
+            ],
+            signature_window=self._window,
+            dirty=self._dirty,
+            verified_since_mutation=self._verified_since_mutation,
+            structured_mutations=self._structured_mutations,
+            shell_definite_mutations=self._shell_definite_mutations,
+            structured_mutation_attempts=self._structured_attempts,
+            verified_after_structured_mutation=self._verified_after_structured,
+            verification_events=self._verification_events,
+            retry_safety_counts=dict(self._retry_safety_counts),
+            finish_notified=self._finish_notified,
+        )
+
+
+__all__ = ["ActionSemanticsTracker"]
