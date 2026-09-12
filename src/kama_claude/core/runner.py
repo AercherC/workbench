@@ -25,6 +25,7 @@ from kama_claude.core.events.writer import EventWriter
 from kama_claude.core.llm import make_provider
 from kama_claude.core.llm.base import LLMProvider
 from kama_claude.core.loop import AgentLoop
+from kama_claude.core.loop_guard import RepetitionGuard
 from kama_claude.core.mcp.server import McpServerManager
 from kama_claude.core.memory.loader import load_context_file
 from kama_claude.core.permissions.manager import PermissionManager
@@ -280,6 +281,11 @@ class AgentRunner:
                     task_registry=(
                         self._task_registry
                         if self._config.agent.subagent_notify
+                        else None
+                    ),
+                    loop_guard=(
+                        RepetitionGuard()
+                        if self._config.agent.doom_loop_reminder
                         else None
                     ),
                 )

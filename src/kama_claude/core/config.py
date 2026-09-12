@@ -66,6 +66,8 @@ class AgentConfig:
     subagent_notify: bool = True
     # 终止前验证提醒（A2）：end_turn 且 run 内有未验证的结构化改动时注入一次提醒并继续一步
     verify_before_end: bool = True
+    # doom-loop L1 提醒：同工具同参数严格连续 ≥3 次调用时注入一次换路提醒
+    doom_loop_reminder: bool = True
 
 
 @dataclass
@@ -234,7 +236,7 @@ def _apply_toml(config: KamaConfig, data: dict[str, Any]) -> None:
             raise SystemExit("Config error: [agent] must be a table")
         unknown_agent: set[str] = set(agent.keys()) - {
             "max_steps", "parallel_reads", "verify_reminder", "subagent_notify",
-            "verify_before_end",
+            "verify_before_end", "doom_loop_reminder",
         }
         if unknown_agent:
             raise SystemExit(f"Unknown [agent] keys: {', '.join(sorted(unknown_agent))}")
@@ -244,7 +246,7 @@ def _apply_toml(config: KamaConfig, data: dict[str, Any]) -> None:
                 raise SystemExit("Config error: agent.max_steps must be a positive integer")
             config.agent.max_steps = val
         for key in ("parallel_reads", "verify_reminder", "subagent_notify",
-                    "verify_before_end"):
+                    "verify_before_end", "doom_loop_reminder"):
             if key in agent:
                 val = agent[key]
                 if not isinstance(val, bool):
@@ -460,6 +462,10 @@ def _apply_env(config: KamaConfig) -> None:
     verify_before_end = os.environ.get("KAMA_VERIFY_BEFORE_END")
     if verify_before_end is not None:
         config.agent.verify_before_end = verify_before_end.lower() not in ("0", "false", "no")
+
+    doom_loop_reminder = os.environ.get("KAMA_DOOM_LOOP_REMINDER")
+    if doom_loop_reminder is not None:
+        config.agent.doom_loop_reminder = doom_loop_reminder.lower() not in ("0", "false", "no")
 
     trace_enabled = os.environ.get("KAMA_TRACE_ENABLED")
     if trace_enabled is not None:

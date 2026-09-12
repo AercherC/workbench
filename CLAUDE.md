@@ -154,6 +154,25 @@ verifies only under explicit instruction — this is the runtime fallback. Switc
 `[agent] verify_before_end` (env `KAMA_VERIFY_BEFORE_END`), default true. Pinning
 tests: `test_loop_act_verify.py` (A2 section).
 
+### RepetitionGuard / doom-loop L1 (`src/kama_claude/core/loop_guard.py`)
+
+Generic repetition detector (OpenCode's `doom_loop` permission key is the closest
+reference; here it is a reminder, not an ASK): the key is `(tool_name, normalized
+params)` — bash uses `command.strip()`, everything else `json.dumps(params,
+sort_keys=True)`; `tool_use_id` never participates. **Strictly consecutive** calls with
+the same key fire at ≥3 (`REPEAT_THRESHOLD` module constant, deliberately not a config
+key); any different key resets the streak; **success and failure both count** (repeated
+successful reads of the same file are just as doomed — the tracker's failure chains stay
+orthogonal, the guard never writes tracker state). Per-key throttle: at most one
+reminder per key per run — the reminder itself must not become the new loop. The
+observation point is submission time in `_execute_tool_calls` (before any execution,
+order = model's given order), which is exactly `_run_call`'s submission order since
+`_run_call` is only called from there; the note is injected after all tool results are
+appended, sharing `append_step_note` with the other reminders. Escalation (L2 ASK /
+L3 termination) is deliberately left for batch data. Switch:
+`[agent] doom_loop_reminder` (env `KAMA_DOOM_LOOP_REMINDER`), default true; `None`
+guard = zero diff. Pinning tests: `test_loop_guard.py`.
+
 ### Subagent dispatch cap (P2 minimal cut)
 
 `SpawnAgentTool` allows **one dispatch per run**: the tool instance is created per registry (per run), so an instance-level flag is naturally a run-level quota. The check sits *after* pydantic validation and profile loading — a malformed call does not burn the quota. A rejected second call returns an actionable error (continue directly / use agent_result). Together with the existing nesting cap (depth < 1, i.e. max two levels) this bounds the subagent tree: one run → one child → no grandchildren. The tool description states the cap — behavior guidance for the model is part of the mechanism. Pinning tests: `test_spawn_limit.py`.

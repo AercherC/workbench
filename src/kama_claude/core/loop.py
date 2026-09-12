@@ -33,6 +33,7 @@ from kama_claude.core.tools.registry import ToolRegistry
 if TYPE_CHECKING:
     from kama_claude.core.actions.tracker import ActionSemanticsTracker
     from kama_claude.core.compact.compactor import Compactor
+    from kama_claude.core.loop_guard import RepetitionGuard
     from kama_claude.core.permissions.manager import PermissionManager
     from kama_claude.core.subagent.registry import BackgroundTaskRegistry
 
@@ -92,6 +93,7 @@ class AgentLoop:
         verify_reminder: bool = True,
         verify_before_end: bool = True,
         task_registry: BackgroundTaskRegistry | None = None,
+        loop_guard: RepetitionGuard | None = None,
     ) -> None:
         self._provider = provider
         self._registry = registry
@@ -112,6 +114,8 @@ class AgentLoop:
         self._end_verify_reminded = False
         # P1 完成推送：后台子代理注册表（None 时不注入，零行为差异）；类型见 TYPE_CHECKING
         self._task_registry = task_registry
+        # doom-loop L1（P2 通用切口）：重复调用守卫（None 时不观察不注入，零行为差异）
+        self._loop_guard = loop_guard
 
     # 驱动 plan→act→observe 循环直到上下文终止；CancelledError 向上传播
     async def run(self, context: ExecutionContext) -> None:
@@ -158,13 +162,16 @@ class AgentLoop:
 
             # [act] execute each requested tool; errors become tool results so loop continues
             if response.stop_reason == "tool_use":
-                write_ok, verified_after = await self._execute_tool_calls(
+                write_ok, verified_after, doom_note = await self._execute_tool_calls(
                     context, response.tool_calls
                 )
                 # 写后验证提醒（act/verify 闭环）：本步有成功的结构化写且其后没有成功验证时，
                 # 向 tool_result 消息尾部注入一次提醒；验证口径复用语义层 is_verification
                 if self._verify_reminder and write_ok and not verified_after:
                     context.append_step_note(_VERIFY_REMINDER)
+                # doom-loop L1 提醒：与写后提醒同路径注入（所有工具结果回填完毕后落尾）
+                if doom_note is not None:
+                    context.append_step_note(doom_note)
             elif response.stop_reason == "max_tokens" and response.tool_calls:
                 # Output token limit hit mid-tool-call; input is incomplete.
                 # Add synthetic error results so the conversation stays balanced.
@@ -279,12 +286,27 @@ class AgentLoop:
 
     # 执行本步全部工具调用：相邻只读段（语义层 READ+NONE）gather 并行、其余严格串行，
     # 结果与语义画像按原始顺序配对回填上下文。
-    # 返回 (本步是否有成功的结构化写, 最后一次结构化写成功之后是否有成功的验证行为)，
-    # 供写后验证提醒判定；写成功会重置 verified_after，验证成功（bash 判定口径）置 True。
+    # 返回 (本步是否有成功的结构化写, 最后一次结构化写成功之后是否有成功的验证行为,
+    # doom-loop 提醒文本)，后两者供写后验证提醒与 L1 提醒注入判定；
+    # 写成功会重置 verified_after，验证成功（bash 判定口径）置 True。
     async def _execute_tool_calls(
         self, context: ExecutionContext, tool_calls: list[ToolCallBlock]
-    ) -> tuple[bool, bool]:
+    ) -> tuple[bool, bool, str | None]:
         profiles = [profile_action(tc.name, dict(tc.input)) for tc in tool_calls]
+        # doom-loop 观察（L1）：提交时按模型给定次序逐个观察，先于任何工具执行——
+        # 与并行完成次序无关；_run_call 仅由本方法调用，观察时序与其提交时点严格等价
+        doom_note: str | None = None
+        if self._loop_guard is not None:
+            notes = [
+                note
+                for note in (
+                    self._loop_guard.observe(tc.name, dict(tc.input))
+                    for tc in tool_calls
+                )
+                if note is not None
+            ]
+            if notes:
+                doom_note = "\n".join(notes)
         results: list[ToolResult] = []
         i = 0
         while i < len(tool_calls):
@@ -323,5 +345,5 @@ class AgentLoop:
                 truncate_tool_output(result.content),
                 is_error=result.is_error,
             )
-        return write_ok, verified_after
+        return write_ok, verified_after, doom_note
 
