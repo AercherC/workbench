@@ -39,6 +39,11 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=True,
         help="suite 内出现 infra_error 时自动重跑受影响用例一次（默认开；--no-auto-rerun 关闭）",
     )
+    p.add_argument(
+        "--whitelist-extra",
+        default="",
+        help="在默认白名单后追加工具（逗号分隔，如 edit,glob,grep）——扩展白名单对照组用",
+    )
     p.add_argument("--output-dir", default="eval_output", help="报告与产物输出目录")
     return p.parse_args(argv)
 
@@ -52,7 +57,10 @@ def main(argv: list[str] | None = None) -> int:
     if not cases:
         print("没有匹配的用例", file=sys.stderr)
         return 1
-    adapter = DirectSubprocessAgentAdapter(payload_trace=args.payload_trace)
+    extra_tools = [t.strip() for t in args.whitelist_extra.split(",") if t.strip()]
+    adapter = DirectSubprocessAgentAdapter(
+        payload_trace=args.payload_trace, extra_tools=extra_tools or None
+    )
     environment = LocalEnvironment()
     output_dir = Path(args.output_dir)
     runner = EvalRunner(

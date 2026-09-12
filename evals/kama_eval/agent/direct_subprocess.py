@@ -39,11 +39,17 @@ class DirectSubprocessAgentAdapter(AgentAdapter):
     """在隔离 workspace 内以子进程运行 Agent；主进程不切换 cwd，整体受 timeout 约束。"""
 
     # payload_trace（T3 评测基建）：True 时 worker 开启 LLM 载荷 trace（含 system-reminder
-    # 注入证据）；默认关闭以控制产物体积——消息载荷随步数二次增长，全量批测不宜常开
+    # 注入证据）；默认关闭以控制产物体积——消息载荷随步数二次增长，全量批测不宜常开。
+    # extra_tools（T3.3 对照组）：追加到默认白名单之后的工具（如 edit,glob,grep），
+    # 供扩展白名单对照组与默认组做同口径对比
     def __init__(
-        self, tool_whitelist: list[str] | None = None, *, payload_trace: bool = False
+        self,
+        tool_whitelist: list[str] | None = None,
+        *,
+        payload_trace: bool = False,
+        extra_tools: list[str] | None = None,
     ) -> None:
-        self._tool_whitelist = tool_whitelist or DEFAULT_TOOL_WHITELIST
+        self._tool_whitelist = (tool_whitelist or DEFAULT_TOOL_WHITELIST) + list(extra_tools or [])
         self._payload_trace = payload_trace
 
     async def run(self, case: EvalCase, env: TrialEnvironment) -> AgentRunArtifact:
