@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import httpx
-from openai import AsyncOpenAI
+from openai import APIConnectionError, AsyncOpenAI
 
 from kama_claude.core.bus.events import LlmTokenEvent, LlmUsageEvent
 from kama_claude.core.events.bus import EventBus
@@ -229,7 +229,9 @@ class OpenAIProvider:
                             if function.arguments:
                                 slot["arguments"] += function.arguments
                 break  # success
-            except (httpx.RemoteProtocolError, httpx.ReadError, httpx.ConnectError) as exc:
+            # openai SDK 会把传输层错误包成 APIConnectionError，与 httpx 裸异常同接
+            except (httpx.RemoteProtocolError, httpx.ReadError, httpx.ConnectError,
+                    APIConnectionError) as exc:
                 if attempt == _MAX_STREAM_RETRIES:
                     log.error(
                         "stream failed after %d attempts run_id=%s step=%d: %s",

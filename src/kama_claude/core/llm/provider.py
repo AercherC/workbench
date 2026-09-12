@@ -17,6 +17,7 @@ from typing import Any
 
 import anthropic
 import httpx
+import httpx2
 
 from kama_claude.core.bus.events import LlmTokenEvent, LlmUsageEvent
 from kama_claude.core.events.bus import EventBus
@@ -39,6 +40,19 @@ _MODEL_CONTEXT_WINDOWS: dict[str, int] = {
 
 _MAX_STREAM_RETRIES = 3
 _RETRY_BACKOFF_S = (1.0, 2.0, 4.0)
+# anthropic SDK 1.4 的传输栈是 httpx2（异常类与 httpx 不同源），openai SDK 用 httpx；
+# 且 anthropic 在连接阶段把传输错误包成 anthropic.APIConnectionError，流中断才抛
+# httpx2 裸异常——两类都要接，否则流重试在 Anthropic 路径上是死代码
+# （P3 批测实测：E02 3/3 llm_error=流中断裸异常；REC01-04 4/4=连接包装异常）
+_STREAM_RETRY_ERRORS: tuple[type[BaseException], ...] = (
+    httpx.RemoteProtocolError,
+    httpx.ReadError,
+    httpx.ConnectError,
+    httpx2.RemoteProtocolError,
+    httpx2.ReadError,
+    httpx2.ConnectError,
+    anthropic.APIConnectionError,
+)
 
 log = logging.getLogger(__name__)
 
@@ -145,7 +159,7 @@ class AnthropicProvider:
                         text_parts.append(text)
                     final_message = await stream.get_final_message()
                 break  # success
-            except (httpx.RemoteProtocolError, httpx.ReadError, httpx.ConnectError) as exc:
+            except _STREAM_RETRY_ERRORS as exc:
                 if attempt == _MAX_STREAM_RETRIES:
                     log.error(
                         "stream failed after %d attempts run_id=%s step=%d: %s",
