@@ -33,6 +33,12 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="开启 per-trial LLM 载荷 trace（统计 system-reminder 注入证据；产物体积增大）",
     )
+    p.add_argument(
+        "--auto-rerun",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="suite 内出现 infra_error 时自动重跑受影响用例一次（默认开；--no-auto-rerun 关闭）",
+    )
     p.add_argument("--output-dir", default="eval_output", help="报告与产物输出目录")
     return p.parse_args(argv)
 
@@ -52,8 +58,18 @@ def main(argv: list[str] | None = None) -> int:
     runner = EvalRunner(
         adapter, environment, output_dir, repeats=args.repeats, keep_workspace=args.keep_workspace
     )
-    outcomes = asyncio.run(runner.run_cases(cases))
+    if args.auto_rerun:
+        outcomes, rerunned = asyncio.run(runner.run_cases_with_infra_rerun(cases))
+    else:
+        outcomes, rerunned = asyncio.run(runner.run_cases(cases)), []
     report = render_report(outcomes)
+    if rerunned:
+        # 重跑事实写入报告，保证 report.md 自含可溯（哪些用例被自动重跑过）
+        report += (
+            "\n> auto-rerun: infra_error 触发自动重跑 "
+            f"{len(rerunned)} 个用例（{', '.join(rerunned)}），汇总采用重跑结果。\n"
+        )
+        print(f"[auto-rerun] infra_error 触发，重跑用例: {', '.join(rerunned)}", file=sys.stderr)
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "report.md").write_text(report, encoding="utf-8")
     print(report)

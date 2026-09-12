@@ -47,3 +47,28 @@ class EvalRunner:
             outcomes.append(aggregate_case(loaded.case, trials))
         return outcomes
 
+    # 带基础设施故障自动重跑的用例组执行：首轮后若存在 infra_error trial（端点抖动等
+    # 网关侧瞬态，Phase P3 实测 E01 曾 3/3 infra_error、窗口过后 3/3 全过），仅对受影响
+    # 用例整体重跑一次再汇总；重跑产物覆盖原 artifact_dir，汇总时无条件采用重跑结果
+    async def run_cases_with_infra_rerun(
+        self, cases: list[LoadedCase]
+    ) -> tuple[list[CaseOutcome], list[str]]:
+        outcomes = await self.run_cases(cases)
+        affected_ids = infra_affected_case_ids(outcomes)
+        if not affected_ids:
+            return outcomes, []
+        affected = [c for c in cases if c.case.id in affected_ids]
+        rerun_outcomes = await self.run_cases(affected)
+        rerun_by_id = {o.case_id: o for o in rerun_outcomes}
+        merged = [rerun_by_id.get(o.case_id, o) for o in outcomes]
+        return merged, sorted(affected_ids)
+
+
+# 返回含至少一个 infra_error trial 的用例 id（端点抖动的自动重跑触发依据）
+def infra_affected_case_ids(outcomes: list[CaseOutcome]) -> list[str]:
+    return [
+        o.case_id
+        for o in outcomes
+        if any(t.status == "infra_error" for t in o.trials)
+    ]
+
