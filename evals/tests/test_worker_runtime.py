@@ -67,3 +67,13 @@ def test_collect_runtime_metadata_hash_tracks_config_change():
     c2.agent.max_steps = 20
     h2 = collect_runtime_metadata(req, c2)["config_hash"]
     assert h1 != h2
+
+
+def test_worker_request_payload_trace_default_off():
+    """payload_trace 缺省必须为 False（默认关闭控制产物体积），显式 True 才开启。"""
+    req = WorkerRequest.from_dict({"turns": ["hi"], "workspace": "/tmp/ws"})
+    assert req.payload_trace is False
+    req_on = WorkerRequest.from_dict(
+        {"turns": ["hi"], "workspace": "/tmp/ws", "payload_trace": True}
+    )
+    assert req_on.payload_trace is True

@@ -111,6 +111,9 @@ class AgentRunArtifact(BaseModel):
     stdout: str = ""
     stderr: str = ""
     elapsed_seconds: float = 0.0
+    # payload trace 文件路径（T3 评测基建）：仅 worker 以 payload_trace=True 运行时落盘，
+    # 含 LLM 请求消息载荷（system-reminder 注入证据）；默认 None 不影响既有产物契约
+    payload_trace_path: str | None = None
     # 运行环境元数据（由 worker 收集，随 manifest.json 落盘，保证可复现性）：
     # python_executable / python_version / platform / environment_type / git_available /
     # git_commit / git_dirty / model / case_id / case_version / config_hash。

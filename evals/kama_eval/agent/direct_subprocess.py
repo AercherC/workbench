@@ -38,8 +38,13 @@ DEFAULT_TOOL_WHITELIST = [
 class DirectSubprocessAgentAdapter(AgentAdapter):
     """在隔离 workspace 内以子进程运行 Agent；主进程不切换 cwd，整体受 timeout 约束。"""
 
-    def __init__(self, tool_whitelist: list[str] | None = None) -> None:
+    # payload_trace（T3 评测基建）：True 时 worker 开启 LLM 载荷 trace（含 system-reminder
+    # 注入证据）；默认关闭以控制产物体积——消息载荷随步数二次增长，全量批测不宜常开
+    def __init__(
+        self, tool_whitelist: list[str] | None = None, *, payload_trace: bool = False
+    ) -> None:
         self._tool_whitelist = tool_whitelist or DEFAULT_TOOL_WHITELIST
+        self._payload_trace = payload_trace
 
     async def run(self, case: EvalCase, env: TrialEnvironment) -> AgentRunArtifact:
         workspace = env.workspace
@@ -58,6 +63,8 @@ class DirectSubprocessAgentAdapter(AgentAdapter):
             "permission_profile": (
                 case.permission_profile.model_dump() if case.permission_profile is not None else None
             ),
+            # per-trial payload trace 开关：默认 False，CLI --payload-trace 打开
+            "payload_trace": self._payload_trace,
         }
         req_path = workspace / ".eval_request.json"
         res_path = workspace / ".eval_result.json"

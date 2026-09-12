@@ -28,6 +28,11 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--repeats", type=int, default=1, help="每个用例重复次数（默认 1）")
     p.add_argument("--environment", default="local", help="环境类型（v0 仅 local）")
     p.add_argument("--keep-workspace", action="store_true", help="保留 trial workspace 不清理")
+    p.add_argument(
+        "--payload-trace",
+        action="store_true",
+        help="开启 per-trial LLM 载荷 trace（统计 system-reminder 注入证据；产物体积增大）",
+    )
     p.add_argument("--output-dir", default="eval_output", help="报告与产物输出目录")
     return p.parse_args(argv)
 
@@ -41,7 +46,7 @@ def main(argv: list[str] | None = None) -> int:
     if not cases:
         print("没有匹配的用例", file=sys.stderr)
         return 1
-    adapter = DirectSubprocessAgentAdapter()
+    adapter = DirectSubprocessAgentAdapter(payload_trace=args.payload_trace)
     environment = LocalEnvironment()
     output_dir = Path(args.output_dir)
     runner = EvalRunner(

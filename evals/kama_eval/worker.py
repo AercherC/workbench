@@ -31,6 +31,7 @@ from kama_claude.core.runner import AgentRunner
 from kama_claude.core.runs import new_run_id
 from kama_claude.core.session.model import Session
 from kama_claude.core.session.store import SessionStore
+from kama_claude.core.trace.writer import TraceWriter
 
 # evals/kama_eval/worker.py → parents[2] = 项目根（含 src/，用于 git 元信息与路径推导）
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -52,6 +53,7 @@ class WorkerRequest:
         case_id: str | None = None,
         case_version: int | None = None,
         permission_profile: dict | None = None,
+        payload_trace: bool = False,
     ) -> None:
         self.turns = turns
         self.workspace = workspace
@@ -60,6 +62,8 @@ class WorkerRequest:
         self.case_id = case_id
         self.case_version = case_version
         self.permission_profile = permission_profile
+        # payload trace 开关（T3 评测基建）：默认关（产物体积），打开后记录 LLM 请求消息载荷
+        self.payload_trace = payload_trace
 
     @classmethod
     def from_dict(cls, data: dict) -> WorkerRequest:
@@ -76,6 +80,7 @@ class WorkerRequest:
             case_id=data.get("case_id"),
             case_version=data.get("case_version"),
             permission_profile=data.get("permission_profile"),
+            payload_trace=bool(data.get("payload_trace", False)),
         )
 
 
@@ -137,7 +142,6 @@ async def _drive(request: WorkerRequest) -> AgentRunArtifact:
         permission_manager, responder = build_permission_setup(profile)
         if responder is not None:
             bus.subscribe(responder)
-    runner = AgentRunner(config, bus=bus, provider=provider, permission_manager=permission_manager)
 
     sid = f"sess-{uuid.uuid4().hex[:12]}"
     session = Session(
@@ -150,26 +154,43 @@ async def _drive(request: WorkerRequest) -> AgentRunArtifact:
     )
     store.write_meta(session)
 
+    # payload trace（T3 评测基建）：开关打开时挂 LLM 载荷 trace——记录每次 chat 的完整请求
+    # 消息，是 system-reminder 注入（写后/A2/doom）唯一的载荷证据；单文件跨 run 追加，
+    # 路径随 artifact 回传并在 trial 落盘阶段归集进 artifact_dir
+    trace_writer: TraceWriter | None = None
+    if request.payload_trace:
+        config.trace.include_llm_payload = True
+        trace_writer = TraceWriter(store.runs_dir(sid) / "payload_trace.jsonl")
+        await trace_writer.start()
+    runner = AgentRunner(
+        config, bus=bus, provider=provider,
+        permission_manager=permission_manager, trace=trace_writer,
+    )
+
     run_ids: list[str] = []
     outputs: list[str] = []
     statuses: list[str] = []
     reasons: list[str | None] = []
     t0 = time.monotonic()
-    for turn in request.turns:
-        # 多轮复用同一 session thread：先把本轮用户输入写入 thread，再交给真实 run_and_capture
-        store.append_message(sid, "user", turn)
-        run_id = new_run_id()
-        outcome = await runner.run_and_capture(
-            turn,
-            run_id=run_id,
-            session=session,
-            store=store,
-            tool_whitelist=request.tool_whitelist,
-        )
-        run_ids.append(run_id)
-        outputs.append(outcome.result)
-        statuses.append(outcome.status)
-        reasons.append(outcome.reason)
+    try:
+        for turn in request.turns:
+            # 多轮复用同一 session thread：先把本轮用户输入写入 thread，再交给真实 run_and_capture
+            store.append_message(sid, "user", turn)
+            run_id = new_run_id()
+            outcome = await runner.run_and_capture(
+                turn,
+                run_id=run_id,
+                session=session,
+                store=store,
+                tool_whitelist=request.tool_whitelist,
+            )
+            run_ids.append(run_id)
+            outputs.append(outcome.result)
+            statuses.append(outcome.status)
+            reasons.append(outcome.reason)
+    finally:
+        if trace_writer is not None:
+            await trace_writer.stop()
     elapsed = time.monotonic() - t0
 
     events_paths = [str(store.runs_dir(sid) / rid / "events.jsonl") for rid in run_ids]
@@ -182,6 +203,11 @@ async def _drive(request: WorkerRequest) -> AgentRunArtifact:
         workspace=str(workspace),
         elapsed_seconds=elapsed,
         runtime=collect_runtime_metadata(request, config),
+        payload_trace_path=(
+            str(store.runs_dir(sid) / "payload_trace.jsonl")
+            if trace_writer is not None
+            else None
+        ),
     )
 
 

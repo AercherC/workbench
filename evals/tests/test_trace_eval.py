@@ -371,6 +371,41 @@ def test_capture_run_artifacts_layout(tmp_path: Path) -> None:
     assert metrics["criteria_coverage"] == 0.5
 
 
+# 功能：capture_run_artifacts 在 artifact 声明 payload_trace_path 时把载荷轨迹归集进 artifact_dir
+# 设计：payload trace 文件落在 workspace 内（cleanup 前必须复制走）；同时验证缺省 None 时
+# 不产生该文件——默认关闭不改变既有产物契约（T3.1 评测基建）
+def test_capture_run_artifacts_copies_payload_trace(tmp_path: Path) -> None:
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    (workspace / "a.py").write_text("print(2)\n", encoding="utf-8")
+    run_dir = workspace / ".eval_sessions" / "s1" / "runs" / "r1"
+    run_dir.mkdir(parents=True)
+    (run_dir / "events.jsonl").write_text(
+        "\n".join(json.dumps(e) for e in _events_full()), encoding="utf-8"
+    )
+    payload_trace = run_dir / "payload_trace.jsonl"
+    payload_trace.write_text('{"type": "llm.request", "payload": {}}\n', encoding="utf-8")
+
+    case = EvalCase(id="C01", suite="smoke", turns=[{"input": "g"}])
+    artifact_dir = tmp_path / "art"
+    base = dict(
+        run_ids=["r1"], agent_status="success",
+        events_paths=[str(run_dir / "events.jsonl")], workspace=str(workspace),
+    )
+    capture_run_artifacts(
+        AgentRunArtifact(**base, payload_trace_path=str(payload_trace)),
+        artifact_dir, _FakeEnv(workspace), case, _trial_result(),
+    )
+    assert (artifact_dir / "payload_trace.jsonl").is_file()
+
+    # 缺省（None）时不产生 payload_trace.jsonl：默认关闭零产物差异
+    artifact_dir_plain = tmp_path / "art_plain"
+    capture_run_artifacts(
+        AgentRunArtifact(**base), artifact_dir_plain, _FakeEnv(workspace), case, _trial_result(),
+    )
+    assert not (artifact_dir_plain / "payload_trace.jsonl").exists()
+
+
 # 功能：planning_coverage 聚合读取 trial 级 trace_summary 的 runs[i].plan_created
 #（回归：曾误读 trial 顶层 plan_created（不存在）导致 coverage 恒 0.0）
 def test_write_trace_outputs_planning_coverage(tmp_path: Path) -> None:

@@ -150,6 +150,13 @@ def capture_run_artifacts(
             }
         )
 
+    # payload trace（T3 评测基建）：worker 以 payload_trace=True 运行时归集 LLM 载荷轨迹，
+    # 供聚合器统计 system-reminder 注入数（写后/A2/doom）；默认关闭不影响产物契约
+    if artifact.payload_trace_path:
+        src_trace = Path(artifact.payload_trace_path)
+        if src_trace.is_file():
+            shutil.copy2(src_trace, artifact_dir / "payload_trace.jsonl")
+
     # run 之外的 trace 事实兜底：无 events（infra_error）时也保留 diff 证据
     if not run_summaries and workspace is not None and workspace.is_dir() and patch:
         (artifact_dir / "workspace_diff.patch").write_text(patch, encoding="utf-8")
