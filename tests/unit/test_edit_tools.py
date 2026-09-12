@@ -287,3 +287,68 @@ def test_policies_for_new_tools() -> None:
     assert evaluate("glob", {}) is PermissionDecision.ALLOW
     assert evaluate("grep", {}) is PermissionDecision.ALLOW
     assert evaluate("edit", {}) is PermissionDecision.ASK
+
+
+# --- read_file 分页（T4，CC 对齐） ---------------------------------------------
+
+
+# 功能：验证默认读取返回行号前缀且超长文件在 2000 行处截断并附续读提示
+# 设计：小文件完整返回（每行 "     N" + tab 前缀形态）；3000 行文件默认只回 2000 行、
+# 尾部提示精确给出 offset 续读参数——上下文经济与可续读性同时钉住
+async def test_read_file_pagination_numbered_and_capped(tmp_path: Path) -> None:
+    r, _w, _e, _g, _gr = _tools(tmp_path)
+    small = tmp_path / "small.txt"
+    small.write_text("l1\nl2\n", encoding="utf-8")
+    res = await r.invoke({"path": "small.txt"})
+    assert res.content.splitlines()[0] == "     1\tl1"
+    assert res.content.splitlines()[1] == "     2\tl2"
+
+    big = tmp_path / "big.txt"
+    big.write_text("\n".join(f"line{i}" for i in range(1, 3001)) + "\n", encoding="utf-8")
+    page1 = await r.invoke({"path": "big.txt"})
+    lines = page1.content.splitlines()
+    assert len(lines) == 2001  # 2000 行内容 + 1 行续读提示
+    assert lines[0] == "     1\tline1"
+    assert lines[1999] == "  2000\tline2000"
+    assert lines[2000].startswith("[showing lines 1-2000 of 3000")
+    page2 = await r.invoke({"path": "big.txt", "offset": 2001})
+    assert page2.content.splitlines()[0] == "  2001\tline2001"
+    # 正好读到 EOF：无续读提示
+    assert "showing lines" not in page2.content
+
+
+# 功能：验证超长单行按 2000 字符截断并带标记，offset 越过 EOF 返回明确信息
+# 设计：单行截断防止单行巨文件（minified js/锁文件）撑爆上下文；EOF 之外必须
+# 结构化提示而非空串，避免模型把空结果误读为"文件为空"
+async def test_read_file_line_truncation_and_eof(tmp_path: Path) -> None:
+    r, _w, _e, _g, _gr = _tools(tmp_path)
+    (tmp_path / "long_line.txt").write_text("x" * 3000 + "\n", encoding="utf-8")
+    res = await r.invoke({"path": "long_line.txt"})
+    line = res.content.splitlines()[0]
+    assert len(line) < 2100 and line.endswith("…[line truncated]")
+
+    (tmp_path / "tiny.txt").write_text("only\n", encoding="utf-8")
+    past = await r.invoke({"path": "tiny.txt", "offset": 50})
+    assert "past EOF" in past.content and "1 lines" in past.content
+
+
+# --- grep/glob 尊重 .gitignore（T4） --------------------------------------------
+
+
+# 功能：验证 grep 与 glob 都按 .gitignore 与常驻剪枝表过滤结果
+# 设计：建 ignored.txt（规则忽略）、junk/（目录规则）、node_modules/（常驻剪枝）三层
+# 形态，两工具必须同时滤掉三者而保留源文件——对齐 CC/ripgrep 的检索口径
+async def test_glob_grep_respect_gitignore(tmp_path: Path) -> None:
+    _r, _w, _e, glob_tool, grep_tool = _tools(tmp_path)
+    (tmp_path / ".gitignore").write_text("ignored.txt\njunk/\n", encoding="utf-8")
+    (tmp_path / "keep.txt").write_text("needle\n", encoding="utf-8")
+    (tmp_path / "ignored.txt").write_text("needle\n", encoding="utf-8")
+    (tmp_path / "junk").mkdir()
+    (tmp_path / "junk" / "deep.txt").write_text("needle\n", encoding="utf-8")
+    (tmp_path / "node_modules").mkdir()
+    (tmp_path / "node_modules" / "dep.txt").write_text("needle\n", encoding="utf-8")
+
+    hits = await grep_tool.invoke({"pattern": "needle"})
+    assert hits.content == "keep.txt"
+    listing = await glob_tool.invoke({"pattern": "**/*.txt"})
+    assert listing.content == "keep.txt"

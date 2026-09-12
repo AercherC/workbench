@@ -17,11 +17,11 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict
 
 from kama_claude.core.tools.base import BaseTool, ToolResult
+from kama_claude.core.tools.gitignore import GitIgnoreFilter
 from kama_claude.core.tools.workspace import resolve_tool_path
 
 _MAX_FILE_BYTES = 1024 * 1024  # 1 MB：超过按二进制/巨型文件跳过
 _MAX_RESULTS = 200
-_SKIP_DIRS = {".git"}
 
 
 class GrepParams(BaseModel):
@@ -77,6 +77,11 @@ class GrepTool(BaseTool):
     # workspace 为路径解析根；None 表示维持 daemon cwd 的既有语义
     def __init__(self, workspace: Path | None = None) -> None:
         self._workspace = workspace
+
+    # .gitignore 作用域根：绑定 workspace 时以其为根，否则 daemon cwd
+    @property
+    def _ignore_root(self) -> Path:
+        return self._workspace if self._workspace is not None else Path.cwd()
 
     # 编译正则并确定性遍历检索；非法正则/路径返回结构化错误
     async def invoke(self, params: dict[str, object]) -> ToolResult:
@@ -142,17 +147,20 @@ class GrepTool(BaseTool):
             out.append(f"... results truncated at {_MAX_RESULTS} files; refine the pattern.")
         return ToolResult(content="\n".join(out))
 
-    # 收集候选文件清单：目录时确定性遍历（跳过 .git），单文件时返回单元素
+    # 收集候选文件清单：目录时确定性遍历（.gitignore + 常驻剪枝表），单文件时返回单元素
     def _candidate_files(self, base: Path) -> list[Path] | None:
         if base.is_file():
             return [base]
         if not base.is_dir():
             return None
+        ignore = GitIgnoreFilter(self._ignore_root)
         out: list[Path] = []
         for root, dirs, names in os.walk(base):
-            dirs[:] = sorted(d for d in dirs if d not in _SKIP_DIRS)
+            dirs[:] = sorted(d for d in dirs if not ignore.skip_dir(Path(root), d))
             for name in sorted(names):
-                out.append(Path(root) / name)
+                p = Path(root) / name
+                if not ignore.is_ignored_file(p):
+                    out.append(p)
         return out
 
     # 检索单个文件；二进制/超大/不可解码返回 None，命中返回 (行号, 行文本) 列表

@@ -14,6 +14,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict
 
 from kama_claude.core.tools.base import BaseTool, ToolResult
+from kama_claude.core.tools.gitignore import GitIgnoreFilter
 from kama_claude.core.tools.workspace import resolve_tool_path
 
 _MAX_RESULTS = 200
@@ -56,6 +57,11 @@ class GlobTool(BaseTool):
     def __init__(self, workspace: Path | None = None) -> None:
         self._workspace = workspace
 
+    # .gitignore 作用域根：绑定 workspace 时以其为根，否则 daemon cwd
+    @property
+    def _ignore_root(self) -> Path:
+        return self._workspace if self._workspace is not None else Path.cwd()
+
     # 递归匹配并列出文件；基准目录不存在或模式非法时返回结构化错误
     async def invoke(self, params: dict[str, object]) -> ToolResult:
         p = GlobParams.model_validate(params)
@@ -65,8 +71,12 @@ class GlobTool(BaseTool):
                 content=f"not a directory: {base}", is_error=True, error_type="runtime_error"
             )
 
+        ignore = GitIgnoreFilter(self._ignore_root)
         try:
-            matches = sorted(path for path in base.glob(p.pattern) if path.is_file())
+            matches = sorted(
+                path for path in base.glob(p.pattern)
+                if path.is_file() and not ignore.is_ignored_file(path)
+            )
         except (OSError, ValueError) as exc:
             # ValueError：Windows 上含非法通配字符的 pattern（如 "a|b"）在 glob 内抛出
             return ToolResult(
