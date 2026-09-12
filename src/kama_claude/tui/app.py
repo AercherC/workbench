@@ -280,7 +280,7 @@ def _extract_text(content: Any) -> str:
 
 
 class SessionPicker(Static):
-    """历史会话选择器：列出磁盘上可恢复的会话，↑↓ 移动高亮，Enter 恢复，Esc/n 新建。"""
+    """历史会话选择器：↑↓ 移动高亮，Enter 恢复，r 续跑（Context Reset），Esc/n 新建。"""
 
     can_focus = True
 
@@ -296,11 +296,15 @@ class SessionPicker(Static):
     _NEW = "\x00new"
     _MAX_ITEMS = 20
 
-    # 用户做出选择时发布；session_id 为 None 表示新建会话
+    # 用户做出选择时发布；session_id 为 None 表示新建会话；
+    # reset=True 表示对该会话发起 Context Reset 续跑（agent.resume）而非普通恢复
     class Selected(Message):
-        def __init__(self, picker: SessionPicker, session_id: str | None) -> None:
+        def __init__(
+            self, picker: SessionPicker, session_id: str | None, *, reset: bool = False
+        ) -> None:
             self.picker = picker
             self.session_id = session_id
+            self.reset = reset
             super().__init__()
 
     # 初始化：选项首项为"新建会话"，其余为最近更新的历史会话
@@ -323,7 +327,10 @@ class SessionPicker(Static):
 
     # 渲染选项列表，当前项用 ❯ 高亮
     def _render_ui(self) -> str:
-        lines = ["[bold]选择会话[/bold]  [dim]↑↓ 移动 · Enter 确认 · Esc 直接新建[/dim]"]
+        lines = [
+            "[bold]选择会话[/bold]  "
+            "[dim]↑↓ 移动 · Enter 恢复 · r 续跑(Context Reset) · Esc 新建[/dim]"
+        ]
         for i, (_sid, title, ts) in enumerate(self._options):
             ts_part = f"  [dim]{ts}[/dim]" if ts else ""
             if i == self._cursor:
@@ -332,7 +339,7 @@ class SessionPicker(Static):
                 lines.append(f"    {title}{ts_part}")
         return "\n".join(lines)
 
-    # 方向键移动、Enter 确认、Esc/n 新建
+    # 方向键移动、Enter 确认、r 续跑、Esc/n 新建
     def on_key(self, event: events.Key) -> None:
         key = event.key
         if key in ("up", "k"):
@@ -344,6 +351,9 @@ class SessionPicker(Static):
         elif key == "enter":
             event.stop()
             self.confirm()
+        elif key == "r":
+            event.stop()
+            self.resume_reset()
         elif key in ("escape", "n"):
             event.stop()
             self.choose_new()
@@ -361,6 +371,15 @@ class SessionPicker(Static):
             return
         sid = self._options[self._cursor][0]
         self.post_message(self.Selected(self, None if sid == self._NEW else sid))
+
+    # 对当前高亮会话发起 Context Reset 续跑；"新建会话"项上无效
+    def resume_reset(self) -> None:
+        if not self._options:
+            return
+        sid = self._options[self._cursor][0]
+        if sid == self._NEW:
+            return
+        self.post_message(self.Selected(self, sid, reset=True))
 
     # 放弃恢复，直接开新会话
     def choose_new(self) -> None:
@@ -644,7 +663,7 @@ class KamaTuiApp(App[None]):
         self._pending_permission_blocks: dict[str, PermissionBlock] = {}
         self._session_id: str | None = None
         self._session_picker: SessionPicker | None = None
-        self._session_pick_future: asyncio.Future[str | None] | None = None
+        self._session_pick_future: asyncio.Future[tuple[str | None, bool]] | None = None
         self._busy = False
         self._activity: tuple[str, str] | None = None  # 当前 Agent 活动状态 (kind, message)
         self._last_context_pct: float = 0.0
@@ -1025,10 +1044,46 @@ class KamaTuiApp(App[None]):
     # 连接建立后确定本次使用的会话：首次连接让用户在历史会话里选，重连则沿用当前会话
     async def _attach_session(self, client: SocketClient) -> None:
         target: str | None = self._session_id
+        reset = False
         if target is None:
-            target = await self._ask_session(client)
+            target, reset = await self._ask_session(client)
 
         if target is not None:
+            # Context Reset 续跑（agent.resume）：harness 生成交接文档开新 run，
+            # 不回放全量旧消息；无可续跑 run 或 IPC 失败时回退到普通恢复
+            if reset:
+                try:
+                    result = await client.send_command(
+                        "agent.resume",
+                        {"session_id": target, "mode": "chat"},
+                    )
+                    if result.get("resumed"):
+                        new_sid = str(result.get("new_session_id") or "")
+                        self._session_id = new_sid
+                        log.info(
+                            "context-reset resume session_id=%s -> %s", target, new_sid
+                        )
+                        self._append(
+                            Static(
+                                f"[dim]Context Reset 续跑：新会话 {new_sid}[/dim]",
+                                classes="log-line",
+                            )
+                        )
+                        return
+                    self._append(
+                        Static(
+                            "[yellow]该会话没有可续跑的中断 run，已改为普通恢复[/yellow]",
+                            classes="log-line",
+                        )
+                    )
+                except IpcError as exc:
+                    log.warning("agent.resume failed session_id=%s: %s", target, exc)
+                    self._append(
+                        Static(
+                            f"[yellow]续跑失败，已改为普通恢复：{exc}[/yellow]",
+                            classes="log-line",
+                        )
+                    )
             try:
                 resumed = await client.send_command("session.resume", {"session_id": target})
                 self._session_id = str(resumed.get("session_id") or target)
@@ -1053,17 +1108,17 @@ class KamaTuiApp(App[None]):
         log.info("session created session_id=%s", self._session_id)
         self._append(Static(f"[dim]新会话 {self._session_id}[/dim]", classes="log-line"))
 
-    # 拉取历史会话并弹出选择器；无历史或用户选择新建时返回 None
-    async def _ask_session(self, client: SocketClient) -> str | None:
+    # 拉取历史会话并弹出选择器；无历史或用户选择新建时返回 (None, False)
+    async def _ask_session(self, client: SocketClient) -> tuple[str | None, bool]:
         try:
             listed = await client.send_command("session.list", {})
         except (IpcError, RuntimeError, OSError) as exc:
             log.warning("session.list failed: %s", exc)
-            return None
+            return None, False
 
         sessions = listed.get("sessions") or []
         if not sessions:
-            return None
+            return None, False
 
         picker = SessionPicker(list(sessions))
         self._session_picker = picker
@@ -1081,10 +1136,13 @@ class KamaTuiApp(App[None]):
 
     # SessionPicker 做出选择后，唤醒 _ask_session 中挂起的 Future
     def on_session_picker_selected(self, event: SessionPicker.Selected) -> None:
-        log.info("session picker selected session_id=%s", event.session_id)
+        log.info(
+            "session picker selected session_id=%s reset=%s",
+            event.session_id, event.reset,
+        )
         fut = self._session_pick_future
         if fut is not None and not fut.done():
-            fut.set_result(event.session_id)
+            fut.set_result((event.session_id, event.reset))
 
     # 把恢复会话的历史消息回放到日志视图，让用户能接续之前的上下文
     async def _replay_history(self, client: SocketClient, session_id: str) -> None:

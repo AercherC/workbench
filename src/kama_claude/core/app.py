@@ -25,6 +25,8 @@ from pydantic import BaseModel
 
 import kama_claude
 from kama_claude.core.bus.commands import (
+    AgentResumeCommand,
+    AgentResumeResult,
     AgentRunCommand,
     AgentRunResult,
     ConfigGetCommand,
@@ -60,6 +62,7 @@ from kama_claude.core.logging_setup import setup_logging
 from kama_claude.core.mcp.server import McpServerManager
 from kama_claude.core.permissions.manager import PermissionManager
 from kama_claude.core.permissions.storage import load_policy_file
+from kama_claude.core.resume import build_resume_goal, scan_and_mark_interrupted_runs
 from kama_claude.core.runner import AgentRunner
 from kama_claude.core.runs import new_run_id
 from kama_claude.core.session import SessionManager, SessionStore
@@ -120,6 +123,7 @@ class CoreApp:
         self._permission_manager: PermissionManager | None = None
         self._mcp_manager: McpServerManager | None = None
         self._sessions_root: Path | None = None
+        self._store: SessionStore | None = None
 
     # 处理 core.ping 请求，返回服务版本、运行时长和接收时间
     async def _ping_handler(self, params: dict[str, Any]) -> PongResult:
@@ -158,6 +162,34 @@ class CoreApp:
         self._running_runs.add(run_task)
         run_task.add_done_callback(self._running_runs.discard)
         return AgentRunResult(run_id=run_id)
+
+    # 一键续跑（Context Reset）：以 harness 生成的交接文档开新 run，不回放全量旧消息；
+    # 无可续跑 run 时 resumed=false 返回，由客户端决定提示
+    async def _agent_resume_handler(self, params: dict[str, Any]) -> AgentResumeResult:
+        assert self._sessions is not None and self._store is not None
+        cmd = AgentResumeCommand.model_validate(params)
+        session = self._store.read_meta(cmd.session_id)
+        goal = build_resume_goal(self._store, cmd.session_id)
+        if goal is None:
+            logger.info("agent.resume: nothing to resume session_id=%s", cmd.session_id)
+            return AgentResumeResult(resumed=False)
+        # 新会话承接续跑：Context Reset 从磁盘状态重读，旧 session 原样保留在历史里
+        new_session = await self._sessions.create(
+            mode=cmd.mode,
+            title=f"resume: {session.title}"[:60],
+            workspace_path=session.workspace_path,
+        )
+        run_id = new_run_id()
+        run_task = asyncio.create_task(
+            self._sessions.send_message(new_session.id, goal, run_id=run_id)
+        )
+        self._running_runs.add(run_task)
+        run_task.add_done_callback(self._running_runs.discard)
+        logger.info(
+            "agent.resume: started run_id=%s old_session=%s new_session=%s",
+            run_id, cmd.session_id, new_session.id,
+        )
+        return AgentResumeResult(resumed=True, run_id=run_id, new_session_id=new_session.id)
 
     # 创建 chat 或 one_shot session，并返回 session_id
     async def _session_create_handler(self, params: dict[str, Any]) -> SessionCreateResult:
@@ -342,6 +374,12 @@ class CoreApp:
         self._sessions_root = sessions_root
         logger.info("sessions root: %s", sessions_root)
         store = SessionStore(sessions_root)
+        self._store = store
+        # 崩溃恢复标记（D2）：启动时给上次 daemon 生命周期残留的"无 run.finished"事件流
+        # 补记 reason=interrupted（对账可查）；只标记不自动续跑，是否恢复由人决定
+        marked = scan_and_mark_interrupted_runs(sessions_root)
+        if marked:
+            logger.info("startup scan: marked %d interrupted run(s): %s", len(marked), marked)
         # 刻意不在启动时清理空会话目录：daemon 启动路径不得包含删除文件这类副作用。
         # 实测在某些带删除守卫的环境（沙箱 / 安全软件 / 终端管控）下，rmtree 会被进程级拦截，
         # 直接把 daemon 拖死在启动阶段。空会话不进历史由 SessionStore.list_sessions 的内容判定
@@ -375,6 +413,7 @@ class CoreApp:
         )
         server.register("core.ping", self._ping_handler)
         server.register("agent.run", self._agent_run_handler)
+        server.register("agent.resume", self._agent_resume_handler)
         server.register("event.subscribe", self._subscribe_handler)
         server.register("session.create", self._session_create_handler)
         server.register("session.list", self._session_list_handler)

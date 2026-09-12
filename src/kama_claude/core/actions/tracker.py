@@ -127,6 +127,11 @@ class ActionSemanticsTracker:
     def mutated_without_verify(self) -> bool:
         return self._dirty and not self._verified_since_mutation
 
+    # 会话结束仪式查询：出现过 DEFINITE 改动（无论是否已验证）——
+    # 交接（提交产物/更新计划）对已验证的改动同样有意义
+    def has_structured_mutations(self) -> bool:
+        return self._dirty
+
     # 固化为可序列化快照（供 semantics.snapshot 事件与对账使用）
     def snapshot(self) -> SemanticsSnapshot:
         counts = Counter(self._signatures)

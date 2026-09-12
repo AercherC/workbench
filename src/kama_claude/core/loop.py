@@ -64,6 +64,19 @@ _END_VERIFY_REMINDER = (
     "</system-reminder>"
 )
 
+# 会话结束仪式（D2，Context Reset/Handoff 交接）：end_turn 且 run 内有结构化改动时
+# 注入一次并继续一步，提示提交产物、更新计划与笔记——长任务由此给下一个会话留交接
+_SESSION_END_RITUAL = (
+    "<system-reminder>"
+    "Session end ritual: the workspace has changes from this run. This is not a new "
+    "requirement and the original goal is unchanged. Before finishing, close out the "
+    "session: (1) if this workspace is a git repository, commit usable artifacts with "
+    "a concise message (skip if there is no repository or nothing worth committing); "
+    "(2) update the plan via task_update to reflect what is completed; (3) save a "
+    "short handoff via note_save: what is done, what remains, and the next step."
+    "</system-reminder>"
+)
+
 
 # 判定能否并入相邻并行段：只有语义层画像为 READ+NONE 的纯读调用满足；
 # bash 黑盒（POSSIBLE）、结构化写（DEFINITE）、规划/未知工具一律保持串行
@@ -94,6 +107,7 @@ class AgentLoop:
         verify_before_end: bool = True,
         task_registry: BackgroundTaskRegistry | None = None,
         loop_guard: RepetitionGuard | None = None,
+        session_end_ritual: bool = False,
     ) -> None:
         self._provider = provider
         self._registry = registry
@@ -116,6 +130,10 @@ class AgentLoop:
         self._task_registry = task_registry
         # doom-loop L1（P2 通用切口）：重复调用守卫（None 时不观察不注入，零行为差异）
         self._loop_guard = loop_guard
+        # 会话结束仪式（D2）：end_turn 且 run 内有结构化改动时注入一次交接提醒；
+        # 与 A2 同一 end_turn 分支、同一 run 最多一次、同样受剩余步数护栏约束
+        self._session_end_ritual = session_end_ritual
+        self._end_ritual_fired = False
 
     # 驱动 plan→act→observe 循环直到上下文终止；CancelledError 向上传播
     async def run(self, context: ExecutionContext) -> None:
@@ -195,6 +213,7 @@ class AgentLoop:
                 # end_turn 即使仍 dirty 也放行终止，未验证事实由 tracker 快照与 eval 对账
                 # 记录，不阻塞）、tracker 为 None（子代理）不触发、剩余步数不足 2（验证
                 # 一步 + 收尾一步）不触发——避免把本可成功的 run 机械推进 exceeded_max_steps
+                a2_fired = False
                 if (
                     self._verify_before_end
                     and not self._end_verify_reminded
@@ -203,6 +222,7 @@ class AgentLoop:
                     and self._semantics_tracker.mutated_without_verify()
                 ):
                     self._end_verify_reminded = True
+                    a2_fired = True
                     log.info(
                         "end_turn deferred: unverified mutations remain, "
                         "run_id=%s step=%d",
@@ -210,7 +230,27 @@ class AgentLoop:
                         context.step,
                     )
                     context.append_step_note(_END_VERIFY_REMINDER)
-                else:
+                # 会话结束仪式（D2）：与 A2 同一 end_turn 分支接力——A2 刚触发过的这一步
+                # 不再叠加仪式（验证一步、交接一步各自专注），下一次 end_turn 再触发；
+                # 同一 run 一次 + 剩余步数 ≥2 + tracker 为 None（子代理）不触发
+                ritual_fired = False
+                if (
+                    not a2_fired
+                    and self._session_end_ritual
+                    and not self._end_ritual_fired
+                    and context.step + 2 <= context.max_steps
+                    and self._semantics_tracker is not None
+                    and self._semantics_tracker.has_structured_mutations()
+                ):
+                    self._end_ritual_fired = True
+                    ritual_fired = True
+                    log.info(
+                        "end_turn deferred: session end ritual, run_id=%s step=%d",
+                        context.run_id,
+                        context.step,
+                    )
+                    context.append_step_note(_SESSION_END_RITUAL)
+                if not a2_fired and not ritual_fired:
                     context.result = response.text or ""
                     context.mark_success()
             elif context.step >= context.max_steps:

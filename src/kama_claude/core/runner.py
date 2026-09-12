@@ -288,6 +288,7 @@ class AgentRunner:
                         if self._config.agent.doom_loop_reminder
                         else None
                     ),
+                    session_end_ritual=self._config.agent.session_end_ritual,
                 )
                 await loop.run(context)
             except asyncio.CancelledError:

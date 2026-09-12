@@ -130,6 +130,81 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 }
 ```
 
+### AgentResumeCommand
+
+| Field | Type | Required |
+|---|---|---|
+| `type` | `string` | no |
+| `session_id` | `string` | yes |
+| `mode` | `string` | no |
+
+```json
+{
+  "description": "\u4e00\u952e\u7eed\u8dd1\uff08Context Reset\uff09\uff1a\u5bf9\u6307\u5b9a session \u7684\u6700\u65b0\u53ef\u7eed\u8dd1 run \u5f00\u65b0 run \u7ee7\u7eed\u3002\n\n\u65b0 run \u7684 goal \u7531 harness \u751f\u6210\u7684\u4ea4\u63a5\u6587\u6863\u6784\u6210\uff08\u8ba1\u5212/\u7b14\u8bb0/\u7ebf\u7a0b\u5c3e\u90e8\uff09\uff0c\n\u4e0d\u56de\u653e\u5168\u91cf\u65e7\u6d88\u606f\uff1b\u65e0\u53ef\u7eed\u8dd1 run \u65f6 resumed=false \u8fd4\u56de\u3002",
+  "properties": {
+    "type": {
+      "const": "agent.resume",
+      "default": "agent.resume",
+      "title": "Type",
+      "type": "string"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "mode": {
+      "default": "one_shot",
+      "enum": [
+        "one_shot",
+        "chat"
+      ],
+      "title": "Mode",
+      "type": "string"
+    }
+  },
+  "required": [
+    "session_id"
+  ],
+  "title": "AgentResumeCommand",
+  "type": "object"
+}
+```
+
+### AgentResumeResult
+
+| Field | Type | Required |
+|---|---|---|
+| `resumed` | `boolean` | yes |
+| `run_id` | `string` | no |
+| `new_session_id` | `string` | no |
+
+```json
+{
+  "description": "agent.resume \u7684\u54cd\u5e94\uff1aresumed=false \u8868\u793a\u8be5\u4f1a\u8bdd\u6ca1\u6709\u53ef\u7eed\u8dd1\u7684\u4e2d\u65ad run\u3002",
+  "properties": {
+    "resumed": {
+      "title": "Resumed",
+      "type": "boolean"
+    },
+    "run_id": {
+      "default": "",
+      "title": "Run Id",
+      "type": "string"
+    },
+    "new_session_id": {
+      "default": "",
+      "title": "New Session Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "resumed"
+  ],
+  "title": "AgentResumeResult",
+  "type": "object"
+}
+```
+
 ### EventSubscribeCommand
 
 | Field | Type | Required |

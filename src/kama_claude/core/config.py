@@ -68,6 +68,9 @@ class AgentConfig:
     verify_before_end: bool = True
     # doom-loop L1 提醒：同工具同参数严格连续 ≥3 次调用时注入一次换路提醒
     doom_loop_reminder: bool = True
+    # 会话结束仪式（D2）：end_turn 且 run 内有结构化改动时注入一次交接提醒
+    # （提交产物/更新计划/写笔记）；默认关闭=现状，批测 baseline 零漂移
+    session_end_ritual: bool = False
 
 
 @dataclass
@@ -238,7 +241,7 @@ def _apply_toml(config: KamaConfig, data: dict[str, Any]) -> None:
             raise SystemExit("Config error: [agent] must be a table")
         unknown_agent: set[str] = set(agent.keys()) - {
             "max_steps", "parallel_reads", "verify_reminder", "subagent_notify",
-            "verify_before_end", "doom_loop_reminder",
+            "verify_before_end", "doom_loop_reminder", "session_end_ritual",
         }
         if unknown_agent:
             raise SystemExit(f"Unknown [agent] keys: {', '.join(sorted(unknown_agent))}")
@@ -248,7 +251,7 @@ def _apply_toml(config: KamaConfig, data: dict[str, Any]) -> None:
                 raise SystemExit("Config error: agent.max_steps must be a positive integer")
             config.agent.max_steps = val
         for key in ("parallel_reads", "verify_reminder", "subagent_notify",
-                    "verify_before_end", "doom_loop_reminder"):
+                    "verify_before_end", "doom_loop_reminder", "session_end_ritual"):
             if key in agent:
                 val = agent[key]
                 if not isinstance(val, bool):
@@ -475,6 +478,10 @@ def _apply_env(config: KamaConfig) -> None:
     doom_loop_reminder = os.environ.get("KAMA_DOOM_LOOP_REMINDER")
     if doom_loop_reminder is not None:
         config.agent.doom_loop_reminder = doom_loop_reminder.lower() not in ("0", "false", "no")
+
+    session_end_ritual = os.environ.get("KAMA_SESSION_END_RITUAL")
+    if session_end_ritual is not None:
+        config.agent.session_end_ritual = session_end_ritual.lower() not in ("0", "false", "no")
 
     trace_enabled = os.environ.get("KAMA_TRACE_ENABLED")
     if trace_enabled is not None:

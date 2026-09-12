@@ -43,6 +43,26 @@ class AgentRunResult(BaseModel):
     run_id: str
 
 
+class AgentResumeCommand(BaseModel):
+    """一键续跑（Context Reset）：对指定 session 的最新可续跑 run 开新 run 继续。
+
+    新 run 的 goal 由 harness 生成的交接文档构成（计划/笔记/线程尾部），
+    不回放全量旧消息；无可续跑 run 时 resumed=false 返回。
+    """
+
+    type: Literal["agent.resume"] = "agent.resume"
+    session_id: str
+    mode: SessionMode = "one_shot"  # 新会话模式；TUI 续跑传 "chat" 以便继续对话
+
+
+class AgentResumeResult(BaseModel):
+    """agent.resume 的响应：resumed=false 表示该会话没有可续跑的中断 run。"""
+
+    resumed: bool
+    run_id: str = ""
+    new_session_id: str = ""
+
+
 class EventSubscribeCommand(BaseModel):
     """订阅事件流：客户端按 topic 模式接收 core 推送的事件，可选先回放历史。"""
 
@@ -204,6 +224,7 @@ class ConfigGetResult(BaseModel):
 Command = Annotated[
     PingCommand
     | AgentRunCommand
+    | AgentResumeCommand
     | EventSubscribeCommand
     | SessionCreateCommand
     | SessionListCommand
