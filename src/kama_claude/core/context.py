@@ -26,6 +26,25 @@ DEFAULT_AGENT_SYSTEM_PROMPT = (
     "and stop calling tools."
 )
 
+# 长任务纪律（D4，提示层零新机制）：goal 较长/显式开启时追加进 system prompt 的工作约定。
+# 只是把"先拆解、逐项推进、里程碑记笔记、随手验证"写成约定——机制面（plan 每步重渲染、
+# A2 提醒、结束仪式）均已存在，纪律提示让它们被模型真正用起来
+LONG_TASK_DISCIPLINE_PROMPT = (
+    "## Long-Task Discipline\n"
+    "You are working on a long-running task. Working agreement for this run:\n"
+    "1. Before starting work, break the goal down with task_plan into a short list of "
+    "concrete, verifiable tasks.\n"
+    "2. Work one task at a time: mark it in_progress with task_update when you start it, "
+    "and mark it completed as soon as it is done — before moving on.\n"
+    "3. At every milestone (a task completed, an important decision, a discovered "
+    "constraint), save the durable facts with note_save so a future session can pick up "
+    "the work without this conversation.\n"
+    "4. Verify as you go: after structured writes, run the relevant tests/lint via bash "
+    "or re-read the changed files before counting the work as done.\n"
+    "The plan below is re-rendered into your context every step and survives compaction — "
+    "keep it accurate instead of tracking progress mentally."
+)
+
 
 def build_model_identity(model: str) -> str:
     """根据明确配置的模型名生成身份声明，不从接入端点推断厂商。"""
@@ -88,6 +107,8 @@ class ExecutionContext:
     result: str = ""
     # skill 或 subagent 角色可覆盖默认 system prompt
     system_prompt_override: str | None = None
+    # 长任务纪律（D4）：True 时 system prompt 追加工作约定段；默认 False=现状零差异
+    long_task_discipline: bool = False
     # Planning State 渲染器（runner 注入 PlanManager.render_plan）；返回空串时不注入。
     # 用闭包而非直接依赖 task 模块，保持本上下文的零领域依赖。
     plan_renderer: Callable[[], str] | None = None
@@ -119,6 +140,8 @@ class ExecutionContext:
                 + self.session_notes.strip()
                 + "\n\nRemember important durable facts by calling note_save."
             )
+        if self.long_task_discipline:
+            parts.append("\n\n" + LONG_TASK_DISCIPLINE_PROMPT)
         if self.plan_renderer is not None:
             plan_section = self.plan_renderer()
             if plan_section.strip():

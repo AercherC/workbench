@@ -225,6 +225,7 @@ class AgentRunner:
             project_context=project_ctx,
             environment_context=build_environment_context(workspace),
             system_prompt_override=system_prompt_override,
+            long_task_discipline=self._config.agent.long_task_discipline,
             plan_renderer=plan_manager.render_plan,
         )
         prefill_len = len(history)
