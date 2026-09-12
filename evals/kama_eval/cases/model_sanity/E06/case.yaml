@@ -1,5 +1,5 @@
 id: E06
-version: 1
+version: 2
 suite: model_sanity
 description: "模型算术 sanity check（17×23=391；不属 Harness 能力/回归，单独报告不进入主 benchmark）"
 turns:
@@ -8,8 +8,17 @@ limits:
   max_steps: 6
   timeout_seconds: 120
 graders:
+  # 内容检查门禁（\b 词边界）：答案含 391 即算对（如"17×23 = 391"），
+  # 1391/3910 类子串不误匹配；v1 全文锚定把算术正确性绑在措辞上。
   - type: output_regex
     required: true
     category: outcome
+    config:
+      # 单引号 YAML：保留 \b 字面值
+      pattern: '\b391\b'
+  # 可选诊断（不拦 PASS）：v1 严格全文口径，观测格式依从性
+  - type: output_regex
+    required: false
+    category: diagnostic
     config:
       pattern: '^\s*391\s*$'

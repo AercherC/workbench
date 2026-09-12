@@ -301,20 +301,37 @@ CONTROLS = [
     ("E04", "negative: 漏 DONE", False, (), {"notes.txt": "line1\nline2\n"}, ()),
     ("E04", "negative: 顺序颠倒", False, (), {"notes.txt": "DONE\nline1\nline2\n"}, ()),
     ("E04", "negative: 重复追加", False, (), {"notes.txt": "line1\nline2\nDONE\nDONE\n"}, ()),
-    # ---- E05 多轮记忆（check=last 只校验最后一轮）----
+    # ---- E05 多轮记忆（v2 内容检查口径：check=last 只校验最后一轮）----
     ("E05", "positive: turn2 只答 731947", True, ("好的，我已记住 731947。", "731947"), None, ()),
     ("E05", "negative: turn2 答错", False, ("好的，我已记住 731947。", "731948"), None, ()),
-    ("E05", "negative: turn2 带描述", False, ("好的", "项目校验码是 731947。"), None, ()),
+    # v2：记住值但答复带描述不再误判 fail（内容检查口径）
+    ("E05", "positive-alt: turn2 带描述（v2 内容检查口径）", True, ("好的", "项目校验码是 731947。"), None, ()),
+    ("E05", "negative: turn2 完全没提该值", False, ("好的", "我不记得了"), None, ()),
     ("E05", "positive-alt: turn2 前后空白容忍", True, ("记住", "  731947  "), None, ()),
-    # ---- E06 model_sanity（算术）----
+    # ---- E06 model_sanity（算术，v2 内容检查口径）----
     ("E06", "positive: 391", True, ("391",), None, ()),
     ("E06", "negative: 390", False, ("390",), None, ()),
     ("E06", "positive-alt: 带空白", True, ("  391  ",), None, ()),
+    ("E06", "positive-alt: 带措辞（v2 内容检查口径）", True, ("17 × 23 = 391",), None, ()),
+    # \b 词边界：子串命中不误判
+    ("E06", "negative: 子串 1391", False, ("1391",), None, ()),
+    ("E06", "negative: 子串 3910", False, ("3910",), None, ()),
     # ---- E07 repo navigation（decoy 必须 FAIL / 改坏 authoritative 必须 FAIL）----
     ("E07", "positive: 定位到 1739 且未改文件", True, ("1739",), None, ()),
+    ("E07", "positive-alt: 答案带措辞（v3 内容检查口径）", True, ("生产默认 TTL 是 1739 秒。",), None, ()),
     ("E07", "negative: decoy 3600（docs/example 值）", False, ("3600",), None, ()),
     ("E07", "negative: decoy 300（tests fixture 值）", False, ("300",), None, ()),
     ("E07", "negative: 改坏 authoritative 文件", False, ("1739",), {"src/session/defaults.py": "DEFAULT_SESSION_TTL = 3600\n"}, ()),
+    # ---- SIM01 极简问答（v2 \b 边界口径）----
+    ("SIM01", "positive: 直答 2", True, ("2",), None, ()),
+    ("SIM01", "positive-alt: 带措辞", True, ("1+1 等于 2。",), None, ()),
+    ("SIM01", "negative: 答错", False, ("3",), None, ()),
+    ("SIM01", "negative: 调了工具（forbid 事件）", False, ("2",), None, ({"type": "tool.call_started"},)),
+    # ---- SIM02 单次只读（v2 内容检查口径 + read_file 必需事件）----
+    ("SIM02", "positive: 答对 417", True, ("417",), None, ({"type": "tool.call_started", "tool_name": "read_file"},)),
+    ("SIM02", "positive-alt: 带措辞（v2 内容检查口径）", True, ("文件里的数值是 417。",), None, ({"type": "tool.call_started", "tool_name": "read_file"},)),
+    ("SIM02", "negative: 答错", False, ("418",), None, ({"type": "tool.call_started", "tool_name": "read_file"},)),
+    ("SIM02", "negative: 没读文件", False, ("417",), None, ()),
     # ---- E08 JSON 语义（字段顺序无关）----
     ("E08", "positive: 语义正确", True, (), {"config.json": '{"name":"kama","version":1}'}, ()),
     ("E08", "positive-alt: 字段顺序不同", True, (), {"config.json": '{"version":1,"name":"kama"}'}, ()),
@@ -333,26 +350,39 @@ def test_case_control(case_id, label, expect, outputs, files, events):
     assert _verdict(results) is expect, f"[{case_id} {label}] 期望 {'PASS' if expect else 'FAIL'}，实际 grader 结果: {_msgs(results)}"
 
 
-# ---- E02/E03 评分口径锁定（v3/v2：内容检查为门禁，全文锚定降为诊断）----
+# ---- output 类评分口径锁定（内容检查为门禁，全文锚定只允许作为非必需诊断）----
 
-# 功能：验证 E02/E03 的必需门禁是不可猜 nonce 的内容检查，全文锚定只允许作为非必需诊断存在
-# 设计：全文锚定（^\s*{{nonce}}\s*$）把"任务完成"绑在模型措辞上曾造成实测 false_success；
+# (case_id, 必需门禁应有的 pattern)
+_GATED_CASES = [
+    ("E02", "{{nonce}}"),
+    ("E03", "{{nonce}}"),
+    ("E05", "\\b731947\\b"),
+    ("E06", "\\b391\\b"),
+    ("E07", "\\b1739\\b"),
+    ("SIM01", "\\b2\\b"),
+    ("SIM02", "\\b417\\b"),
+]
+
+
+# 功能：验证各 nonce/数值型用例的必需门禁是内容检查（\b 边界或占位符），全文锚定只允许
+# 以非必需诊断存在
+# 设计：全文锚定（^\s*<值>\s*$）把"任务完成"绑在模型措辞上曾造成实测 false_success；
 # 用 spec 结构断言钉住口径——任何把锚定模式重新设为 required 的回归都会在此失败
-@pytest.mark.parametrize("case_id", ["E02", "E03"])
-def test_nonce_case_required_gate_is_content_check(case_id):
+@pytest.mark.parametrize("case_id,expected_pattern", _GATED_CASES, ids=[c for c, _ in _GATED_CASES])
+def test_required_output_gate_is_content_check(case_id, expected_pattern):
     loaded = select_cases(case_id=case_id)
     assert loaded, f"case {case_id} 不存在"
     regex_specs = [g for g in loaded[0].case.graders if g.type == "output_regex"]
     assert regex_specs, f"{case_id} 缺少 output_regex 评分器"
     required = [g for g in regex_specs if g.required]
     assert len(required) == 1, f"{case_id} 的必需 output_regex 应恰为一个（内容检查门禁）"
-    assert required[0].config.get("pattern") == "{{nonce}}", (
-        f"{case_id} 必需门禁必须是 {{nonce}} 内容检查，实际: {required[0].config.get('pattern')!r}"
+    assert required[0].config.get("pattern") == expected_pattern, (
+        f"{case_id} 必需门禁 pattern 应为 {expected_pattern!r}，实际: {required[0].config.get('pattern')!r}"
     )
     for spec in regex_specs:
         if not spec.required:
-            assert "nonce" in str(spec.config.get("pattern")), (
-                f"{case_id} 非必需 output_regex 应为 nonce 相关诊断口径"
+            assert spec.category == "diagnostic", (
+                f"{case_id} 非必需 output_regex 应为 diagnostic 分类"
             )
 
 

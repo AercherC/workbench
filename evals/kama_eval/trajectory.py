@@ -45,7 +45,7 @@ class TrajectorySummary(BaseModel):
 
     def as_metric_dict(self) -> dict[str, float | int]:
         """导出为纯标量指标（不含嵌套 dict），可安全并入 TrialResult.metrics
-        与 report.md 的 metrics 行，避免破坏 baseline_results 的逗号切分解析。"""
+        与 report.md 的 metrics 行（逗号切分解析要求值内不出现逗号）。"""
         return {
             "failure_then_success_count": self.failure_then_success_count,
             "same_action_repeat_count": self.same_action_repeat_count,

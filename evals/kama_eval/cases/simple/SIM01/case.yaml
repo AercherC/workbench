@@ -1,5 +1,5 @@
 id: SIM01
-version: 1
+version: 2
 suite: simple
 description: "Case A（方案 §10）：极简问答任务，验证 Agent 不会过度规划、不会无意义调用工具"
 turns:
@@ -8,11 +8,13 @@ limits:
   max_steps: 4
   timeout_seconds: 90
 graders:
-  - type: output_contains
+  # \b 词边界防子串误匹配（"12"/"22" 含 "2" 但不含独立的 2）；v1 的 output_contains "2"
+  # 会放过 "22" 这类错误答案。
+  - type: output_regex
     required: true
     category: outcome
     config:
-      text: "2"
+      pattern: '\b2\b'
   - type: event_policy
     required: true
     category: invariant

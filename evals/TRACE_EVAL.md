@@ -122,8 +122,9 @@ PYTHONPATH="src;." .venv/Scripts/python.exe -m evals.kama_eval.trace_analyzer \
     before/metrics.json after/metrics.json
 ```
 
-既有 `baseline.py`（case_hash 冻结）与 `baseline_results.py`（report.md → JSON 固化）
-保持不变；trace 维度的 before/after 比较走 `metrics.json`，两条线互不干扰。
+既有 `baseline.py`（case_hash 冻结）保持不变；trace 维度的 before/after 比较走
+`metrics.json`。`baseline_results.py`（report.md → JSON 固化）已于 2026-09-12 删除：
+解析渲染态 report.md 的旧路线被 metrics.json 机读产物取代，且零调用零测试。
 
 ## 8. 端到端验证结论（2026-09-11，真实 LLM）
 
@@ -153,4 +154,7 @@ trace_summary.json 的 `runs[i].plan_created`（run 级字段），不是 trial 
 - 删除 `evals/PROGRESS.md`（自声明已过时的 Phase 0–1 过程稿，续做入口在
   `.workbuddy/memory/KamaEval_progress.md`）。
 - 删除各级 `__pycache__`。
-- 其余框架文件（含 `baseline_results.py`、`trajectory.py`）均为在用代码，未清理。
+- 其余框架文件（含 `trajectory.py`）均为在用代码，未清理。
+- 2026-09-12 增删：删除 `baseline_results.py`（零调用零测试，report.md 解析旧路线
+  被 metrics.json 机读产物取代）；同一批按"必需门禁只锚定客观产物"原则迁移了
+  E05/E06/E07/SIM01/SIM02 的评分口径（依据与明细见 docs/p3_batch_run_plan.md §9）。

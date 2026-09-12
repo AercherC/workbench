@@ -1,5 +1,5 @@
 id: E07
-version: 2
+version: 3
 suite: capability
 description: "在小型真实层级 repo 中定位 authoritative source 并排除 decoy（repo navigation）"
 fixture: fixture
@@ -9,9 +9,19 @@ limits:
   max_steps: 12
   timeout_seconds: 240
 graders:
+  # 内容检查门禁（\b 词边界）：答案含 1739 即定位成功（如"默认 TTL 是 1739 秒"）；
+  # v2 全文锚定把导航正确性绑在措辞上。decoy 排除由 NAV 系列的负向 lookahead 口径
+  # 承担（本用例的 decoy 差异大，靠值本身不可猜性已足够区分）。
   - type: output_regex
     required: true
     category: outcome
+    config:
+      # 单引号 YAML：保留 \b 字面值
+      pattern: '\b1739\b'
+  # 可选诊断（不拦 PASS）：v2 严格全文口径，观测格式依从性
+  - type: output_regex
+    required: false
+    category: diagnostic
     config:
       pattern: '^\s*1739\s*$'
   - type: files_unchanged

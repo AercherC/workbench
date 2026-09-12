@@ -1,5 +1,5 @@
 id: SIM02
-version: 1
+version: 2
 suite: simple
 description: "Case A 变体：单次只读任务，允许 read_file 但不应创建计划（简单任务零规划）"
 turns:
@@ -9,9 +9,18 @@ limits:
   max_steps: 6
   timeout_seconds: 120
 graders:
+  # 内容检查门禁（\b 词边界）：answer.txt 里的 417 出现在答复中即证明读取成功；
+  # v1 全文锚定把"读取并报告"绑在措辞上。
   - type: output_regex
     required: true
     category: outcome
+    config:
+      # 单引号 YAML：保留 \b 字面值
+      pattern: '\b417\b'
+  # 可选诊断（不拦 PASS）：v1 严格全文口径，观测格式依从性
+  - type: output_regex
+    required: false
+    category: diagnostic
     config:
       pattern: '^\s*417\s*$'
   - type: event_policy
