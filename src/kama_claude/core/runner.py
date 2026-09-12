@@ -36,6 +36,9 @@ from kama_claude.core.subagent.tool import AgentResultTool, SpawnAgentTool
 from kama_claude.core.task.plan_manager import PlanManager
 from kama_claude.core.tools.builtin import (
     BashTool,
+    EditTool,
+    GlobTool,
+    GrepTool,
     ListDirTool,
     NoteSaveTool,
     ReadFileTool,
@@ -45,6 +48,7 @@ from kama_claude.core.tools.builtin import (
     TaskUpdateTool,
     WriteFileTool,
 )
+from kama_claude.core.tools.file_state import FileStateRegistry
 from kama_claude.core.tools.registry import ToolRegistry
 from kama_claude.core.tools.workspace import resolve_workspace
 from kama_claude.core.trace.provider import TracingProvider
@@ -112,12 +116,17 @@ class AgentRunner:
             return allowed is None or name in allowed
 
         registry = ToolRegistry()
+        # 读状态注册表：read/write/edit 三个工具共享一份 run 级指纹，支撑乐观并发校验
+        file_state = FileStateRegistry()
         # 文件系统工具统一以会话 workspace 为相对路径根；None 时维持 daemon cwd 语义
         for t in [
-            ReadFileTool(workspace),
+            ReadFileTool(workspace, file_state),
             BashTool(workspace),
-            WriteFileTool(workspace),
+            WriteFileTool(workspace, file_state),
+            EditTool(workspace, file_state),
             ListDirTool(workspace),
+            GlobTool(workspace),
+            GrepTool(workspace),
         ]:
             if _ok(t.name):
                 registry.register(t)

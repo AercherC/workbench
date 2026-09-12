@@ -18,7 +18,7 @@ class ActionKind(StrEnum):
     """这个动作"是什么类型的事"。与呈现无关，纯语义；与 WorkspaceEffect 正交。"""
 
     READ = "read"        # 读工作区：read_file / list_dir / glob / grep
-    WRITE = "write"      # 结构化写工具：write_file（只认结构化写，bash 永远不是 WRITE）
+    WRITE = "write"      # 结构化写工具：write_file / edit（bash 永远不是 WRITE）
     SHELL = "shell"      # bash / 任意 shell 命令（副作用统一按黑盒 POSSIBLE 处理）
     PLAN = "plan"        # 规划与编排：task_plan / task_update / task_list / task_get / spawn_agent
     COMM = "comm"        # 预留：对外通信类工具（当前无实例）

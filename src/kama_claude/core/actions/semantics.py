@@ -69,8 +69,9 @@ def profile_action(tool_name: str, params: Mapping[str, object]) -> ActionSemant
             workspace_effect=WorkspaceEffect.NONE,
             is_verification=False,
         )
-    if tool_name == "write_file":
-        # 结构化写：DEFINITE（唯一的改动口径来源，与 Observer/evals 同口径）
+    if tool_name in ("write_file", "edit"):
+        # 结构化写：DEFINITE（唯一的改动口径来源，与 Observer/evals 同口径）；
+        # edit 同属结构化写 —— 替换 span 物理限定改动范围，但仍是 DEFINITE 改动
         return ActionSemantics(
             kind=ActionKind.WRITE,
             workspace_effect=WorkspaceEffect.DEFINITE,

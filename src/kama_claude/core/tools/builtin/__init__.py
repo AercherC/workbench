@@ -7,6 +7,9 @@
 """
 
 from kama_claude.core.tools.builtin.bash import BashTool
+from kama_claude.core.tools.builtin.edit import EditTool
+from kama_claude.core.tools.builtin.glob import GlobTool
+from kama_claude.core.tools.builtin.grep import GrepTool
 from kama_claude.core.tools.builtin.list_dir import ListDirTool
 from kama_claude.core.tools.builtin.note_save import NoteSaveTool
 from kama_claude.core.tools.builtin.read_file import ReadFileTool
@@ -18,6 +21,9 @@ from kama_claude.core.tools.builtin.write_file import WriteFileTool
 
 __all__ = [
     "BashTool",
+    "EditTool",
+    "GlobTool",
+    "GrepTool",
     "ListDirTool",
     "NoteSaveTool",
     "ReadFileTool",

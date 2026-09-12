@@ -13,6 +13,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict
 
 from kama_claude.core.tools.base import BaseTool, ToolResult
+from kama_claude.core.tools.file_state import FileStateRegistry
 from kama_claude.core.tools.workspace import resolve_tool_path
 
 _MAX_BYTES = 256 * 1024  # 256 KB
@@ -47,9 +48,14 @@ class ReadFileTool(BaseTool):
         "required": ["path"],
     }
 
-    # workspace 为会话绑定的路径解析根；None 表示维持 daemon cwd 的既有语义
-    def __init__(self, workspace: Path | None = None) -> None:
+    # workspace 为路径解析根；file_state 为 run 级读状态注册表（None 时零行为差异）
+    def __init__(
+        self,
+        workspace: Path | None = None,
+        file_state: FileStateRegistry | None = None,
+    ) -> None:
         self._workspace = workspace
+        self._file_state = file_state
 
     # 读取文件文本；不存在、目录、过大或二进制时返回结构化错误
     async def invoke(self, params: dict[str, object]) -> ToolResult:
@@ -83,5 +89,7 @@ class ReadFileTool(BaseTool):
                 error_type="runtime_error",
             )
 
+        if self._file_state is not None:
+            self._file_state.record(path)
         text = data.decode("utf-8", errors="replace")
         return ToolResult(content=text if text else "[empty file]")

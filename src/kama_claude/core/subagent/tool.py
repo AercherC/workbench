@@ -26,6 +26,9 @@ from kama_claude.core.subagent.registry import BackgroundTaskRegistry
 from kama_claude.core.task.plan_manager import PlanManager
 from kama_claude.core.tools.base import BaseTool, ToolResult
 from kama_claude.core.tools.builtin.bash import BashTool
+from kama_claude.core.tools.builtin.edit import EditTool
+from kama_claude.core.tools.builtin.glob import GlobTool
+from kama_claude.core.tools.builtin.grep import GrepTool
 from kama_claude.core.tools.builtin.list_dir import ListDirTool
 from kama_claude.core.tools.builtin.read_file import ReadFileTool
 from kama_claude.core.tools.builtin.task_get import TaskGetTool
@@ -33,6 +36,7 @@ from kama_claude.core.tools.builtin.task_list import TaskListTool
 from kama_claude.core.tools.builtin.task_plan import TaskPlanTool
 from kama_claude.core.tools.builtin.task_update import TaskUpdateTool
 from kama_claude.core.tools.builtin.write_file import WriteFileTool
+from kama_claude.core.tools.file_state import FileStateRegistry
 from kama_claude.core.tools.registry import ToolRegistry
 
 if TYPE_CHECKING:
@@ -253,11 +257,16 @@ class SpawnAgentTool(BaseTool):
             return allowed is None or name in allowed
 
         registry = ToolRegistry()
+        # 子 run 独立的读状态注册表：与父 run 的文件认知互不干扰
+        file_state = FileStateRegistry()
         _all_tools = [
-            ReadFileTool(self._workspace),
+            ReadFileTool(self._workspace, file_state),
             BashTool(self._workspace),
-            WriteFileTool(self._workspace),
+            WriteFileTool(self._workspace, file_state),
+            EditTool(self._workspace, file_state),
             ListDirTool(self._workspace),
+            GlobTool(self._workspace),
+            GrepTool(self._workspace),
         ]
         for t in _all_tools:
             if _allowed(t.name):

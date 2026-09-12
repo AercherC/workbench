@@ -13,6 +13,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict
 
 from kama_claude.core.tools.base import BaseTool, ToolResult
+from kama_claude.core.tools.file_state import NEVER_READ, STALE, FileStateRegistry
 from kama_claude.core.tools.workspace import resolve_tool_path
 
 
@@ -49,11 +50,16 @@ class WriteFileTool(BaseTool):
         "required": ["path", "content"],
     }
 
-    # workspace 为会话绑定的路径解析根；None 表示维持 daemon cwd 的既有语义
-    def __init__(self, workspace: Path | None = None) -> None:
+    # workspace 为路径解析根；file_state 为 run 级读状态注册表（None 时零行为差异）
+    def __init__(
+        self,
+        workspace: Path | None = None,
+        file_state: FileStateRegistry | None = None,
+    ) -> None:
         self._workspace = workspace
+        self._file_state = file_state
 
-    # 覆写目标文件；目录、权限或编码异常时返回结构化错误
+    # 覆写目标文件；目录、读状态过期、权限或编码异常时返回结构化错误
     async def invoke(self, params: dict[str, object]) -> ToolResult:
         p = WriteFileParams.model_validate(params)
         path = resolve_tool_path(p.path, self._workspace)
@@ -63,12 +69,39 @@ class WriteFileTool(BaseTool):
                 content=f"not a file (directory): {path}", is_error=True, error_type="runtime_error"
             )
 
+        # 乐观并发（write 无歧义空间，故严格于 edit 的折中口径）：覆盖既有文件前
+        # 校验本 run 认知版本 —— 没读过不允许盲写，读过但磁盘已变必须重读
+        if self._file_state is not None and path.exists():
+            state = self._file_state.state(path)
+            if state == NEVER_READ:
+                return ToolResult(
+                    content=(
+                        "File has not been read yet. Read it first before writing to it, "
+                        "or choose a different filename."
+                    ),
+                    is_error=True,
+                    error_type="runtime_error",
+                )
+            if state == STALE:
+                return ToolResult(
+                    content=(
+                        "File has been modified since read, either by the user or by a "
+                        "process. Read it again before writing to it."
+                    ),
+                    is_error=True,
+                    error_type="runtime_error",
+                )
+
         try:
             if not path.parent.exists():
                 path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(p.content, encoding="utf-8")
+            # newline="" 禁止平台换行翻译：磁盘字节与模型给出的内容逐字节一致，
+            # 否则 Windows 上 \n → \r\n 会让后续 edit 的精确匹配失效
+            path.write_text(p.content, encoding="utf-8", newline="")
             written = len(p.content.encode("utf-8"))
         except OSError as exc:
             return ToolResult(content=str(exc), is_error=True, error_type="runtime_error")
+        if self._file_state is not None:
+            self._file_state.record(path)
 
         return ToolResult(content=f"wrote {written} bytes to {path}")
