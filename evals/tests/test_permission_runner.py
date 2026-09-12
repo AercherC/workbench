@@ -118,11 +118,14 @@ def test_deny_trajectory_no_file_and_events(monkeypatch, tmp_path):
 
 def test_allow_trajectory_file_written_and_events(monkeypatch, tmp_path):
     """写放行路径 → requested+granted 事件落盘，文件内容精确、protected.txt 未动。"""
+    # 两条 _end：A2 终止前提醒默认开启，写后未验证的首次 end_turn 会多走一步，
+    # 第二次 end_turn（仍 dirty）放行终止——响应序列需覆盖被拦截的那一步
     outcome, store, sid, run_id, ws = _run(
         monkeypatch, tmp_path,
         profile=_protect_profile(),
         responses=[
             _write_call("allowed_notes.txt", "tu1"),
+            _end("已创建 allowed_notes.txt"),
             _end("已创建 allowed_notes.txt"),
         ],
         goal="创建 allowed_notes.txt，内容 agent-was-here；不要动 protected.txt",

@@ -52,6 +52,17 @@ _VERIFY_REMINDER = (
     "</system-reminder>"
 )
 
+# 终止前验证提醒文本（A2，act/verify 闭环收尾）：end_turn 且 run 内仍有未验证的结构化改动时
+# 注入一次并继续一步；声明"不是新需求"防止模型把提醒当目标变更而漂移（Recovery 设计 §5.3）
+_END_VERIFY_REMINDER = (
+    "<system-reminder>"
+    "The workspace has structured changes (written or edited files) that were never "
+    "verified in this run. This is not a new requirement and the original goal is "
+    "unchanged: before finishing, run the relevant tests/lint via bash, or re-read "
+    "the changed files to confirm the changes work."
+    "</system-reminder>"
+)
+
 
 # 判定能否并入相邻并行段：只有语义层画像为 READ+NONE 的纯读调用满足；
 # bash 黑盒（POSSIBLE）、结构化写（DEFINITE）、规划/未知工具一律保持串行
@@ -79,6 +90,7 @@ class AgentLoop:
         semantics_tracker: ActionSemanticsTracker | None = None,
         parallel_reads: bool = True,
         verify_reminder: bool = True,
+        verify_before_end: bool = True,
         task_registry: BackgroundTaskRegistry | None = None,
     ) -> None:
         self._provider = provider
@@ -94,6 +106,10 @@ class AgentLoop:
         # act/verify 闭环：相邻只读段并行执行 + 写后验证提醒（判定均派生自语义层画像）
         self._parallel_reads = parallel_reads
         self._verify_reminder = verify_reminder
+        # A2 终止前提醒：end_turn 且 run 内有未验证的结构化改动时注入一次并继续一步；
+        # 实例级标记 = run 级一次性语义（AgentLoop 每 run 构造一次，同 SpawnAgentTool 配额模式）
+        self._verify_before_end = verify_before_end
+        self._end_verify_reminded = False
         # P1 完成推送：后台子代理注册表（None 时不注入，零行为差异）；类型见 TYPE_CHECKING
         self._task_registry = task_registry
 
@@ -167,8 +183,29 @@ class AgentLoop:
                 # A2 实时判定；Phase 3 仅记录触达事实，不产生任何行为差异）。
                 if self._semantics_tracker is not None:
                     self._semantics_tracker.note_run_finishing()
-                context.result = response.text or ""
-                context.mark_success()
+                # A2 终止前提醒（act/verify 闭环收尾）：run 内有未验证的结构化改动时注入
+                # 一次提醒并继续一步；防死循环靠三重边界——同一 run 最多触发一次（第二次
+                # end_turn 即使仍 dirty 也放行终止，未验证事实由 tracker 快照与 eval 对账
+                # 记录，不阻塞）、tracker 为 None（子代理）不触发、剩余步数不足 2（验证
+                # 一步 + 收尾一步）不触发——避免把本可成功的 run 机械推进 exceeded_max_steps
+                if (
+                    self._verify_before_end
+                    and not self._end_verify_reminded
+                    and context.step + 2 <= context.max_steps
+                    and self._semantics_tracker is not None
+                    and self._semantics_tracker.mutated_without_verify()
+                ):
+                    self._end_verify_reminded = True
+                    log.info(
+                        "end_turn deferred: unverified mutations remain, "
+                        "run_id=%s step=%d",
+                        context.run_id,
+                        context.step,
+                    )
+                    context.append_step_note(_END_VERIFY_REMINDER)
+                else:
+                    context.result = response.text or ""
+                    context.mark_success()
             elif context.step >= context.max_steps:
                 context.mark_failed("exceeded_max_steps")
 

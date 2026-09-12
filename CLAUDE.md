@@ -137,6 +137,23 @@ File tools form a read-state-checked chain: runner/subagent build one `FileState
 
 Background subagents (`spawn_agent` with `run_in_background=true`) are never polled: AgentLoop calls `BackgroundTaskRegistry.drain_completed()` before each LLM call and injects finished tasks as a `<task-notification>` block inside a `<system-reminder>` appended to the trailing user message (CC v2.1.234 semantics; OpenCode injects a `synthetic` part from an external fiber — same contract, single-writer loop). Drain is consume-once, so a task can never be announced twice; `agent_result` queries are independent of the consumed marker. `end_turn` with unconsumed tasks does NOT block termination (P1 boundary — transactional completeness belongs to Recovery). The injection merges into a trailing user message of any shape (the goal string is upgraded to content blocks) to keep roles alternating — Anthropic rejects consecutive user messages. Switch: `[agent] subagent_notify` (env `KAMA_SUBAGENT_NOTIFY`), default true; runner passes the registry to AgentLoop only when enabled. Pinning tests: `test_subagent_notify.py`.
 
+### Pre-end-turn verification reminder / A2 (`src/kama_claude/core/loop.py`)
+
+The act/verify loop's run-level backstop: when the model calls `end_turn` while
+`semantics_tracker.mutated_without_verify()` is still true (structured writes happened,
+never verified in this run), AgentLoop injects one `<system-reminder>` ("unverified
+changes; run tests/lint or re-read before finishing — not a new requirement") via
+`append_step_note` and continues one more step instead of terminating. Anti-death-loop
+is the core design point, enforced by three bounds: the reminder fires **at most once per
+run** (instance flag — the second `end_turn` passes through even when still dirty;
+unverified facts are left to the tracker snapshot and eval reconciliation, never blocked),
+it is inert without a tracker (subagent child loops), and it requires **≥2 remaining
+steps** (one to verify + one to finish) so a would-be success is never mechanically
+pushed into `exceeded_max_steps`. P3 data (REC01-04 vs smoke E01) showed the model
+verifies only under explicit instruction — this is the runtime fallback. Switch:
+`[agent] verify_before_end` (env `KAMA_VERIFY_BEFORE_END`), default true. Pinning
+tests: `test_loop_act_verify.py` (A2 section).
+
 ### Subagent dispatch cap (P2 minimal cut)
 
 `SpawnAgentTool` allows **one dispatch per run**: the tool instance is created per registry (per run), so an instance-level flag is naturally a run-level quota. The check sits *after* pydantic validation and profile loading — a malformed call does not burn the quota. A rejected second call returns an actionable error (continue directly / use agent_result). Together with the existing nesting cap (depth < 1, i.e. max two levels) this bounds the subagent tree: one run → one child → no grandchildren. The tool description states the cap — behavior guidance for the model is part of the mechanism. Pinning tests: `test_spawn_limit.py`.

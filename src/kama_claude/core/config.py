@@ -64,6 +64,8 @@ class AgentConfig:
     verify_reminder: bool = True
     # 后台子代理完成推送：任务结束后在下一步 LLM 调用前注入 <task-notification>
     subagent_notify: bool = True
+    # 终止前验证提醒（A2）：end_turn 且 run 内有未验证的结构化改动时注入一次提醒并继续一步
+    verify_before_end: bool = True
 
 
 @dataclass
@@ -232,6 +234,7 @@ def _apply_toml(config: KamaConfig, data: dict[str, Any]) -> None:
             raise SystemExit("Config error: [agent] must be a table")
         unknown_agent: set[str] = set(agent.keys()) - {
             "max_steps", "parallel_reads", "verify_reminder", "subagent_notify",
+            "verify_before_end",
         }
         if unknown_agent:
             raise SystemExit(f"Unknown [agent] keys: {', '.join(sorted(unknown_agent))}")
@@ -240,7 +243,8 @@ def _apply_toml(config: KamaConfig, data: dict[str, Any]) -> None:
             if not isinstance(val, int) or val <= 0:
                 raise SystemExit("Config error: agent.max_steps must be a positive integer")
             config.agent.max_steps = val
-        for key in ("parallel_reads", "verify_reminder", "subagent_notify"):
+        for key in ("parallel_reads", "verify_reminder", "subagent_notify",
+                    "verify_before_end"):
             if key in agent:
                 val = agent[key]
                 if not isinstance(val, bool):
@@ -452,6 +456,10 @@ def _apply_env(config: KamaConfig) -> None:
     subagent_notify = os.environ.get("KAMA_SUBAGENT_NOTIFY")
     if subagent_notify is not None:
         config.agent.subagent_notify = subagent_notify.lower() not in ("0", "false", "no")
+
+    verify_before_end = os.environ.get("KAMA_VERIFY_BEFORE_END")
+    if verify_before_end is not None:
+        config.agent.verify_before_end = verify_before_end.lower() not in ("0", "false", "no")
 
     trace_enabled = os.environ.get("KAMA_TRACE_ENABLED")
     if trace_enabled is not None:

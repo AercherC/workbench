@@ -19,7 +19,7 @@ from kama_claude.core.config import KamaConfig, _apply_env, _apply_toml
 from kama_claude.core.context import ExecutionContext
 from kama_claude.core.events.bus import EventBus
 from kama_claude.core.llm.types import LlmResponse, ToolCallBlock
-from kama_claude.core.loop import AgentLoop
+from kama_claude.core.loop import _END_VERIFY_REMINDER, AgentLoop
 from kama_claude.core.tools.base import BaseTool, ToolResult
 from kama_claude.core.tools.registry import ToolRegistry
 
@@ -104,12 +104,14 @@ def _make_loop(
     *,
     parallel_reads: bool = True,
     verify_reminder: bool = True,
+    verify_before_end: bool = True,
     tracker: ActionSemanticsTracker | None = None,
 ) -> AgentLoop:
     return AgentLoop(
         provider, registry, EventBus(),
         parallel_reads=parallel_reads,
         verify_reminder=verify_reminder,
+        verify_before_end=verify_before_end,
         semantics_tracker=tracker,
     )  # type: ignore[arg-type]
 
@@ -383,6 +385,130 @@ async def test_tracker_counts_mixed_step() -> None:
     assert tracker.mutated_without_verify() is False
 
 
+# --- 终止前验证提醒（A2，end_turn 分支） ---------------------------------------
+
+
+# 汇总消息历史里匹配指定提醒文本的块数（step 级与 end 级提醒并存时按文本区分）
+def _reminder_count(ctx: ExecutionContext, text: str) -> int:
+    return sum(1 for t in _reminder_texts(ctx) if t == text)
+
+
+# 功能：验证 dirty run 的首次 end_turn 被拦下注入提醒并多走一步，第二次 end_turn 仍 dirty 也放行
+# 设计：写步骤后模型连续两次 end_turn（中间无验证），断言 success、步数 3、end 级提醒恰好一条，
+# 且消息角色保持 user/assistant 严格交替——防死循环（每 run 一次）与协议合法性的联合护栏
+async def test_end_turn_reminder_blocks_once_then_passes() -> None:
+    ledger: list[str] = []
+    tracker = ActionSemanticsTracker()
+    provider = _MockProvider([
+        LlmResponse(stop_reason="tool_use", tool_calls=[_tc("write_file", "t1")]),
+        LlmResponse(stop_reason="end_turn", text="done"),
+        LlmResponse(stop_reason="end_turn", text="done for real"),
+    ])
+    loop = _make_loop(provider, _probe_registry(ledger), tracker=tracker)
+    ctx = _ctx()
+    await loop.run(ctx)
+    assert ctx.status == "success"
+    assert ctx.step == 3
+    # 第二次 end_turn 时 run 仍 dirty：放行终止，未验证事实留给 tracker 快照与 eval 对账
+    assert tracker.mutated_without_verify() is True
+    assert _reminder_count(ctx, _END_VERIFY_REMINDER) == 1
+    roles = [m["role"] for m in ctx.messages]
+    assert roles == ["user", "assistant", "user", "assistant", "user", "assistant"]
+
+
+# 功能：验证 run 内已验证（dirty 被验证清除）时 end_turn 一步直接终止不提醒
+# 设计：写 + bash pytest 同步完成验证后 end_turn；确认提醒只看 mutated_without_verify，
+# 正常走完 act/verify 闭环的 run 不付出额外步骤
+async def test_end_turn_verified_terminates_immediately() -> None:
+    ledger: list[str] = []
+    tracker = ActionSemanticsTracker()
+    provider = _MockProvider([
+        LlmResponse(stop_reason="tool_use", tool_calls=[
+            _tc("write_file", "t1"), _tc("bash", "t2", {"command": "pytest -q"}),
+        ]),
+        LlmResponse(stop_reason="end_turn", text="done"),
+    ])
+    loop = _make_loop(provider, _probe_registry(ledger), tracker=tracker)
+    ctx = _ctx()
+    await loop.run(ctx)
+    assert ctx.status == "success"
+    assert ctx.step == 2
+    assert _reminder_count(ctx, _END_VERIFY_REMINDER) == 0
+
+
+# 功能：验证全程无结构化写（clean）时 end_turn 不受任何影响
+# 设计：纯读步骤后 end_turn 一步终止；排除提醒逻辑在无关 run 上误触发引入额外步骤的可能
+async def test_end_turn_clean_run_unaffected() -> None:
+    ledger: list[str] = []
+    tracker = ActionSemanticsTracker()
+    provider = _MockProvider([
+        LlmResponse(stop_reason="tool_use", tool_calls=[_tc("read_file", "t1")]),
+        LlmResponse(stop_reason="end_turn", text="done"),
+    ])
+    loop = _make_loop(provider, _probe_registry(ledger), tracker=tracker)
+    ctx = _ctx()
+    await loop.run(ctx)
+    assert ctx.status == "success"
+    assert ctx.step == 2
+    assert _reminder_texts(ctx) == []
+
+
+# 功能：验证开关关闭后 dirty end_turn 与无 tracker 场景消息逐条一致（零行为差异）
+# 设计：同一响应序列分别用"tracker+开关关"与"无 tracker"跑两遍，断言 messages 完全相等——
+# 这是 KamaEval baseline 逐字节等价约束在 end_turn 分支上的直接证据
+async def test_end_turn_reminder_disabled_zero_diff() -> None:
+    responses = lambda: [  # noqa: E731
+        LlmResponse(stop_reason="tool_use", tool_calls=[_tc("write_file", "t1")]),
+        LlmResponse(stop_reason="end_turn", text="done"),
+    ]
+    ctx_off = _ctx()
+    loop_off = _make_loop(
+        _MockProvider(responses()), _probe_registry([]), verify_before_end=False,
+        tracker=ActionSemanticsTracker(),
+    )
+    await loop_off.run(ctx_off)
+    ctx_plain = _ctx()
+    loop_plain = _make_loop(_MockProvider(responses()), _probe_registry([]))
+    await loop_plain.run(ctx_plain)
+    assert ctx_off.messages == ctx_plain.messages
+    assert ctx_off.status == ctx_plain.status == "success"
+    assert _reminder_count(ctx_off, _END_VERIFY_REMINDER) == 0
+
+
+# 功能：验证剩余步数不足 2（验证一步+收尾一步）时不触发提醒，放行终止
+# 设计：max_steps=2 时 step1 写、step2 end_turn，若仍注入会把本可成功的 run 推进
+# exceeded_max_steps；断言无 end 级提醒且 success，锁定剩余步数守卫
+async def test_end_turn_reminder_skipped_at_step_budget_edge() -> None:
+    ledger: list[str] = []
+    tracker = ActionSemanticsTracker()
+    provider = _MockProvider([
+        LlmResponse(stop_reason="tool_use", tool_calls=[_tc("write_file", "t1")]),
+        LlmResponse(stop_reason="end_turn", text="done"),
+    ])
+    loop = _make_loop(provider, _probe_registry(ledger), tracker=tracker)
+    ctx = _ctx(max_steps=2)
+    await loop.run(ctx)
+    assert ctx.status == "success"
+    assert _reminder_count(ctx, _END_VERIFY_REMINDER) == 0
+
+
+# 功能：验证 tracker 为 None（子代理 loop 形态）时开关默认开启也不产生任何差异
+# 设计：子代理 loop 不挂 tracker，A2 判定天然失活；断言 dirty end_turn 一步终止零注入，
+# 防止"开关开了但 tracker 缺失"路径出现 AttributeError 或误拦截
+async def test_end_turn_reminder_inert_without_tracker() -> None:
+    ledger: list[str] = []
+    provider = _MockProvider([
+        LlmResponse(stop_reason="tool_use", tool_calls=[_tc("write_file", "t1")]),
+        LlmResponse(stop_reason="end_turn", text="done"),
+    ])
+    loop = _make_loop(provider, _probe_registry(ledger))
+    ctx = _ctx()
+    await loop.run(ctx)
+    assert ctx.status == "success"
+    assert ctx.step == 2
+    assert _reminder_count(ctx, _END_VERIFY_REMINDER) == 0
+
+
 # --- ExecutionContext.append_step_note ---------------------------------------
 
 
@@ -425,13 +551,16 @@ async def test_append_step_note_merges_into_goal_string() -> None:
 # --- config 开关 --------------------------------------------------------------
 
 
-# 功能：验证 [agent] 表能解析 parallel_reads / verify_reminder 两个布尔开关
+# 功能：验证 [agent] 表能解析 parallel_reads / verify_reminder / verify_before_end 布尔开关
 # 设计：直接对 KamaConfig 调 _apply_toml，绕过文件系统与全局配置读取，专注解析映射本身
 def test_apply_toml_agent_behavior_switches() -> None:
     config = KamaConfig()
-    _apply_toml(config, {"agent": {"parallel_reads": False, "verify_reminder": False}})
+    _apply_toml(config, {"agent": {
+        "parallel_reads": False, "verify_reminder": False, "verify_before_end": False,
+    }})
     assert config.agent.parallel_reads is False
     assert config.agent.verify_reminder is False
+    assert config.agent.verify_before_end is False
 
 
 # 功能：验证 [agent] 未知键与非布尔值都会硬退出
@@ -443,12 +572,14 @@ def test_apply_toml_rejects_bad_agent_switches() -> None:
         _apply_toml(KamaConfig(), {"agent": {"parallel_reads": "yes"}})
 
 
-# 功能：验证 KAMA_PARALLEL_READS / KAMA_VERIFY_REMINDER 环境变量按既有布尔口径覆盖默认值
+# 功能：验证 KAMA_PARALLEL_READS / KAMA_VERIFY_REMINDER / KAMA_VERIFY_BEFORE_END 按既有布尔口径覆盖
 # 设计：monkeypatch 注入 "0"/"false"，复用 _apply_env 的宽松布尔解析，确认与 KAMA_TRACE_ENABLED 同口径
 def test_apply_env_behavior_switches(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("KAMA_PARALLEL_READS", "0")
     monkeypatch.setenv("KAMA_VERIFY_REMINDER", "false")
+    monkeypatch.setenv("KAMA_VERIFY_BEFORE_END", "0")
     config = KamaConfig()
     _apply_env(config)
     assert config.agent.parallel_reads is False
     assert config.agent.verify_reminder is False
+    assert config.agent.verify_before_end is False
