@@ -317,9 +317,11 @@ class CoreApp:
         self._permission_manager = PermissionManager(
             policy_file=policy_file,
             timeout_s=self._config.permission.timeout_s,
+            mode=self._config.permission.mode,
         )
         logger.info(
-            "permission manager: timeout_s=%.1f  persistent=%d entries",
+            "permission manager: mode=%s timeout_s=%.1f  persistent=%d entries",
+            self._config.permission.mode,
             self._config.permission.timeout_s,
             len(load_policy_file(policy_file)),
         )

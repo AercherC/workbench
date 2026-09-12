@@ -53,7 +53,12 @@ class PermissionManager:
         *,
         policy_file: Path | None = None,
         timeout_s: float = 60.0,
+        mode: str = "ask",
     ) -> None:
+        if mode not in ("ask", "auto"):
+            raise ValueError(f"unknown permission mode: {mode!r}")
+        # run 级模式："ask" 交互审批（现状），"auto" ASK 自动放行（无人值守）
+        self._mode = mode
         self._policies: dict[str, ToolPolicy] = policies or dict(DEFAULT_POLICIES)
         # tool_use_id → pending Future + metadata
         self._pending: dict[str, _PendingRequest] = {}
@@ -85,12 +90,28 @@ class PermissionManager:
         command = str(params.get("command", "")) if tool_name == "bash" else ""
         policy = self._policies.get(tool_name)
 
-        # Tier 1: deny_patterns（bash only，不可被缓存绕过）
+        # Tier 1: deny_patterns（bash only，不可被缓存绕过，全档硬生效）
         if command and policy:
             for pat in policy.deny_patterns:
                 if re.search(pat, command):
                     logger.debug("permission: deny_pattern hit tool=%s", tool_name)
                     return False, "auto_deny"
+
+        # auto 档唯一分叉点：deny 侧安全网仍硬生效（always-deny 缓存、DENY 默认），
+        # 其余一切 ASK（含 outside-cwd 强制 ASK、default=ASK）自动放行，无人值守不因审批挂起
+        if self._mode == "auto":
+            session_cached = self._session_always.get((session_id, tool_name))
+            if session_cached is not None:
+                auto_allowed = session_cached == "allow"
+            elif tool_name in self._persistent_always:
+                auto_allowed = self._persistent_always[tool_name] == "allow"
+            else:
+                default_deny = policy is not None and policy.default == PermissionDecision.DENY
+                auto_allowed = not default_deny
+            logger.debug(
+                "permission: auto mode tool=%s allowed=%s", tool_name, auto_allowed
+            )
+            return auto_allowed, "auto_mode" if auto_allowed else "auto_deny"
 
         # Tier 2: OUTSIDE_CWD_HEURISTICS（bash only，强制 ASK，不可被任何缓存绕过）
         outside_cwd = bool(command and matches_outside_cwd(command))

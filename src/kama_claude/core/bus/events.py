@@ -203,7 +203,7 @@ class PermissionGrantedEvent(BaseModel):
     type: Literal["permission.granted"] = "permission.granted"
     run_id: str
     tool_use_id: str
-    # "allow_once" | "always_allow" | "auto_allow"
+    # "allow_once" | "always_allow" | "auto_allow" | "auto_mode"（auto 档放行）
     decision: str
     ts: str
 
