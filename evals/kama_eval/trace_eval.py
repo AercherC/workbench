@@ -86,7 +86,7 @@ def capture_run_artifacts(
         },
     )
 
-    snapshot: dict[str, str] = dict(getattr(env, "initial_snapshot", {}) or {})
+    snapshot: dict[str, str] = dict(env.initial_snapshot)
     workspace = Path(artifact.workspace) if artifact.workspace else None
     patch: str = ""
     changed_files: list[str] = []

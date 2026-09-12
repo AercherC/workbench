@@ -58,9 +58,7 @@ def main(argv: list[str] | None = None) -> int:
         print("没有匹配的用例", file=sys.stderr)
         return 1
     extra_tools = [t.strip() for t in args.whitelist_extra.split(",") if t.strip()]
-    adapter = DirectSubprocessAgentAdapter(
-        payload_trace=args.payload_trace, extra_tools=extra_tools or None
-    )
+    adapter = DirectSubprocessAgentAdapter(payload_trace=args.payload_trace, extra_tools=extra_tools)
     environment = LocalEnvironment()
     output_dir = Path(args.output_dir)
     runner = EvalRunner(

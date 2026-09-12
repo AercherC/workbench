@@ -126,10 +126,6 @@ class Observer:
         self._repeat_threshold = max(1, repeat_threshold)
         self._min_mutations = min_mutations
         self._runs: dict[str, _RunState] = {}
-        self._counts: dict[DiagnosticKind, int] = {kind: 0 for kind in DiagnosticKind}
-        self._runs_seen: int = 0
-        # 去重后的失败调用总数，供计算 failure_repeat_rate
-        self._failed_invocations: int = 0
 
     # 注册到事件总线：观测事件并旁路发布诊断
     def subscribe(self) -> None:
@@ -141,7 +137,6 @@ class Observer:
         """把一条原始事件喂给各检测器，返回本次命中的诊断列表。"""
         if isinstance(event, RunStartedEvent):
             self._runs[event.run_id] = _RunState()
-            self._runs_seen += 1
             return []
         if isinstance(event, ToolCallStartedEvent):
             self._on_action(event)
@@ -187,7 +182,6 @@ class Observer:
         added = False
         if event.tool_use_id not in state.streak_ids:
             state.streak_ids.append(event.tool_use_id)
-            self._failed_invocations += 1
             added = True
         state.pending_failures[event.tool_use_id] = event.tool_name
 
@@ -274,7 +268,7 @@ class Observer:
             self._runs[run_id] = state
         return state
 
-    # 构造一条诊断事件并累计计数
+    # 构造一条诊断事件（计数器曾计划服务 failure_repeat_rate 指标，指标未落地即删）
     def _emit(
         self,
         run_id: str,
@@ -282,7 +276,6 @@ class Observer:
         severity: Severity,
         metrics: dict[str, Any],
     ) -> AgentObserverEvent:
-        self._counts[kind] += 1
         return AgentObserverEvent(
             run_id=run_id,
             diagnostics=ObserverDiagnostics(warning=kind, severity=severity, metrics=metrics),

@@ -208,8 +208,6 @@ class Compactor:
         provider: LLMProvider,
         focus: str = "",
     ) -> CompactionResult | None:
-        from kama_claude.core.events.bus import EventBus as _Bus
-
         original_estimate = estimate_tokens(messages)
 
         history_text = _messages_to_text(messages)
@@ -222,7 +220,7 @@ class Compactor:
         ]
 
         try:
-            silent_bus = _Bus()
+            silent_bus = EventBus()
             response = await provider.chat(
                 messages=compress_request,
                 tool_schemas=[],
@@ -300,7 +298,7 @@ def prune_tool_results(
                 and len(block["content"]) > _PRUNE_BLOCK_MIN_CHARS
             )
             if is_big_tool_result:
-                omitted = len(str(block["content"]))
+                omitted = len(block["content"])
                 new_blocks.append({
                     **block,
                     "content": (
