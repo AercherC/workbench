@@ -69,7 +69,9 @@ class SpawnAgentTool(BaseTool):
         "Spawn an isolated sub-agent to handle a self-contained sub-task. "
         "The sub-agent starts with a clean context containing only the provided prompt — "
         "it does not inherit the current conversation history. "
-        "Use run_in_background=true to run in parallel; retrieve result later with agent_result."
+        "Use run_in_background=true to run in parallel; completion is pushed to you "
+        "automatically as a task-notification, so do not poll for progress — "
+        "retrieve the full result with agent_result only when you actually need it."
     )
     input_schema: dict[str, Any] = {
         "type": "object",
@@ -186,7 +188,9 @@ class SpawnAgentTool(BaseTool):
                     child_loop, child_context, child_bus, child_run_path, child_run_id
                 )
             )
-            self._task_registry.register(child_run_id, task, child_context)
+            self._task_registry.register(
+                child_run_id, task, child_context, description=p.description
+            )
             return ToolResult(
                 content=(
                     f"Subagent started in background. run_id={child_run_id}. "

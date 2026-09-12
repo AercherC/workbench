@@ -398,15 +398,28 @@ async def test_append_step_note_appends_to_tool_result_message() -> None:
     assert [b["type"] for b in last["content"]] == ["tool_result", "text"]  # type: ignore[attr-defined]
 
 
-# 功能：验证末尾不是 tool_result 消息时 append_step_note 另起一条 user 消息
-# 设计：空上下文直接追加，断言生成独立 user 消息且不误挂到 goal 消息上，守住防御分支
+# 功能：验证尾随消息是 assistant 时 append_step_note 才另起 user 消息（唯一新建分支）
+# 设计：user 尾（含 goal 纯文本）一律就地合并以维持角色交替；只有 assistant 尾需要新建，
+# 排除"任何情况都新建消息"的回归——那会制造连续 user 消息违反 Anthropic 协议
 async def test_append_step_note_starts_new_message_when_needed() -> None:
     ctx = _ctx()
+    ctx.add_assistant_message([{"type": "text", "text": "hi"}])
     ctx.append_step_note("standalone")
     assert ctx.messages[-1] == {
         "role": "user",
         "content": [{"type": "text", "text": "standalone"}],
     }
+
+
+# 功能：验证 goal 纯文本消息上的备注就地升级为块列表合并
+# 设计：与完成推送共用该方法；断言 [原文本, 备注] 两个 text 块同处一条 user 消息
+async def test_append_step_note_merges_into_goal_string() -> None:
+    ctx = _ctx()
+    ctx.append_step_note("note1")
+    assert ctx.messages[-1]["role"] == "user"
+    blocks = ctx.messages[-1]["content"]  # type: ignore[attr-defined]
+    assert [b["type"] for b in blocks] == ["text", "text"]  # type: ignore[index]
+    assert blocks[0]["text"] == "test goal"  # type: ignore[index]
 
 
 # --- config 开关 --------------------------------------------------------------

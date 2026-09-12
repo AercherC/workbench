@@ -276,6 +276,11 @@ class AgentRunner:
                     semantics_tracker=semantics_tracker,
                     parallel_reads=self._config.agent.parallel_reads,
                     verify_reminder=self._config.agent.verify_reminder,
+                    task_registry=(
+                        self._task_registry
+                        if self._config.agent.subagent_notify
+                        else None
+                    ),
                 )
                 await loop.run(context)
             except asyncio.CancelledError:

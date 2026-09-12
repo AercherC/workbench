@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from kama_claude.core.actions.tracker import ActionSemanticsTracker
     from kama_claude.core.compact.compactor import Compactor
     from kama_claude.core.permissions.manager import PermissionManager
+    from kama_claude.core.subagent.registry import BackgroundTaskRegistry
 
 
 log = logging.getLogger(__name__)
@@ -78,6 +79,7 @@ class AgentLoop:
         semantics_tracker: ActionSemanticsTracker | None = None,
         parallel_reads: bool = True,
         verify_reminder: bool = True,
+        task_registry: BackgroundTaskRegistry | None = None,
     ) -> None:
         self._provider = provider
         self._registry = registry
@@ -92,6 +94,8 @@ class AgentLoop:
         # act/verify 闭环：相邻只读段并行执行 + 写后验证提醒（判定均派生自语义层画像）
         self._parallel_reads = parallel_reads
         self._verify_reminder = verify_reminder
+        # P1 完成推送：后台子代理注册表（None 时不注入，零行为差异）；类型见 TYPE_CHECKING
+        self._task_registry = task_registry
 
     # 驱动 plan→act→observe 循环直到上下文终止；CancelledError 向上传播
     async def run(self, context: ExecutionContext) -> None:
@@ -100,6 +104,10 @@ class AgentLoop:
             await self._bus.publish(
                 StepStartedEvent(run_id=context.run_id, step=context.step, ts=_now())
             )
+
+            # 完成推送（P1）：把已结束的后台子代理任务注入消息尾部，下一步模型直接看到，
+            # 免去 agent_result 轮询；end_turn 时残留未消费任务不拦截终止（P1 边界）
+            self._drain_subagent_notifications(context)
 
             # [plan] call LLM — API errors terminate the run
             try:
@@ -189,6 +197,27 @@ class AgentLoop:
             await self._bus.publish(
                 StepFinishedEvent(run_id=context.run_id, step=context.step, ts=_now())
             )
+
+    # 把已完成未消费的后台子代理任务渲染为 <task-notification> 注入消息尾部；
+    # drain 一次性语义保证同任务只通知一次，结果文本与 tool_result 同口径截断
+    def _drain_subagent_notifications(self, context: ExecutionContext) -> None:
+        if self._task_registry is None:
+            return
+        notifications = self._task_registry.drain_completed()
+        if not notifications:
+            return
+        blocks = [
+            "<task-notification>\n"
+            f'Background subagent "{n.description}" (run_id={n.run_id}) '
+            f"finished with status={n.status}.\n"
+            f"Result: {truncate_tool_output(n.result)}\n"
+            f"Retrieve the full result with agent_result(run_id='{n.run_id}') if needed.\n"
+            "</task-notification>"
+            for n in notifications
+        ]
+        context.append_step_note(
+            "<system-reminder>\n" + "\n".join(blocks) + "\n</system-reminder>"
+        )
 
     # 单次工具调用：语义记录 started/finished（A1 挂载点）后执行并返回结果；
     # 不回填上下文、不抛异常（invoke_tool 已保证），取消信号除外

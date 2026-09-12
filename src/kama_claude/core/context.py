@@ -153,21 +153,21 @@ class ExecutionContext:
         else:
             self.messages.append({"role": "user", "content": [block]})
 
-    # 向末尾的 tool_result user 消息追加步骤级备注文本块（写后验证提醒等）；
-    # 末尾不是 tool_result 消息时另起一条 user 消息，保证 Anthropic 与 OpenAI 两种格式都合法
+    # 向末尾的 user 消息追加步骤级备注文本块（写后验证提醒 / 后台任务完成推送）；
+    # goal 纯文本消息升级为块列表就地合并，其余非 user 尾才另起消息——
+    # 始终保持 user/assistant 角色交替（Anthropic 协议约束）
     def append_step_note(self, text: str) -> None:
         block: dict[str, Any] = {"type": "text", "text": text}
         last = self.messages[-1] if self.messages else None
-        if (
-            last is not None
-            and last["role"] == "user"
-            and isinstance(last["content"], list)
-            and last["content"]
-            and all(b.get("type") == "tool_result" for b in last["content"])
-        ):
-            last["content"].append(block)
-        else:
-            self.messages.append({"role": "user", "content": [block]})
+        if last is not None and last["role"] == "user":
+            content = last["content"]
+            if isinstance(content, str):
+                last["content"] = [{"type": "text", "text": content}, block]
+                return
+            if isinstance(content, list):
+                last["content"].append(block)
+                return
+        self.messages.append({"role": "user", "content": [block]})
 
     # 返回 True 表示 loop 应停止（状态不再是 running）
     def is_done(self) -> bool:
