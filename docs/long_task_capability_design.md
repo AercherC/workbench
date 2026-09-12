@@ -131,8 +131,40 @@ A2 管"跑没跑验证"，D5 管"写完立刻知道错"。Windows 上 v0 载体�
 
 ```
 [已完成] act/verify 闭环 / 编辑工具链 / 子代理推送 / A2+doom 提醒 / 评分口径迁移
-[本文档] 长任务落地能力设计        ← 你在这里，仅设计
-   ↓ M1（无人值守最小集）→ M2（安全网）→ M3（验证加速）
+[本文档] 长任务落地能力设计        ← M1 已落地（2026-09-12），数据见 §7
+   ↓ M1（无人值守最小集）✅ → M2（安全网）→ M3（验证加速）
    ↓ 全程绑 eval（diag_longhorizon / diag_swe / diag_permission 增补）
 [并行] Recovery Controller（A1 阈值等 diag_longhorizon 故障注入数据反哺）
 ```
+
+## 7. M1 落地数据回填（2026-09-12）
+
+四个任务全部独立提交，提交前全量验证（ruff / mypy strict / 单测+集成 / evals），
+行为改动均做真实 LLM 冒烟（deepseek-v4-flash，凭据走 `~/.kama/.env`，未打印）：
+
+| 任务 | 落点 | 冒烟证据 |
+|---|---|---|
+| M1.1 ask/auto 两档 | manager 构造参数 + `[permission] mode` + `KAMA_PERMISSION_MODE`；deny_patterns/always-deny/DENY 默认全档硬生效；`auto_mode` granted 事件可观测 | auto 档 daemon：绝对路径 bash（ask 档必弹审批）零 requested 直接执行，granted decision=auto_mode |
+| M1.2 仪式 + resume | `[agent] session_end_ritual`（默认 off）与 A2 在 end_turn 分支接力；`core/resume.py`（interrupted 启动扫描幂等 + Context Reset 交接文档）；IPC `agent.resume` + `kama resume` CLI + TUI picker `r` 键 | 仪式冒烟 run 10 步收尾（git commit + task_update completed + note_save）；kill -9 daemon → 重启扫描补记 interrupted → `kama resume` 续跑 success |
+| M1.3 长任务纪律 | `[agent] long_task_discipline`（默认 off）→ system prompt 追加工作约定，位于计划段之前 | 开纪律后首个工具调用即 task_plan，随后 task_update 跟踪 |
+| M1.4 diag_longhorizon | LH01 跨文件重构（dict→Record，磁盘格式/边界输出逐字节不变）+ LH02 四段流水线（终态产物逐字节比对）；event_policy 无人值守不变式 | 见下表 |
+
+**diag_longhorizon ×3 收口批测**（auto+ritual+discipline 全开，pass^k 口径）：
+
+| case | 结果 | steps | tool_calls | elapsed | 备注 |
+|---|---|---|---|---|---|
+| LH01 | 3/3 pass（pass^3=100%） | 25/48/38 | 45/54/52 | 59/114/100s | 全程无干预 |
+| LH02 | 2/3 pass | 48/29/34 | 56/46/46 | 136/76/84s | repeat-0 exceeded_max_steps：产物正确（command 门禁全过）但 48 步预算用尽 |
+| 权限 | 6 轮零 permission.requested/denied | — | — | — | 无人值守不变式（event_policy 门禁）全绿 |
+
+观察（供 M2/Recovery 反哺）：
+- trace 模式 plan_drift_suspected ×4、unverified_completion ×3——提示纪律部分被忽略
+  （R3 风险兑现），验证兜底机制存在；LH02 的 48 步预算是首个"步数预算"类失效样本，
+  直接支撑 Recovery A1 阈值与 max_steps 供给策略讨论
+- LH02 v1 教训：goal 用双引号 YAML 标量时换行折叠压平 report.md 模板，模型忠实复现
+  被隐藏测试判负（false_success 被 command 门禁拦住）——用例含格式模板必须用字面量块（`|`）
+
+**smoke/regression 对照（默认开关零漂移验证）**：smoke ×1 = 3/3 pass；regression ×1 = 1/2
+（E04 file_state 字节严格相等门禁下的 LLM 方差失败，agent 自称 success 被 false_success
+口径拦住；M1 开关全部处于默认值，与本批改动无机制关联）。锚点协议 ×3 复跑被 deepseek
+402 Insufficient Balance 阻断（外部资源问题），补足余额后需补跑对齐 smoke 9/9、regression 6/6 锚点。
