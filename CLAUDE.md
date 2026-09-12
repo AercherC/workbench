@@ -137,6 +137,10 @@ File tools form a read-state-checked chain: runner/subagent build one `FileState
 
 Background subagents (`spawn_agent` with `run_in_background=true`) are never polled: AgentLoop calls `BackgroundTaskRegistry.drain_completed()` before each LLM call and injects finished tasks as a `<task-notification>` block inside a `<system-reminder>` appended to the trailing user message (CC v2.1.234 semantics; OpenCode injects a `synthetic` part from an external fiber — same contract, single-writer loop). Drain is consume-once, so a task can never be announced twice; `agent_result` queries are independent of the consumed marker. `end_turn` with unconsumed tasks does NOT block termination (P1 boundary — transactional completeness belongs to Recovery). The injection merges into a trailing user message of any shape (the goal string is upgraded to content blocks) to keep roles alternating — Anthropic rejects consecutive user messages. Switch: `[agent] subagent_notify` (env `KAMA_SUBAGENT_NOTIFY`), default true; runner passes the registry to AgentLoop only when enabled. Pinning tests: `test_subagent_notify.py`.
 
+### Subagent dispatch cap (P2 minimal cut)
+
+`SpawnAgentTool` allows **one dispatch per run**: the tool instance is created per registry (per run), so an instance-level flag is naturally a run-level quota. The check sits *after* pydantic validation and profile loading — a malformed call does not burn the quota. A rejected second call returns an actionable error (continue directly / use agent_result). Together with the existing nesting cap (depth < 1, i.e. max two levels) this bounds the subagent tree: one run → one child → no grandchildren. The tool description states the cap — behavior guidance for the model is part of the mechanism. Pinning tests: `test_spawn_limit.py`.
+
 ### Testing
 
 Integration tests in `tests/conftest.py` spawn a real daemon subprocess using a random free port (via `free_port` fixture). The fixture finds a free port, releases it, passes it to the daemon via `KAMA_PORT`, then polls `asyncio.open_connection` until the daemon is ready.

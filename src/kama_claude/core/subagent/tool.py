@@ -69,6 +69,7 @@ class SpawnAgentTool(BaseTool):
         "Spawn an isolated sub-agent to handle a self-contained sub-task. "
         "The sub-agent starts with a clean context containing only the provided prompt — "
         "it does not inherit the current conversation history. "
+        "Only ONE sub-agent can be spawned per run; a second call is rejected. "
         "Use run_in_background=true to run in parallel; completion is pushed to you "
         "automatically as a task-notification, so do not poll for progress — "
         "retrieve the full result with agent_result only when you actually need it."
@@ -127,14 +128,32 @@ class SpawnAgentTool(BaseTool):
         self._model = model
         # 子 agent 与父 agent 必须落在同一 workspace，否则相对路径会指向不同目录
         self._workspace = workspace
+        # 每 run 限派发一次（P2 最小切口）：工具实例随 run 的注册表创建，
+        # 实例级标记天然等于 run 级配额；防模型横向无限叠加子代理
+        self._spawned = False
 
-    # 派生子 agent，前台时阻塞直到完成并返回结果，后台时立即返回 run_id
+    # 派生子 agent，前台时阻塞直到完成并返回结果，后台时立即返回 run_id；
+    # 每 run 只允许派发一次，二次调用直接阻断
     async def invoke(self, params: dict[str, object]) -> ToolResult:
         p = SpawnAgentParams.model_validate(params)
 
         profile: AgentProfile | None = None
         if p.subagent_type:
             profile = _profile_loader.load(p.subagent_type)
+
+        # 配额检查放在参数校验与角色加载之后：调用形态错误不消耗唯一配额
+        if self._spawned:
+            return ToolResult(
+                content=(
+                    "spawn_agent was already dispatched in this run: "
+                    "only one sub-agent per run is allowed. "
+                    "Continue the task directly, or query the existing sub-agent "
+                    "with agent_result."
+                ),
+                is_error=True,
+                error_type="runtime_error",
+            )
+        self._spawned = True
 
         child_run_id = new_run_id()
         child_bus = EventBus()
