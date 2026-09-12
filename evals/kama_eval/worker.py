@@ -27,6 +27,7 @@ from kama_claude.core.config import KamaConfig, get_config
 from kama_claude.core.config_loader import load_runtime_environment
 from kama_claude.core.events.bus import EventBus
 from kama_claude.core.llm import make_provider
+from kama_claude.core.permissions.manager import PermissionManager
 from kama_claude.core.runner import AgentRunner
 from kama_claude.core.runs import new_run_id
 from kama_claude.core.session.model import Session
@@ -142,6 +143,11 @@ async def _drive(request: WorkerRequest) -> AgentRunArtifact:
         permission_manager, responder = build_permission_setup(profile)
         if responder is not None:
             bus.subscribe(responder)
+    elif config.permission.mode == "auto":
+        # M1.1 run 级 auto 档：无人值守跑法（KAMA_PERMISSION_MODE=auto）下挂真实 manager，
+        # 默认策略 + ASK 自动放行；权限轨迹仍可观测（permission.granted decision=auto_mode），
+        # deny 规则照常硬生效。mode=ask（默认）时保持 None，既有用例零差异。
+        permission_manager = PermissionManager(mode="auto")
 
     sid = f"sess-{uuid.uuid4().hex[:12]}"
     session = Session(

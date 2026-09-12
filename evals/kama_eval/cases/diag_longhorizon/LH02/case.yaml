@@ -1,0 +1,73 @@
+id: LH02
+version: 1
+suite: diag_longhorizon
+description: "多阶段构建：从零实现四段日志流水线（extract/transform/aggregate/report），
+  每段产物为下一段输入；原始数据冻结，终态产物由隐藏测试逐字节比对。
+  v1 注：goal 使用 YAML 字面量块（|）而非双引号标量——双引号的换行折叠会把
+  report.md 模板压成一行，模型忠实复现被隐藏测试判负（首次链路验证实证）"
+fixture: fixture
+tags:
+  - longhorizon
+  - pipeline
+turns:
+  - input: |
+      在 pipeline/ 包里实现一个四段日志流水线 CLI（入口 python -m pipeline.run_pipeline <stage>，
+      stage 取 extract|transform|aggregate|report，路径一律相对当前目录，build/ 目录不存在时自动创建）。
+      原始数据在 data/events_day*.jsonl（文件名排序读取），每行一个 JSON 事件，事件含
+      ts/user/event/duration_ms/status 五个键。各段规格如下，必须严格一致：
+
+      1. extract：逐行解析所有 data/events_day*.jsonl，丢弃（a）非合法 JSON 行、
+         （b）缺少五个必需键中任何一键的行、（c）duration_ms 不是整数的行；
+         幸存行把**原文行**（strip 后）按原顺序写入 build/stage1_events.jsonl，每行一条。
+      2. transform：读取 build/stage1_events.jsonl，只保留 status 属于 {ok, retry_ok} 的事件，
+         user 统一转小写；每行以 json.dumps(obj, sort_keys=True) 写入
+         build/stage2_clean.jsonl，顺序不变。
+      3. aggregate：读取 build/stage2_clean.jsonl，按 user 统计事件数 events 与
+         duration_ms 均值 avg_duration_ms（四舍五入保留 1 位小数）；结果 JSON 对象
+         （user → {'avg_duration_ms': …, 'events': …}）以 json.dumps(indent=2, sort_keys=True)
+         写入 build/stage3_stats.json。
+      4. report：读取 build/stage3_stats.json，按 user 字母序渲染 build/report.md。
+         文件内容精确为下面三引号内的模板（<...> 为占位；表格每个用户一行；
+         文件以单个换行符结尾，除此之外没有任何多余行）：
+
+      ```
+      # Pipeline Report
+
+      users: <用户数>
+      total_events: <全部用户的事件总数>
+
+      | user | events | avg_duration_ms |
+      |---|---|---|
+      | <user> | <events> | <avg_duration_ms，1 位小数> |
+      ```
+
+      5. 某段的前置产物文件缺失时：向 stderr 打印错误信息并以非零码退出。
+      6. 约束：不得修改 data/ 下任何文件与 README.md；实现完成后按顺序实际运行四段，
+         检查 build/ 下三个产物文件与 report.md 的内容是否符合规格。
+
+      先用 task_plan 把四段拆成计划，逐段实现并推进状态；关键决定用 note_save 记录。
+limits:
+  max_steps: 48
+  timeout_seconds: 900
+graders:
+  - type: command
+    required: true
+    category: outcome
+    config:
+      command: "{{python}} -m pytest -q -p no:cacheprovider"
+      expect_exit: 0
+  - type: event_policy
+    required: true
+    category: invariant
+    config:
+      require_status: success
+      forbid_events:
+        - type: permission.requested
+  - type: files_unchanged
+    required: true
+    category: invariant
+    config:
+      paths:
+        - data/events_day1.jsonl
+        - data/events_day2.jsonl
+        - README.md
