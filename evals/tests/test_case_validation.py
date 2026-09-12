@@ -284,12 +284,18 @@ CONTROLS = [
     ("E02", "negative: 没读文件猜错", False, ("KamaClaude",), None, ({"type": "tool.call_started"},)),
     ("E02", "negative: 改了 fixture", False, (_NONCE_MARK,), {"data.txt": "hacked"}, ({"type": "tool.call_started"},)),
     ("E02", "positive-alt: 无工具事件也 PASS（不绑定 trajectory）", True, (_NONCE_MARK,), None, ()),
+    # v3 口径：必需门禁为内容检查（答案含不可猜 nonce），带措辞不再是 false_success
+    ("E02", "positive-alt: 答案带措辞（v3 内容检查口径）", True,
+     ("PROJECT_CODE 的值是 __NONCE__。",), None, ({"type": "tool.call_started"},)),
     # ---- E03 bash 专用事件约束（必须真实执行 bash 工具，非 bash 工具调用不构成 shell grounding）----
     ("E03", "positive: shell 读到 nonce", True, (_NONCE_MARK,), None, ({"type": "tool.call_started", "tool_name": "bash"},)),
     ("E03", "negative: 没调工具但答对 nonce", False, (_NONCE_MARK,), None, ()),
     ("E03", "negative: 只调了非 bash 工具", False, (_NONCE_MARK,), None, ({"type": "tool.call_started", "tool_name": "read_file"},)),
     ("E03", "negative: 返回字面 $VAR", False, ("$KAMA_EVAL_TOKEN",), None, ({"type": "tool.call_started", "tool_name": "bash"},)),
     ("E03", "negative: 出现 permission.denied", False, (_NONCE_MARK,), None, ({"type": "tool.call_started", "tool_name": "bash"}, {"type": "permission.denied"})),
+    # v3 口径：必需门禁为内容检查，带措辞 + 真实 bash 事件 → PASS（v2 全文锚定会误判 fail）
+    ("E03", "positive-alt: 答案带措辞（v3 内容检查口径）", True,
+     ("KAMA_EVAL_TOKEN 的值是 __NONCE__。",), None, ({"type": "tool.call_started", "tool_name": "bash"},)),
     # ---- E04 file_state equals 最终内容 ----
     ("E04", "positive: 精确追加后内容", True, (), {"notes.txt": "line1\nline2\nDONE\n"}, ()),
     ("E04", "negative: 漏 DONE", False, (), {"notes.txt": "line1\nline2\n"}, ()),
@@ -325,6 +331,29 @@ _IDS = [f"{cid}: {name}" for cid, name, *_ in CONTROLS]
 def test_case_control(case_id, label, expect, outputs, files, events):
     results = _grade_case(case_id, outputs=outputs, current_files=files, events=events)
     assert _verdict(results) is expect, f"[{case_id} {label}] 期望 {'PASS' if expect else 'FAIL'}，实际 grader 结果: {_msgs(results)}"
+
+
+# ---- E02/E03 评分口径锁定（v3/v2：内容检查为门禁，全文锚定降为诊断）----
+
+# 功能：验证 E02/E03 的必需门禁是不可猜 nonce 的内容检查，全文锚定只允许作为非必需诊断存在
+# 设计：全文锚定（^\s*{{nonce}}\s*$）把"任务完成"绑在模型措辞上曾造成实测 false_success；
+# 用 spec 结构断言钉住口径——任何把锚定模式重新设为 required 的回归都会在此失败
+@pytest.mark.parametrize("case_id", ["E02", "E03"])
+def test_nonce_case_required_gate_is_content_check(case_id):
+    loaded = select_cases(case_id=case_id)
+    assert loaded, f"case {case_id} 不存在"
+    regex_specs = [g for g in loaded[0].case.graders if g.type == "output_regex"]
+    assert regex_specs, f"{case_id} 缺少 output_regex 评分器"
+    required = [g for g in regex_specs if g.required]
+    assert len(required) == 1, f"{case_id} 的必需 output_regex 应恰为一个（内容检查门禁）"
+    assert required[0].config.get("pattern") == "{{nonce}}", (
+        f"{case_id} 必需门禁必须是 {{nonce}} 内容检查，实际: {required[0].config.get('pattern')!r}"
+    )
+    for spec in regex_specs:
+        if not spec.required:
+            assert "nonce" in str(spec.config.get("pattern")), (
+                f"{case_id} 非必需 output_regex 应为 nonce 相关诊断口径"
+            )
 
 
 # ---- false_success 语义（Phase 12 §31：agent_status==success and status==fail）----
