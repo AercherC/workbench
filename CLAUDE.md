@@ -53,8 +53,8 @@ kama (CLI)   kama-tui (TUI, S2+)
 All IPC messages are typed pydantic v2 models with a **discriminated union on the `type` field**. This is the contract boundary — adding a new command or event means adding a new model class to `commands.py` or `events.py` and extending the `Command`/`Event` union.
 
 - `envelope.py` — `JsonRpcRequest`, `JsonRpcSuccess`, `JsonRpcError`, error code constants, `make_error()`
-- `commands.py` — `Command` union; currently only `PingCommand` + `PongResult`
-- `events.py` — `Event` union; currently only `CoreStartedEvent`
+- `commands.py` — `Command` union（ping / agent.run / event.subscribe / session.* / permission.respond / config.get 及对应 Result）
+- `events.py` — `Event` union（core / run / step / tool / llm / log / session / permission / subagent / skill 各族）
 
 `WIRE_PROTOCOL.md` is **generated** from these models by `scripts/gen_protocol_doc.py`. Always regenerate and commit it after changing bus models.
 
@@ -120,6 +120,12 @@ always emits the local ANSI code page (`mbcs`, never trust
 emits UTF-8 (children get `PYTHONUTF8=1` so piped python also emits UTF-8). Never decode
 "UTF-8 first" for cmd output: some GBK strings happen to be valid UTF-8 and silently turn into
 Greek gibberish. Pinning tests: `test_bash_shell.py`.
+
+### AgentLoop act/verify closed loop (`src/kama_claude/core/loop.py`)
+
+The act phase executes a step's tool calls in **maximal consecutive runs**: pure-read calls (semantic profile `READ` + `WorkspaceEffect.NONE`) run concurrently via `asyncio.gather`; bash (black-box `POSSIBLE`), structured writes, plan and unknown tools stay sequential. Reads are never reordered ahead of a preceding write — parallelism only exists *inside* a run of consecutive reads. The parallel-safety decision derives from `profile_action`; do not introduce a second classification table.
+
+Verification reminder: when a step contains a successful structured write and no successful verification afterwards (bash `VERIFICATION_HINTS` match), one `<system-reminder>` text block is appended to the tail of that step's tool_result user message — once per offending step, never re-injected by later read-only steps. The reminder is a plain text block mixed into a tool_result message: legal for both provider paths (Anthropic passes content through; `_messages_to_openai` splits tool_result blocks into `role:"tool"` messages and the text into a trailing user message), and budget truncation/compaction handle blocks per-type. Switches: `[agent] parallel_reads` / `verify_reminder` (env `KAMA_PARALLEL_READS` / `KAMA_VERIFY_REMINDER`), both default true; subagent loops inherit the defaults. Pinning tests: `test_loop_act_verify.py`.
 
 ### Testing
 

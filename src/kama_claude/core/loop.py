@@ -3,7 +3,8 @@ Agent 推理执行循环。
 
 职责：系统核心状态机，协调模型响应、工具执行、权限和上下文压缩。
 架构位置：位于 Core 核心运行层，连接 IPC 服务、Agent 执行循环及各领域组件。
-主要流程：向模型提交上下文，消费流式响应，执行工具并回填结果，直至完成、失败或达到步骤上限。
+主要流程：向模型提交上下文，消费流式响应，按相邻分组执行工具（只读段并行、
+写后未验证时注入提醒）并回填结果，直至完成、失败或达到步骤上限。
 """
 
 from __future__ import annotations
@@ -13,10 +14,19 @@ import logging
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from kama_claude.core.actions.semantics import (
+    ActionKind,
+    ActionSemantics,
+    WorkspaceEffect,
+    profile_action,
+)
 from kama_claude.core.bus.events import StepFinishedEvent, StepStartedEvent
+from kama_claude.core.compact.budget import truncate_tool_output
 from kama_claude.core.context import ExecutionContext
 from kama_claude.core.events.bus import EventBus
 from kama_claude.core.llm.base import LLMProvider
+from kama_claude.core.llm.types import ToolCallBlock
+from kama_claude.core.tools.base import ToolResult
 from kama_claude.core.tools.invocation import invoke_tool
 from kama_claude.core.tools.registry import ToolRegistry
 
@@ -32,8 +42,27 @@ def _now() -> str:
     return datetime.now(UTC).isoformat()
 
 
+# 写后验证提醒文本（act/verify 闭环）：注入在 tool_result 消息尾部，每个含未验证写成功的步骤最多一次
+_VERIFY_REMINDER = (
+    "<system-reminder>"
+    "Files were modified with write_file in this step but not verified yet. "
+    "Before relying on these changes or finishing the task, verify them: "
+    "run the relevant tests/lint via bash, or re-read the changed files."
+    "</system-reminder>"
+)
+
+
+# 判定能否并入相邻并行段：只有语义层画像为 READ+NONE 的纯读调用满足；
+# bash 黑盒（POSSIBLE）、结构化写（DEFINITE）、规划/未知工具一律保持串行
+def _parallel_safe(profile: ActionSemantics) -> bool:
+    return (
+        profile.kind is ActionKind.READ
+        and profile.workspace_effect is WorkspaceEffect.NONE
+    )
+
+
 class AgentLoop:
-    # 初始化循环依赖：LLM provider、工具注册表、事件总线，以及可选的权限管理器、压缩器、session ID
+    # 初始化循环依赖：LLM provider、工具注册表、事件总线，可选权限/压缩/语义协作者与行为开关
     """驱动模型推理、工具调用和上下文更新，直到一次 Agent run 结束。"""
 
     def __init__(
@@ -47,6 +76,8 @@ class AgentLoop:
         compact_threshold: float = 0.80,
         session_id: str = "",
         semantics_tracker: ActionSemanticsTracker | None = None,
+        parallel_reads: bool = True,
+        verify_reminder: bool = True,
     ) -> None:
         self._provider = provider
         self._registry = registry
@@ -58,6 +89,9 @@ class AgentLoop:
         # Action Semantics（Phase 3）：可选纯记录协作者，同 permission_manager/compactor 约定；
         # None 时零开销、零行为差异。tracker 只记录，不设阈值、不干预。
         self._semantics_tracker = semantics_tracker
+        # act/verify 闭环：相邻只读段并行执行 + 写后验证提醒（判定均派生自语义层画像）
+        self._parallel_reads = parallel_reads
+        self._verify_reminder = verify_reminder
 
     # 驱动 plan→act→observe 循环直到上下文终止；CancelledError 向上传播
     async def run(self, context: ExecutionContext) -> None:
@@ -100,29 +134,13 @@ class AgentLoop:
 
             # [act] execute each requested tool; errors become tool results so loop continues
             if response.stop_reason == "tool_use":
-                for tc in response.tool_calls:
-                    # 语义记录调用点（与 Recovery §4 的 A1 挂载点相同）：started 捕获画像，
-                    # finished 记录成败。tracker 为 None 时完全跳过。
-                    if self._semantics_tracker is not None:
-                        self._semantics_tracker.on_tool_started(
-                            tc.name, dict(tc.input), tc.id
-                        )
-                    result = await invoke_tool(
-                        self._registry, tc, self._bus, context.run_id,
-                        permission_manager=self._permission_manager,
-                        session_id=self._session_id,
-                    )
-                    if self._semantics_tracker is not None:
-                        self._semantics_tracker.on_tool_finished(
-                            tc.id,
-                            ok=not result.is_error,
-                            error_class=(
-                                (result.error_type or "runtime_error")
-                                if result.is_error
-                                else None
-                            ),
-                        )
-                    context.add_tool_result(tc.id, result.content, is_error=result.is_error)
+                write_ok, verified_after = await self._execute_tool_calls(
+                    context, response.tool_calls
+                )
+                # 写后验证提醒（act/verify 闭环）：本步有成功的结构化写且其后没有成功验证时，
+                # 向 tool_result 消息尾部注入一次提醒；验证口径复用语义层 is_verification
+                if self._verify_reminder and write_ok and not verified_after:
+                    context.append_step_note(_VERIFY_REMINDER)
             elif response.stop_reason == "max_tokens" and response.tool_calls:
                 # Output token limit hit mid-tool-call; input is incomplete.
                 # Add synthetic error results so the conversation stays balanced.
@@ -146,8 +164,9 @@ class AgentLoop:
             elif context.step >= context.max_steps:
                 context.mark_failed("exceeded_max_steps")
 
-            # 工具结果追加完毕（messages 末尾为 user）后检查压缩，仅在 run 继续时触发
-            # 此时压缩结果 [user_summary, assistant_ack] 对下一次 LLM 调用是合法输入
+            # 工具结果追加完毕（messages 末尾为 user）后检查压缩，仅在 run 继续时触发。
+            # 两段阶梯 + 滞回见 compactor 模块 docstring；滞回用真实全量 usage：
+            # 上次压缩锚点翻倍前不再触发，防止"每步都压缩"（OpenCode 文档记载的陷阱）
             if (
                 not context.is_done()
                 and response.stop_reason == "tool_use"
@@ -156,9 +175,87 @@ class AgentLoop:
                 and response.usage is not None
                 and response.usage.context_pct >= self._compact_threshold
             ):
-                await self._compactor.compact(context, self._provider)
+                total_now = (
+                    response.usage.input_tokens
+                    + response.usage.cache_read_input_tokens
+                    + response.usage.cache_creation_input_tokens
+                )
+                if (
+                    context.last_compaction_total == 0
+                    or total_now >= 2 * context.last_compaction_total
+                ):
+                    await self._compactor.compact(context, self._provider)
 
             await self._bus.publish(
                 StepFinishedEvent(run_id=context.run_id, step=context.step, ts=_now())
             )
+
+    # 单次工具调用：语义记录 started/finished（A1 挂载点）后执行并返回结果；
+    # 不回填上下文、不抛异常（invoke_tool 已保证），取消信号除外
+    async def _run_call(self, context: ExecutionContext, tc: ToolCallBlock) -> ToolResult:
+        # tracker 为 None 时完全跳过语义记录
+        if self._semantics_tracker is not None:
+            self._semantics_tracker.on_tool_started(tc.name, dict(tc.input), tc.id)
+        result = await invoke_tool(
+            self._registry, tc, self._bus, context.run_id,
+            permission_manager=self._permission_manager,
+            session_id=self._session_id,
+        )
+        if self._semantics_tracker is not None:
+            self._semantics_tracker.on_tool_finished(
+                tc.id,
+                ok=not result.is_error,
+                error_class=(
+                    (result.error_type or "runtime_error") if result.is_error else None
+                ),
+            )
+        return result
+
+    # 执行本步全部工具调用：相邻只读段（语义层 READ+NONE）gather 并行、其余严格串行，
+    # 结果与语义画像按原始顺序配对回填上下文。
+    # 返回 (本步是否有成功的结构化写, 最后一次结构化写成功之后是否有成功的验证行为)，
+    # 供写后验证提醒判定；写成功会重置 verified_after，验证成功（bash 判定口径）置 True。
+    async def _execute_tool_calls(
+        self, context: ExecutionContext, tool_calls: list[ToolCallBlock]
+    ) -> tuple[bool, bool]:
+        profiles = [profile_action(tc.name, dict(tc.input)) for tc in tool_calls]
+        results: list[ToolResult] = []
+        i = 0
+        while i < len(tool_calls):
+            if self._parallel_reads and _parallel_safe(profiles[i]):
+                # 只并行"连续"的纯读段：段内无写/黑盒调用，任意完成次序都安全；
+                # 段外的写与读之间保持模型给定的先后，避免读写竞态
+                j = i + 1
+                while j < len(tool_calls) and _parallel_safe(profiles[j]):
+                    j += 1
+                results.extend(
+                    await asyncio.gather(
+                        *(self._run_call(context, tc) for tc in tool_calls[i:j])
+                    )
+                )
+                i = j
+            else:
+                results.append(await self._run_call(context, tool_calls[i]))
+                i += 1
+
+        write_ok = False
+        verified_after = False
+        for profile, result in zip(profiles, results):
+            if result.is_error:
+                continue
+            if profile.workspace_effect is WorkspaceEffect.DEFINITE:
+                write_ok = True
+                verified_after = False
+            elif profile.is_verification:
+                verified_after = True
+
+        for tc, result in zip(tool_calls, results):
+            # 超长工具输出在进入 messages 前按预算截断（8k 触发/4k 保留），
+            # 与 session 读历史时的 truncate_tool_results 同口径
+            context.add_tool_result(
+                tc.id,
+                truncate_tool_output(result.content),
+                is_error=result.is_error,
+            )
+        return write_ok, verified_after
 

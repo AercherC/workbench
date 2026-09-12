@@ -19,7 +19,7 @@ from kama_claude.core.actions.tracker import ActionSemanticsTracker
 from kama_claude.core.bus.events import RunFinishedEvent, RunStartedEvent
 from kama_claude.core.compact.compactor import Compactor
 from kama_claude.core.config import KamaConfig
-from kama_claude.core.context import ExecutionContext
+from kama_claude.core.context import ExecutionContext, build_environment_context
 from kama_claude.core.events.bus import EventBus, EventHandler
 from kama_claude.core.events.writer import EventWriter
 from kama_claude.core.llm import make_provider
@@ -159,10 +159,6 @@ class AgentRunner:
                     registry.register(mcp_tool)
         return registry
 
-    # 执行一次完整的 agent run（委托给 run_and_capture，忽略返回值）
-    async def run(self, goal: str, *, run_id: str | None = None) -> None:
-        await self.run_and_capture(goal, run_id=run_id)
-
     # 执行 agent run 并返回 RunOutcome（含最终文字结果）
     async def run_and_capture(
         self,
@@ -217,6 +213,7 @@ class AgentRunner:
             session_notes=notes,
             global_context=global_ctx,
             project_context=project_ctx,
+            environment_context=build_environment_context(workspace),
             system_prompt_override=system_prompt_override,
             plan_renderer=plan_manager.render_plan,
         )
@@ -268,6 +265,8 @@ class AgentRunner:
                     compact_threshold=self._config.compaction.auto_threshold,
                     session_id=session_id_str,
                     semantics_tracker=semantics_tracker,
+                    parallel_reads=self._config.agent.parallel_reads,
+                    verify_reminder=self._config.agent.verify_reminder,
                 )
                 await loop.run(context)
             except asyncio.CancelledError:
@@ -305,7 +304,12 @@ class AgentRunner:
             )
 
         if session is not None and store is not None:
-            store.append_messages(session.id, context.messages[prefill_len:], run_id=run_id)
+            if context.compaction_count > 0:
+                # 自动压缩已整体替换消息列表：旧线程与新列表不再是"前缀"关系，
+                # 以压缩后状态重写会话线程（write_compacted 自动留 .bak 备份）
+                store.write_compacted(session.id, context.messages)
+            else:
+                store.append_messages(session.id, context.messages[prefill_len:], run_id=run_id)
 
         if cancelled:
             raise asyncio.CancelledError()

@@ -55,9 +55,13 @@ class LoggingConfig:
 
 @dataclass
 class AgentConfig:
-    """agent 运行配置：单次 run 的最大步骤数。"""
+    """agent 运行配置：单次 run 的最大步骤数与 act/verify 闭环行为开关。"""
 
     max_steps: int = _DEFAULT_MAX_STEPS
+    # 相邻只读调用（语义层 READ+NONE）并行执行；bash/write/未知工具不受影响
+    parallel_reads: bool = True
+    # 写后验证提醒：本步有结构化写成功且其后无验证成功时，向 tool_result 消息注入一次提醒
+    verify_reminder: bool = True
 
 
 @dataclass
@@ -88,7 +92,8 @@ class PermissionConfig:
 class CompactionConfig:
     """上下文压缩配置：自动触发阈值与 tool_result 截断规则。"""
 
-    auto_threshold: float = 0.0    # context_pct 自动压缩阈值（0=禁用，推荐 /compact）
+    # context_pct 自动压缩阈值（0=禁用；对齐 Claude Code 默认开启的自动压缩）
+    auto_threshold: float = 0.8
     tool_result_limit: int = 8_000  # tool_result 截断触发字符数
     tool_result_keep: int = 4_000   # 截断后保留的前缀字符数
 
@@ -223,7 +228,9 @@ def _apply_toml(config: KamaConfig, data: dict[str, Any]) -> None:
         agent = data["agent"]
         if not isinstance(agent, dict):
             raise SystemExit("Config error: [agent] must be a table")
-        unknown_agent: set[str] = set(agent.keys()) - {"max_steps"}
+        unknown_agent: set[str] = set(agent.keys()) - {
+            "max_steps", "parallel_reads", "verify_reminder",
+        }
         if unknown_agent:
             raise SystemExit(f"Unknown [agent] keys: {', '.join(sorted(unknown_agent))}")
         if "max_steps" in agent:
@@ -231,6 +238,12 @@ def _apply_toml(config: KamaConfig, data: dict[str, Any]) -> None:
             if not isinstance(val, int) or val <= 0:
                 raise SystemExit("Config error: agent.max_steps must be a positive integer")
             config.agent.max_steps = val
+        for key in ("parallel_reads", "verify_reminder"):
+            if key in agent:
+                val = agent[key]
+                if not isinstance(val, bool):
+                    raise SystemExit(f"Config error: agent.{key} must be a boolean")
+                setattr(config.agent, key, val)
 
     if "llm" in data:
         llm = data["llm"]
@@ -425,6 +438,14 @@ def _apply_env(config: KamaConfig) -> None:
     default_model = os.environ.get("KAMA_LLM_DEFAULT_MODEL")
     if default_model is not None:
         config.llm.default_model = default_model
+
+    parallel_reads = os.environ.get("KAMA_PARALLEL_READS")
+    if parallel_reads is not None:
+        config.agent.parallel_reads = parallel_reads.lower() not in ("0", "false", "no")
+
+    verify_reminder = os.environ.get("KAMA_VERIFY_REMINDER")
+    if verify_reminder is not None:
+        config.agent.verify_reminder = verify_reminder.lower() not in ("0", "false", "no")
 
     trace_enabled = os.environ.get("KAMA_TRACE_ENABLED")
     if trace_enabled is not None:
