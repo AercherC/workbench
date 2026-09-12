@@ -129,12 +129,25 @@ def _dump(lines: list[str], run_id: str | None, layer: str | None,
 # 持续跟踪文件新增内容，直到用户 Ctrl-C 退出
 def _follow(path: Path, run_id: str | None, layer: str | None,
             direction: str | None, raw: bool) -> None:
+    shown_bytes = 0
     try:
         while True:
             time.sleep(_FOLLOW_INTERVAL_S)
-            lines = _read_lines(path)
+            if not path.is_file():
+                continue
+            size = path.stat().st_size
+            if size <= shown_bytes:
+                continue
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                fh.seek(shown_bytes)
+                chunk = fh.read()
+            cut = chunk.rfind("\n")  # 只消费完整行，残缺行留给下一轮
+            if cut == -1:
+                continue
+            shown_bytes += cut + 1
+            lines = [ln for ln in chunk[:cut].splitlines() if ln.strip()]
             if lines:
-                _dump(lines[-_DEFAULT_TAIL:], run_id, layer, direction, raw)
+                _dump(lines, run_id, layer, direction, raw)
     except KeyboardInterrupt:
         return
 

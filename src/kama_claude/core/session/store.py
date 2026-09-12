@@ -83,7 +83,9 @@ class SessionStore:
                         continue
                     if isinstance(row, dict) and row.get("role") in ("user", "assistant"):
                         return True
-        except OSError:
+        except (OSError, ValueError):
+            # ValueError：thread.jsonl 含非法 UTF-8 时迭代抛 UnicodeDecodeError，与 OSError
+            # 同样按"无法判定"保守处理，避免炸掉 list_sessions / purge_empty_sessions
             logger.warning("cannot probe session thread sid=%s", sid, exc_info=True)
             return None
         return False

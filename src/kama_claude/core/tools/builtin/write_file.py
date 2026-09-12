@@ -64,7 +64,7 @@ class WriteFileTool(BaseTool):
             )
 
         try:
-            if path.parent and not path.parent.exists():
+            if not path.parent.exists():
                 path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(p.content, encoding="utf-8")
             written = len(p.content.encode("utf-8"))

@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from pathlib import Path
 
 from kama_claude.core.trace.record import TraceRecord
@@ -44,12 +45,18 @@ class TraceWriter:
 
     # 持续从队列读取 record 并追加写入文件
     async def _drain(self) -> None:
-        with open(self._path, "a") as f:
+        # encoding 必须显式 UTF-8：Windows 默认 cp936 会让含非 GBK 字符的记录直接抛
+        # UnicodeEncodeError，drain task 死亡后 stop() 的 queue.join() 永久阻塞
+        with open(self._path, "a", encoding="utf-8") as f:
             while True:
                 record = await self._queue.get()
                 try:
                     f.write(record.model_dump_json() + "\n")
                     f.flush()
+                except (OSError, ValueError):
+                    logging.getLogger(__name__).exception(
+                        "trace writer: failed to persist record"
+                    )
                 finally:
                     self._queue.task_done()
 

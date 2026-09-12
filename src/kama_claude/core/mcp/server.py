@@ -13,7 +13,6 @@ import logging
 from kama_claude.core.config import McpServerConfig
 from kama_claude.core.mcp.client import McpClient
 from kama_claude.core.mcp.tool import McpTool
-from kama_claude.core.tools.registry import ToolRegistry
 
 log = logging.getLogger(__name__)
 
@@ -42,11 +41,6 @@ class McpServerManager:
             except Exception:
                 log.exception("mcp: server '%s' failed to start, skipping", cfg.name)
 
-    # 将所有已发现的 MCP 工具注册到指定 registry
-    def register_tools(self, registry: ToolRegistry) -> None:
-        for tool in self._tools:
-            registry.register(tool)
-
     # 返回已发现的 MCP 工具列表（用于 runner 每次 run 时注入新 registry）
     def get_tools(self) -> list[McpTool]:
         return list(self._tools)
@@ -60,6 +54,7 @@ class McpServerManager:
             except Exception:
                 log.warning("mcp: error closing server '%s'", name)
         self._clients.clear()
+        self._tools.clear()  # 防止二次 start_all 时工具重复累计
 
     # 根据 transport 类型建立连接
     async def _connect(self, cfg: McpServerConfig) -> McpClient:

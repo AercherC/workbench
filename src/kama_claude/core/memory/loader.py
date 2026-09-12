@@ -16,5 +16,6 @@ def load_context_file(path: Path) -> str:
     p = path.expanduser()
     if not p.exists():
         return ""
-    return p.read_text(encoding="utf-8").strip()
+    # errors=replace：context 注入是辅助信息，文件编码错误不应中断 run
+    return p.read_text(encoding="utf-8", errors="replace").strip()
 

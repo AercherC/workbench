@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from kama_claude.core.compact.budget import truncate_tool_results
+from kama_claude.core.compact.budget import truncate_tool_output, truncate_tool_results
 
 
 def _make_tool_result_msg(content: str) -> dict:
@@ -82,4 +82,30 @@ def test_assistant_message_untouched() -> None:
     msgs = [{"role": "assistant", "content": text}]
     result = truncate_tool_results(msgs, limit=8000, keep=4000)
     assert result[0]["content"] == text
+
+
+# 功能：验证单文本截断助手短输出原样返回
+# 设计：构造低于阈值的文本，断言 str 原样返回（loop 对每个工具结果调用此函数）
+def test_truncate_tool_output_short_unchanged() -> None:
+    text = "ok"
+    assert truncate_tool_output(text) == text
+
+
+# 功能：验证单文本截断助手超长输出按同口径截断
+# 设计：断言与 truncate_tool_results 对同一内容的产物逐字节一致——两入口必须同口径，
+# 否则 run 中截断与 resume 读历史截断会产生不同 messages
+def test_truncate_tool_output_long_matches_message_truncation() -> None:
+    text = "y" * 10_000
+    single = truncate_tool_output(text)
+    via_messages = truncate_tool_results([_make_tool_result_msg(text)])[0]["content"][0]["content"]
+    assert single == via_messages
+    assert single.startswith("y" * 4000)
+    assert "chars omitted" in single
+
+
+# 功能：验证单文本截断在恰好等于阈值时不截断
+# 设计：边界值 8000 与 truncate_tool_results 的 test_exact_limit_untouched 对齐
+def test_truncate_tool_output_exact_limit_unchanged() -> None:
+    text = "z" * 8000
+    assert truncate_tool_output(text) == text
 

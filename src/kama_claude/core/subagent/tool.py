@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict
 
 from kama_claude.core.agents.loader import AgentProfile, AgentProfileLoader
 from kama_claude.core.bus.events import SubagentFinishedEvent, SubagentStartedEvent
-from kama_claude.core.context import ExecutionContext
+from kama_claude.core.context import ExecutionContext, build_environment_context
 from kama_claude.core.events.bus import EventBus
 from kama_claude.core.events.writer import EventWriter
 from kama_claude.core.loop import AgentLoop
@@ -126,13 +126,6 @@ class SpawnAgentTool(BaseTool):
     async def invoke(self, params: dict[str, object]) -> ToolResult:
         p = SpawnAgentParams.model_validate(params)
 
-        if self._depth >= 2:
-            return ToolResult(
-                content="Subagent nesting limit (2) reached; cannot spawn further subagents.",
-                is_error=True,
-                error_type="runtime_error",
-            )
-
         profile: AgentProfile | None = None
         if p.subagent_type:
             profile = _profile_loader.load(p.subagent_type)
@@ -150,6 +143,7 @@ class SpawnAgentTool(BaseTool):
             max_steps=self._max_steps,
             model=self._model,
             system_prompt_override=profile.system_prompt if profile else None,
+            environment_context=build_environment_context(self._workspace),
             plan_renderer=child_plan_manager.render_plan,
         )
 
@@ -290,6 +284,7 @@ class SpawnAgentTool(BaseTool):
                 session_id=self._session_id,
                 depth=self._depth + 1,
                 model=self._model,
+                workspace=self._workspace,
             )
             if _allowed("spawn_agent"):
                 registry.register(nested)

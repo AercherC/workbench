@@ -33,7 +33,3 @@ class BackgroundTaskRegistry:
     def get(self, run_id: str) -> tuple[asyncio.Task[None], ExecutionContext] | None:
         return self._tasks.get(run_id)
 
-    # 返回所有已注册的 (task, context) 对，用于 daemon 退出时批量清理
-    def all(self) -> list[tuple[asyncio.Task[None], ExecutionContext]]:
-        return list(self._tasks.values())
-

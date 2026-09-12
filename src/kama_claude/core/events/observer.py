@@ -161,17 +161,6 @@ class Observer:
         for diagnostic in self.observe(event):
             await self._bus.publish(diagnostic)
 
-    # 汇总行为指标，供 Eval 侧计算 failure_repeat_rate / recovery_rate / early_stop_count
-    def summary(self) -> dict[str, int]:
-        """返回自挂载以来的累计行为指标（进程内、只增不减）。"""
-        return {
-            "runs_observed": self._runs_seen,
-            "failed_invocations": self._failed_invocations,
-            "repeated_failure": self._counts[DiagnosticKind.REPEATED_FAILURE],
-            "recovery_success": self._counts[DiagnosticKind.RECOVERY_SUCCESS],
-            "possible_early_stop": self._counts[DiagnosticKind.POSSIBLE_EARLY_STOP],
-        }
-
     # --- 检测器 -----------------------------------------------------------------
 
     # 工具开始：只更新"是否验证过 / 是否改动过工作区"两个标记，不产出诊断
@@ -193,8 +182,8 @@ class Observer:
         if key != state.fail_key:
             state.fail_key = key
             state.streak_ids = []
-        # 同一次工具调用的内部重试（invoke_tool 最多重试 2 次）会重复发布 tool.call_failed，
-        # 且共享同一个 tool_use_id；这里按调用去重，避免"一次调用重试 3 次"被误判为连续失败 3 次。
+        # 同一次工具调用可能因内部重试或事件重放产生多条共享 tool_use_id 的
+        # tool.call_failed；这里按调用去重，避免"一次调用多次失败事件"被误判为连续失败多次。
         added = False
         if event.tool_use_id not in state.streak_ids:
             state.streak_ids.append(event.tool_use_id)

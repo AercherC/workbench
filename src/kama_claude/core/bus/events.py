@@ -119,16 +119,6 @@ class LlmUsageEvent(BaseModel):
     ts: str
 
 
-class LlmModelSelectedEvent(BaseModel):
-    """LLM 模型选定事件，记录最终使用的模型与选型策略。"""
-
-    type: Literal["llm.model_selected"] = "llm.model_selected"
-    run_id: str
-    model: str
-    strategy: str  # "static" | "rule_based" | "cost_budget"
-    ts: str
-
-
 class LogLineEvent(BaseModel):
     """core 内部日志行事件（DEBUG/INFO/WARNING/ERROR），供 TUI 展示。"""
 
@@ -271,7 +261,6 @@ Event = Annotated[
     | ToolCallFailedEvent
     | LlmTokenEvent
     | LlmUsageEvent
-    | LlmModelSelectedEvent
     | LogLineEvent
     | SessionCreatedEvent
     | SessionMessageReceivedEvent

@@ -195,7 +195,7 @@ class SessionManager:
         async with lock:
             session.status = "closed"
             session.updated_at = _now()
-            if session.run_ids or self._store.read_messages(sid):
+            if session.run_ids or self._store.has_conversation(sid):
                 self._store.write_meta(session)
             else:
                 self._store.delete_session(sid)

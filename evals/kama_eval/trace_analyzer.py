@@ -34,8 +34,8 @@ _CONTEXT_ACTIONS = {"exploring", "planning"}
 # 编辑工具判定：从语义画像派生（Phase 3 起 profile_action 为唯一权威入口，
 # 本模块不再维护独立的 _MUTATING_TOOLS 表；与 Observer.is_structured_mutation 同口径）。
 # trace.tool.called 记录只有工具名（参数仅存 params_keys），但 WRITE 判定不依赖参数，
-# 故传空参数即可。
-def _is_structured_mutation(tool: str) -> bool:
+# 故传空参数即可。公开命名：semantics_reconcile 需要复用同口径谓词。
+def is_structured_write_tool(tool: str) -> bool:
     return profile_action(tool, {}).kind is ActionKind.WRITE
 
 
@@ -197,7 +197,7 @@ def analyze_run(
     m.tool_calls = len(tool_started)
     m.tool_failed = len(failed)
     m.tool_success_rate = round(len(finished) / m.tool_calls, 2) if m.tool_calls else 1.0
-    m.edit_count = sum(1 for r in tool_started if _is_structured_mutation(r.tool))
+    m.edit_count = sum(1 for r in tool_started if is_structured_write_tool(r.tool))
     m.verification_events = types.count("test.finished")
     m.repeated_failure_max_run = _consecutive_failures(trace)
 
@@ -207,7 +207,7 @@ def analyze_run(
 
     # 修改后验证：最后一个编辑工具（结构化写）之后是否出现过 test.finished
     if m.edit_count > 0:
-        last_edit_idx = max(i for i, r in enumerate(trace) if r.type == "tool.called" and _is_structured_mutation(r.tool))
+        last_edit_idx = max(i for i, r in enumerate(trace) if r.type == "tool.called" and is_structured_write_tool(r.tool))
         m.verified_after_edit = any(
             r.type == "test.finished" for r in trace[last_edit_idx + 1:]
         )

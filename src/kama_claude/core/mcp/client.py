@@ -52,7 +52,7 @@ class McpClient:
         self._id = 0
         self._proc: asyncio.subprocess.Process | None = None
         self._reader: asyncio.StreamReader | None = None
-        self._writer: asyncio.StreamWriter | None = None
+        self._tcp_writer: asyncio.StreamWriter | None = None
         self._transport = ""
         self._lock = asyncio.Lock()
         self._stderr_task: asyncio.Task[None] | None = None
@@ -78,7 +78,6 @@ class McpClient:
             creationflags=_CHILD_CREATION_FLAGS,
         )
         self._reader = self._proc.stdout
-        self._writer_proc = self._proc.stdin
         self._transport = "stdio"
         # 后台持续读取 stderr，防止管道缓冲区满导致子进程阻塞
         self._stderr_task = asyncio.create_task(self._drain_stderr())
@@ -161,7 +160,7 @@ class McpClient:
                 except Exception:
                     pass
         elif self._transport == "tcp":
-            writer = getattr(self, "_tcp_writer", None)
+            writer = self._tcp_writer
             if writer is not None:
                 writer.close()
                 try:
@@ -213,7 +212,7 @@ class McpClient:
             w.write(data)
             await w.drain()
         elif self._transport == "tcp":
-            w = getattr(self, "_tcp_writer", None)
+            w = self._tcp_writer
             if w is None:
                 raise McpServerUnavailableError("tcp writer unavailable")
             w.write(data)

@@ -8,6 +8,7 @@ Agent 角色配置加载器。
 
 from __future__ import annotations
 
+import logging
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,7 +27,7 @@ class AgentProfile:
 
 # 按两级优先级（项目本地 > 用户全局 > 内建）查找并解析角色配置
 class AgentProfileLoader:
-    """发现、解析并缓存内置或用户定义的 AgentProfile。"""
+    """发现并解析内置或用户定义的 AgentProfile（每次读取，无缓存——文件极少变更）。"""
 
     _BUILTIN_DIR = Path(__file__).parent / "builtin"
 
@@ -37,6 +38,9 @@ class AgentProfileLoader:
                 try:
                     return self._parse(path, name)
                 except Exception:
+                    logging.getLogger(__name__).warning(
+                        "agent profile parse failed: %s", path, exc_info=True
+                    )
                     return None
         return None
 

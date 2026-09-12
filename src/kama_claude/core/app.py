@@ -61,7 +61,7 @@ from kama_claude.core.mcp.server import McpServerManager
 from kama_claude.core.permissions.manager import PermissionManager
 from kama_claude.core.permissions.storage import load_policy_file
 from kama_claude.core.runner import AgentRunner
-from kama_claude.core.runs import events_file, new_run_id
+from kama_claude.core.runs import new_run_id
 from kama_claude.core.session import SessionManager, SessionStore
 from kama_claude.core.trace.record import TraceRecord
 from kama_claude.core.trace.writer import TraceWriter
@@ -272,13 +272,14 @@ class CoreApp:
         writer: asyncio.StreamWriter,
         topics: list[str],
     ) -> int:
-        path = events_file(run_id)
-        if not path.exists():
-            assert self._sessions_root is not None
-            for candidate in self._sessions_root.glob(f"*/runs/{run_id}/events.jsonl"):
-                path = candidate
-                break
-        if not path.exists():
+        # daemon 内 run 事件实际落在 sessions_root/<sid>/runs/<run_id>/events.jsonl；
+        # 相对路径 runs/<id> 只在 evals 独立进程的 cwd 出现，daemon 内永远不命中
+        assert self._sessions_root is not None
+        path: Path | None = None
+        for candidate in self._sessions_root.glob(f"*/runs/{run_id}/events.jsonl"):
+            path = candidate
+            break
+        if path is None:
             return 0
 
         count = 0

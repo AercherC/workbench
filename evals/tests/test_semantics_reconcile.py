@@ -63,11 +63,9 @@ def _snapshot(**overrides: Any) -> dict[str, Any]:
         "dirty": True,
         "verified_since_mutation": True,       # 最后一次成功写之后有 pytest 成功
         "structured_mutations": 1,
-        "shell_definite_mutations": 0,
         "structured_mutation_attempts": 2,     # u1 + u2 两次写尝试
         "verified_after_structured_mutation": True,
         "verification_events": 1,
-        "retry_safety_counts": {"unknown": 2, "safe": 1},
         "finish_notified": True,
     }
     snap.update(overrides)

@@ -19,7 +19,7 @@ from typing import Any
 import httpx
 from openai import AsyncOpenAI
 
-from kama_claude.core.bus.events import LlmModelSelectedEvent, LlmTokenEvent, LlmUsageEvent
+from kama_claude.core.bus.events import LlmTokenEvent, LlmUsageEvent
 from kama_claude.core.events.bus import EventBus
 from kama_claude.core.llm.types import LlmResponse, ToolCallBlock, UsageStats
 
@@ -169,10 +169,6 @@ class OpenAIProvider:
         step: int = 0,
         system: str | None = None,
     ) -> LlmResponse:
-        await bus.publish(
-            LlmModelSelectedEvent(run_id=run_id, model=self._model, strategy="static", ts=_now())
-        )
-
         oai_messages = _messages_to_openai(messages)
         if system:
             oai_messages = [{"role": "system", "content": system}, *oai_messages]

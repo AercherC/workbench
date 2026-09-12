@@ -14,6 +14,23 @@ TOOL_RESULT_LIMIT = 8_000
 TOOL_RESULT_KEEP = 4_000
 
 
+# 对单个工具输出文本做内存截断（保留前缀 + 省略标记），与 truncate_tool_results 同口径
+def truncate_tool_output(
+    text: str,
+    limit: int = TOOL_RESULT_LIMIT,
+    keep: int = TOOL_RESULT_KEEP,
+) -> str:
+    """loop 在 tool_result 进入 messages 前调用，防止单个超长输出撑爆上下文。
+
+    口径与 truncate_tool_results 完全一致：超过 limit 时保留前 keep 个字符并追加
+    省略标记（指向 run events 可找回全文），不做头尾双向保留（既有测试锁定该行为）。
+    """
+    if len(text) <= limit:
+        return text
+    omitted = len(text) - keep
+    return text[:keep] + f"\n[... {omitted} chars omitted. Full output in run events.]"
+
+
 # 对消息列表中超长的 tool_result 内容做内存截断，返回处理后的新列表
 def truncate_tool_results(
     messages: list[dict[str, Any]],
@@ -32,14 +49,8 @@ def truncate_tool_results(
         new_blocks = []
         for block in content:
             if block.get("type") == "tool_result" and isinstance(block.get("content"), str):
-                text = block["content"]
-                if len(text) > limit:
-                    omitted = len(text) - keep
-                    block = dict(block)
-                    block["content"] = (
-                        text[:keep]
-                        + f"\n[... {omitted} chars omitted. Full output in run events.]"
-                    )
+                block = dict(block)
+                block["content"] = truncate_tool_output(block["content"], limit, keep)
             new_blocks.append(block)
         result.append({**msg, "content": new_blocks})
     return result

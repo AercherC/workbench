@@ -10,9 +10,8 @@ ActionSemanticsTracker 记录与 Eval 对账共同引用，消灭重复分类表
 
 设计边界（本层刻意不做的事）：
 1. 不干预：只产出画像，不写回 context、不注入提示、不改变 loop/tool/permission 行为；
-2. RetrySafety **只存储、不消费**：Phase 3 运行时没有任何代码路径读取它做决策
-   （不拦截重试、不改变重试次数），仅随画像/快照记录，供 Recovery 阶段作决策输入；
-3. bash 剖析是启发式：未知命令默认 POSSIBLE，仅高置信写盘证据才 DEFINITE（见 shell.py）。
+2. bash 剖析只做验证判定（is_verification）：改动口径拍板为"bash 黑盒不可信"，
+   effect 恒为 POSSIBLE，不做文本级写盘猜测（shell.py 历史注记）。
 
 枚举与数据类定义在 model.py（避免与 shell.py 循环导入），此处再导出保持公共 API。
 """
@@ -24,19 +23,13 @@ from collections.abc import Mapping
 from kama_claude.core.actions.model import (
     ActionKind,
     ActionSemantics,
-    RetrySafety,
     WorkspaceEffect,
 )
-from kama_claude.core.actions.shell import (
-    is_verification_command,
-    profile_shell_effect,
-    retry_safety_for_effect,
-)
+from kama_claude.core.actions.shell import is_verification_command
 
 __all__ = [
     "ActionKind",
     "ActionSemantics",
-    "RetrySafety",
     "WorkspaceEffect",
     "profile_action",
 ]
@@ -55,41 +48,37 @@ def profile_action(tool_name: str, params: Mapping[str, object]) -> ActionSemant
     各自的判定视图，不得另立分类表。
     """
     if tool_name == "bash":
+        # 黑盒口径（Phase 3 §Q2 拍板）：bash 永远不是结构化写，effect 恒为 POSSIBLE；
+        # 唯一保留的文本判定是"是否验证行为"（Eval 对账依赖，见 shell.py）。
         command = params.get("command")
         command_str = command if isinstance(command, str) else None
-        effect = profile_shell_effect(command_str)
         return ActionSemantics(
             kind=ActionKind.SHELL,
-            workspace_effect=effect,
+            workspace_effect=WorkspaceEffect.POSSIBLE,
             is_verification=is_verification_command(command_str),
-            retry_safety=retry_safety_for_effect(effect),
         )
     if tool_name in _READ_TOOLS:
         return ActionSemantics(
             kind=ActionKind.READ,
             workspace_effect=WorkspaceEffect.NONE,
             is_verification=False,
-            retry_safety=RetrySafety.SAFE,
         )
     if tool_name in _PLAN_TOOLS:
         return ActionSemantics(
             kind=ActionKind.PLAN,
             workspace_effect=WorkspaceEffect.NONE,
             is_verification=False,
-            retry_safety=RetrySafety.SAFE,
         )
     if tool_name == "write_file":
-        # 结构化写：DEFINITE；失败可能部分生效（截断后未写完），重试安全保守记 UNKNOWN
+        # 结构化写：DEFINITE（唯一的改动口径来源，与 Observer/evals 同口径）
         return ActionSemantics(
             kind=ActionKind.WRITE,
             workspace_effect=WorkspaceEffect.DEFINITE,
             is_verification=False,
-            retry_safety=RetrySafety.UNKNOWN,
         )
-    # 未登记工具：保守兜底（可能有副作用、重试安全性未知）
+    # 未登记工具：保守兜底（可能有副作用）
     return ActionSemantics(
         kind=ActionKind.OTHER,
         workspace_effect=WorkspaceEffect.POSSIBLE,
         is_verification=False,
-        retry_safety=RetrySafety.UNKNOWN,
     )

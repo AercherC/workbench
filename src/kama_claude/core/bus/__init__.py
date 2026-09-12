@@ -22,7 +22,6 @@ from kama_claude.core.bus.envelope import (
 from kama_claude.core.bus.events import (
     CoreStartedEvent,
     Event,
-    LlmModelSelectedEvent,
     LlmTokenEvent,
     LlmUsageEvent,
     LogLineEvent,
@@ -40,7 +39,6 @@ __all__ = [
     "CoreStartedEvent",
     "Event",
     "LogLineEvent",
-    "LlmModelSelectedEvent",
     "LlmTokenEvent",
     "LlmUsageEvent",
     "RunFinishedEvent",

@@ -82,13 +82,6 @@ export interface LlmUsageEvent {
   context_pct?: number
   ts: string
 }
-export interface LlmModelSelectedEvent {
-  type: 'llm.model_selected'
-  run_id: string
-  model: string
-  strategy: string
-  ts: string
-}
 export interface LogLineEvent {
   type: 'log.line'
   run_id: string
@@ -225,7 +218,6 @@ export type DaemonEvent =
   | ToolCallFailedEvent
   | LlmTokenEvent
   | LlmUsageEvent
-  | LlmModelSelectedEvent
   | LogLineEvent
   | SessionCreatedEvent
   | SessionMessageReceivedEvent

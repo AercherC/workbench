@@ -1,9 +1,10 @@
 """
 Action Semantics Layer（Phase 3）单元测试。
 
-职责：验证正交语义模型与 profile_action 唯一入口、bash 剖析方向性、Tracker 双维度失败
-记录与 mutate→verify 状态机，以及三条硬护栏——classify_tool 派生输出不变、Observer 改动
-判定集合恒等于 {write_file}、tracker 启用与否 Agent 行为完全等价（messages + 事件序列）。
+职责：验证正交语义模型与 profile_action 唯一入口、bash 黑盒口径（effect 恒 POSSIBLE
++ 验证判定保留）、Tracker 双维度失败记录与 mutate→verify 状态机，以及三条硬护栏——
+classify_tool 派生输出不变、Observer 改动判定集合恒等于 {write_file}、tracker 启用与否
+Agent 行为完全等价（messages + 事件序列）。
 架构位置：位于测试层，不参与生产运行。
 主要流程：直接构造语义画像 / Tracker / AgentLoop / AgentRunner，断言画像、状态、快照与事件。
 """
@@ -19,11 +20,10 @@ from pydantic import BaseModel
 from kama_claude.core.actions.semantics import (
     ActionKind,
     ActionSemantics,
-    RetrySafety,
     WorkspaceEffect,
     profile_action,
 )
-from kama_claude.core.actions.shell import VERIFICATION_HINTS, profile_shell_effect
+from kama_claude.core.actions.shell import VERIFICATION_HINTS
 from kama_claude.core.actions.snapshot import SemanticsSnapshotEvent
 from kama_claude.core.actions.tracker import ActionSemanticsTracker
 from kama_claude.core.config import KamaConfig
@@ -70,7 +70,6 @@ def test_profile_read_tools() -> None:
         assert sem.kind is ActionKind.READ
         assert sem.workspace_effect is WorkspaceEffect.NONE
         assert sem.is_verification is False
-        assert sem.retry_safety is RetrySafety.SAFE
 
 
 def test_profile_plan_tools() -> None:
@@ -78,7 +77,7 @@ def test_profile_plan_tools() -> None:
         sem = _sem(tool)
         assert sem.kind is ActionKind.PLAN
         assert sem.workspace_effect is WorkspaceEffect.NONE
-        assert sem.retry_safety is RetrySafety.SAFE
+        assert sem.is_verification is False
 
 
 def test_profile_write_tool() -> None:
@@ -86,7 +85,6 @@ def test_profile_write_tool() -> None:
     assert sem.kind is ActionKind.WRITE
     assert sem.workspace_effect is WorkspaceEffect.DEFINITE
     assert sem.is_verification is False
-    assert sem.retry_safety is RetrySafety.UNKNOWN
 
 
 def test_profile_unknown_tool_conservative() -> None:
@@ -94,66 +92,26 @@ def test_profile_unknown_tool_conservative() -> None:
         sem = _sem(tool)
         assert sem.kind is ActionKind.OTHER
         assert sem.workspace_effect is WorkspaceEffect.POSSIBLE
-        assert sem.retry_safety is RetrySafety.UNKNOWN
+        assert sem.is_verification is False
 
 
-# --- 2. bash 剖析：效应方向性 -------------------------------------------------
+# --- 2. bash 黑盒口径：effect 恒 POSSIBLE，唯一保留验证判定 --------------------
+
+
+def test_bash_effect_is_always_possible() -> None:
+    # 黑盒口径拍板（Phase 3 §Q2）：bash 永远不做写盘猜测，一律 POSSIBLE；
+    # 已知写命令（rm/mkdir/重定向）也不例外——改动判定只认结构化写工具
+    for cmd in ("ls -la", "rm -rf build", "echo hi > out.txt", "git commit -m x"):
+        sem = _sem("bash", {"command": cmd})
+        assert sem.kind is ActionKind.SHELL, cmd
+        assert sem.workspace_effect is WorkspaceEffect.POSSIBLE, cmd
 
 
 def test_bash_unknown_command_is_possible() -> None:
     sem = _sem("bash", {"command": "somecustomtool --flag value"})
     assert sem.kind is ActionKind.SHELL
     assert sem.workspace_effect is WorkspaceEffect.POSSIBLE
-    assert sem.retry_safety is RetrySafety.UNKNOWN
     assert sem.is_verification is False
-
-
-def test_bash_read_commands_are_none() -> None:
-    for cmd in ("ls -la", "cat foo.txt", "git status", "git diff HEAD~1", "pwd"):
-        assert profile_shell_effect(cmd) is WorkspaceEffect.NONE, cmd
-
-
-def test_bash_write_commands_are_definite() -> None:
-    for cmd in (
-        "rm -rf build",
-        "mkdir a b",
-        "cp src dst",
-        "git commit -m 'x'",
-        "npm install",
-        "pip install requests",
-        "sed -i 's/a/b/' f.txt",
-    ):
-        assert profile_shell_effect(cmd) is WorkspaceEffect.DEFINITE, cmd
-
-
-def test_bash_sed_without_i_is_read() -> None:
-    assert profile_shell_effect("sed 's/a/b/' file.txt") is WorkspaceEffect.NONE
-
-
-def test_bash_redirect_rules() -> None:
-    # 指向文件目标的重定向 → 写盘证据
-    assert profile_shell_effect("echo hi > out.txt") is WorkspaceEffect.DEFINITE
-    assert profile_shell_effect("echo hi >> app.log") is WorkspaceEffect.DEFINITE
-    assert profile_shell_effect("python gen.py 2> err.log") is WorkspaceEffect.DEFINITE
-    # 流复制与 /dev/null 不构成写盘证据
-    assert profile_shell_effect("somecmd 2>&1") is WorkspaceEffect.POSSIBLE
-    assert profile_shell_effect("somecmd 2>/dev/null") is WorkspaceEffect.POSSIBLE
-    assert profile_shell_effect("somecmd > /dev/null") is WorkspaceEffect.POSSIBLE
-    # 引号内的 > 不是重定向（Observer 校准教训：python -c "print(1 > 0)"）
-    assert profile_shell_effect('python -c "print(1 > 0)"') is WorkspaceEffect.POSSIBLE
-
-
-def test_bash_composite_commands() -> None:
-    assert profile_shell_effect("cat a.txt && rm b.txt") is WorkspaceEffect.DEFINITE
-    assert profile_shell_effect("cat a.txt | grep foo") is WorkspaceEffect.NONE
-    assert profile_shell_effect("cd tmp && ls") is WorkspaceEffect.NONE
-    assert profile_shell_effect("FOO=1 python gen.py > out.log") is WorkspaceEffect.DEFINITE
-
-
-def test_bash_degenerate_input_conservative() -> None:
-    assert profile_shell_effect(None) is WorkspaceEffect.POSSIBLE
-    assert profile_shell_effect("") is WorkspaceEffect.POSSIBLE
-    assert profile_shell_effect("   ") is WorkspaceEffect.POSSIBLE
 
 
 def test_bash_verification_hints() -> None:
@@ -210,8 +168,8 @@ def test_observer_mutation_predicate_equals_legacy_set() -> None:
     assert mutating == {"write_file"}
 
 
-def test_observer_mutation_predicate_ignores_bash_definite() -> None:
-    # bash 即使剖析为 DEFINITE 也不进入 Observer 的改动判定（校准口径不回退）
+def test_observer_mutation_predicate_ignores_bash() -> None:
+    # bash 不进入 Observer 的改动判定（黑盒口径，与语义层/tracker 一致，勿修回）
     assert is_structured_mutation("bash", {"command": "rm -rf build"}) is False
 
 
@@ -268,19 +226,18 @@ def test_tracker_mutate_verify_state_machine() -> None:
     assert t.mutated_without_verify() is True
     snap = t.snapshot()
     assert snap.structured_mutations == 2
-    assert snap.shell_definite_mutations == 0
     assert snap.verification_events == 1
 
 
-def test_tracker_shell_definite_sets_dirty() -> None:
+def test_tracker_bash_write_commands_never_dirty() -> None:
+    # 口径回归护栏：bash 即使执行写盘命令（rm -rf）也不置 dirty（黑盒口径，勿修回）
     t = ActionSemanticsTracker()
     t.on_tool_started("bash", {"command": "rm -rf build"}, "u1")
     t.on_tool_finished("u1", ok=True, error_class=None)
-    assert t.mutated_without_verify() is True
     snap = t.snapshot()
-    assert snap.dirty is True
-    assert snap.shell_definite_mutations == 1
+    assert snap.dirty is False
     assert snap.structured_mutations == 0
+    assert t.mutated_without_verify() is False
 
 
 def test_tracker_possible_effect_never_dirty() -> None:
@@ -313,17 +270,6 @@ def test_tracker_no_structured_attempt_verification_is_none() -> None:
     snap = t.snapshot()
     assert snap.verification_events == 1
     assert snap.verified_after_structured_mutation is None  # 无结构化尝试 → 不适用
-
-
-def test_tracker_retry_safety_only_stored() -> None:
-    t = ActionSemanticsTracker()
-    t.on_tool_started("bash", {"command": "rm -rf x"}, "u1")
-    t.on_tool_finished("u1", ok=False, error_class="runtime_error")
-    t.on_tool_started("read_file", {}, "u2")
-    t.on_tool_finished("u2", ok=True, error_class=None)
-    snap = t.snapshot()
-    # RetrySafety 只出现在画像与快照计数里；Tracker 任何查询/分支都不读取它
-    assert snap.retry_safety_counts == {"unsafe": 1, "safe": 1}
 
 
 def test_tracker_finish_notified_and_unknown_uid_ignored() -> None:

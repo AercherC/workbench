@@ -31,10 +31,3 @@ def new_run_id() -> str:
     suffix = uuid.uuid4().hex[:6]
     return f"{ts}-{suffix}"
 
-
-# 创建 run 目录（含父级）并返回路径
-def ensure_run_dir(run_id: str) -> Path:
-    path = run_dir(run_id)
-    path.mkdir(parents=True, exist_ok=True)
-    return path
-

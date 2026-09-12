@@ -18,7 +18,7 @@ from typing import Any
 import anthropic
 import httpx
 
-from kama_claude.core.bus.events import LlmModelSelectedEvent, LlmTokenEvent, LlmUsageEvent
+from kama_claude.core.bus.events import LlmTokenEvent, LlmUsageEvent
 from kama_claude.core.events.bus import EventBus
 from kama_claude.core.llm.types import LlmResponse, ToolCallBlock, UsageStats
 
@@ -53,6 +53,36 @@ def _now() -> str:
     return datetime.now(UTC).isoformat()
 
 
+# 为增量缓存标记最后一条消息（对话前缀滚动缓存断点，Anthropic 官方 agent 模式）
+def _with_incremental_cache(
+    messages: list[dict[str, object]],
+) -> list[dict[str, object]]:
+    """把 cache_control 挂到最后一条消息的最后一个内容块上，使对话前缀随轮次增量命中缓存。
+
+    不修改调用方的 messages（loop 的存活列表）；单条消息（首步调用 / 一次性压缩请求）
+    没有可增量缓存的前缀，原样返回以避免无意义的缓存写入开销（写为 1.25x，读为 0.1x）。
+    断点预算：system + 最后一个 tool schema + 最后一条消息 = 3 个，低于 4 个上限。
+    """
+    if len(messages) < 2:
+        return list(messages)
+    last = messages[-1]
+    content = last.get("content")
+    if isinstance(content, str):
+        new_content: list[dict[str, object]] = [
+            {"type": "text", "text": content, "cache_control": {"type": "ephemeral"}}
+        ]
+        new_last = {**last, "content": new_content}
+    elif isinstance(content, list) and content:
+        blocks = list(content)
+        tail = dict(blocks[-1]) if isinstance(blocks[-1], dict) else {}
+        tail.setdefault("cache_control", {"type": "ephemeral"})
+        blocks[-1] = tail
+        new_last = {**last, "content": blocks}
+    else:
+        new_last = dict(last)
+    return [*messages[:-1], new_last]
+
+
 class AnthropicProvider:
     # 初始化 Anthropic 客户端；client 可在测试时注入以跳过 API key 检查
     """使用 Anthropic SDK 实现统一的大模型流式调用协议。"""
@@ -78,10 +108,6 @@ class AnthropicProvider:
         step: int = 0,
         system: str | None = None,
     ) -> LlmResponse:
-        await bus.publish(
-            LlmModelSelectedEvent(run_id=run_id, model=self._model, strategy="static", ts=_now())
-        )
-
         system_blocks: list[dict[str, object]] = [
             {
                 "type": "text",
@@ -100,7 +126,7 @@ class AnthropicProvider:
             "model": self._model,
             "max_tokens": 8192,
             "system": system_blocks,
-            "messages": messages,
+            "messages": _with_incremental_cache(messages),
         }
         if tools:
             kwargs["tools"] = tools
@@ -138,7 +164,11 @@ class AnthropicProvider:
         usage = final_message.usage
         cache_read: int = getattr(usage, "cache_read_input_tokens", 0) or 0
         cache_create: int = getattr(usage, "cache_creation_input_tokens", 0) or 0
-        context_pct = usage.input_tokens / _context_window(self._model)
+        # Anthropic 协议的 input_tokens 不含缓存命中部分（cache_read/create 单列）；
+        # 上下文占用率必须按全量计，否则缓存越生效压缩触发器越失灵（2026-09-12 实测发现）
+        context_pct = (
+            usage.input_tokens + cache_read + cache_create
+        ) / _context_window(self._model)
 
         await bus.publish(
             LlmUsageEvent(

@@ -35,7 +35,9 @@ if TYPE_CHECKING:
 _DEFAULT_TIMEOUT: float = 120.0
 _MAX_RETRIES: int = 2
 _RETRY_BASE_S: float = 2.0  # backoff base; tests can monkeypatch to 0
-_RETRYABLE: frozenset[str] = frozenset({"runtime_error", "rate_limited"})
+# 只重试瞬态类错误；runtime_error（bash 退出码非 0、文件不存在等）是确定性失败，
+# 重试只会把同一条失败命令执行 3 遍（含 2s+4s 退避），由模型拿到错误自行换路
+_RETRYABLE: frozenset[str] = frozenset({"rate_limited"})
 
 
 def _now() -> str:

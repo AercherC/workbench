@@ -90,7 +90,7 @@ async def _run_async(goal: str, config: KamaConfig) -> int:
         await client.send_command(
             "event.subscribe",
             {
-                "topics": ["run.*", "step.*", "tool.*", "llm.token", "llm.usage"],
+                "topics": ["run.*", "step.*", "tool.*", "llm.token"],
                 "scope": "global",
             },
         )

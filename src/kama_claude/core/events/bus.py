@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from collections.abc import Awaitable, Callable
 
 from pydantic import BaseModel
@@ -27,8 +29,16 @@ class EventBus:
     def subscribe(self, handler: EventHandler) -> None:
         self._subscribers.append(handler)
 
-    # 按注册顺序依次调用所有订阅者
+    # 按注册顺序依次调用所有订阅者；单个处理器异常被记录并隔离，不阻断其余处理器
     async def publish(self, event: BaseModel) -> None:
         for handler in self._subscribers:
-            await handler(event)
-
+            try:
+                await handler(event)
+            except asyncio.CancelledError:
+                raise  # 取消必须向上传播，不能被隔离逻辑吞掉
+            except Exception:
+                logging.getLogger(__name__).exception(
+                    "event handler failed event=%s handler=%s",
+                    getattr(event, "type", type(event).__name__),
+                    getattr(handler, "__qualname__", repr(handler)),
+                )

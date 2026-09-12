@@ -445,20 +445,7 @@ async def test_observer_does_not_alter_existing_event_stream() -> None:
     assert [t for t in _types(wired) if t != "agent.observer"] == _types(plain)
 
 
-# 功能：验证行为指标汇总接口可用，且能支撑 Eval 侧三个指标的换算
-# 设计：制造 1 条重复失败 + 1 次恢复 + 1 次提前结束，断言 summary 的计数与分母（失败调用数）都正确
-async def test_summary_exposes_behaviour_metrics() -> None:
-    observer = Observer(EventBus())
-    await _feed(observer, [_failed(tool_use_id=f"u{i}") for i in range(3)])
-    observer.observe(_finished("bash", "u9"))          # 恢复
-    observer.observe(_started("write_file", "w1", path="a.py"))
-    observer.observe(_finish(status="success", steps=1))  # 提前结束
 
-    summary = observer.summary()
-    assert summary["failed_invocations"] == 3
-    assert summary["repeated_failure"] == 1
-    assert summary["recovery_success"] == 1
-    assert summary["possible_early_stop"] == 1
 
 
 # --- 5. 回归：真实 AgentLoop 行为与工具调用次数 --------------------------------
@@ -641,8 +628,8 @@ async def test_observer_diagnostics_over_real_runner(
     assert raw_types[0] == "run.started"
     assert raw_types[-1] == "run.finished"
     assert raw_types.count("tool.call_started") == 4
-    # 3 次失败调用 × 每次 3 条（首次 + 2 次重试）= 9 条，全部原样保留
-    assert raw_types.count("tool.call_failed") == 9
+    # 3 次失败调用各 1 条（runtime_error 是确定性失败，invoke_tool 不再重试）
+    assert raw_types.count("tool.call_failed") == 3
 
 
 # 功能：对照实验——同一管线不挂观测器时 events.jsonl 里没有任何 agent.observer

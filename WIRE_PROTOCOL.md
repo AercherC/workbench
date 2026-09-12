@@ -21,6 +21,7 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 
 ```json
 {
+  "description": "\u5fc3\u8df3\u63a2\u6d4b\u547d\u4ee4\uff1a\u5ba2\u6237\u7aef\u5411 core \u5b88\u62a4\u8fdb\u7a0b\u53d1\u8d77\u5b58\u6d3b\u68c0\u67e5\u3002",
   "properties": {
     "type": {
       "const": "core.ping",
@@ -41,19 +42,6 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 }
 ```
 
-**Example:**
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": "u-1",
-  "method": "core.ping",
-  "params": {
-    "client": "cli/0.0.1"
-  }
-}
-```
-
 ### PongResult
 
 | Field | Type | Required |
@@ -64,6 +52,7 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 
 ```json
 {
+  "description": "core.ping \u7684\u54cd\u5e94\uff1a\u8fd4\u56de\u670d\u52a1\u7248\u672c\u3001\u8fd0\u884c\u65f6\u957f\u4e0e\u63a5\u6536\u65f6\u95f4\uff0c\u7528\u4e8e\u9a8c\u8bc1 IPC \u94fe\u8def\u53ef\u7528\u3002",
   "properties": {
     "server_version": {
       "title": "Server Version",
@@ -88,20 +77,6 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 }
 ```
 
-**Example:**
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": "u-1",
-  "result": {
-    "server_version": "0.2.0",
-    "uptime_ms": 12,
-    "received_at": "2026-05-16T10:00:00.001Z"
-  }
-}
-```
-
 ### AgentRunCommand
 
 | Field | Type | Required |
@@ -111,6 +86,7 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 
 ```json
 {
+  "description": "\u53d1\u8d77\u4e00\u6b21 agent \u4efb\u52a1\uff08\u5f02\u6b65\uff09\uff1acore \u7acb\u5373\u8fd4\u56de run_id\uff0c\u5b9e\u9645\u6267\u884c\u5728\u540e\u53f0\u8fdb\u884c\u3002",
   "properties": {
     "type": {
       "const": "agent.run",
@@ -131,19 +107,6 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 }
 ```
 
-**Example:**
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": "u-2",
-  "method": "agent.run",
-  "params": {
-    "goal": "\u603b\u7ed3 README.md \u7684\u4e3b\u8981\u7ae0\u8282"
-  }
-}
-```
-
 ### AgentRunResult
 
 | Field | Type | Required |
@@ -152,6 +115,7 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 
 ```json
 {
+  "description": "agent.run \u7684\u54cd\u5e94\uff0c\u53ea\u643a\u5e26 run_id\uff0c\u4f9b\u5ba2\u6237\u7aef\u540e\u7eed\u8ddf\u8e2a\u8be5\u4efb\u52a1\u3002",
   "properties": {
     "run_id": {
       "title": "Run Id",
@@ -166,18 +130,6 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 }
 ```
 
-**Example:**
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": "u-2",
-  "result": {
-    "run_id": "20260516-100000-abc123"
-  }
-}
-```
-
 ### EventSubscribeCommand
 
 | Field | Type | Required |
@@ -189,6 +141,7 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 
 ```json
 {
+  "description": "\u8ba2\u9605\u4e8b\u4ef6\u6d41\uff1a\u5ba2\u6237\u7aef\u6309 topic \u6a21\u5f0f\u63a5\u6536 core \u63a8\u9001\u7684\u4e8b\u4ef6\uff0c\u53ef\u9009\u5148\u56de\u653e\u5386\u53f2\u3002",
   "properties": {
     "type": {
       "const": "event.subscribe",
@@ -229,26 +182,6 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 }
 ```
 
-**Example:**
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": "u-3",
-  "method": "event.subscribe",
-  "params": {
-    "topics": [
-      "run.*",
-      "step.*",
-      "tool.*",
-      "llm.token"
-    ],
-    "scope": "global",
-    "replay_from_run": null
-  }
-}
-```
-
 ### EventSubscribeResult
 
 | Field | Type | Required |
@@ -258,6 +191,7 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 
 ```json
 {
+  "description": "event.subscribe \u7684\u54cd\u5e94\uff1a\u8fd4\u56de\u8ba2\u9605 ID \u4e0e\u56de\u653e\u7684\u5386\u53f2\u6761\u6570\u3002",
   "properties": {
     "subscription_id": {
       "title": "Subscription Id",
@@ -277,19 +211,6 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 }
 ```
 
-**Example:**
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": "u-3",
-  "result": {
-    "subscription_id": "sub-abc123",
-    "replayed_count": 0
-  }
-}
-```
-
 ### SessionCreateCommand
 
 | Field | Type | Required |
@@ -297,9 +218,11 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 | `type` | `string` | no |
 | `mode` | `string` | no |
 | `title` | `string` | no |
+| `workspace_path` | `string | null` | no |
 
 ```json
 {
+  "description": "\u521b\u5efa\u65b0\u4f1a\u8bdd\uff1amode \u51b3\u5b9a\u662f\u4ea4\u4e92\u5f0f chat \u8fd8\u662f\u5355\u6b21 one_shot\u3002\n\nworkspace_path \u4e3a\u53ef\u9009\u5b57\u6bb5\uff0c\u5c06\u7ed1\u5b9a\u5230\u8be5\u4f1a\u8bdd\uff08\u5c5e\u4e8e Session\uff0c\u800c\u975e\u5168\u5c40 cwd\uff09\u3002\n\u591a\u9879\u76ee\u5e76\u884c\u65f6\u7531 Desktop \u9010\u4f1a\u8bdd\u4f20\u9012\uff0cdaemon \u4e0d\u4f1a\u56e0\u6b64\u4fee\u6539\u81ea\u8eab\u5168\u5c40\u5de5\u4f5c\u76ee\u5f55\u3002",
   "properties": {
     "type": {
       "const": "session.create",
@@ -320,24 +243,22 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
       "default": "",
       "title": "Title",
       "type": "string"
+    },
+    "workspace_path": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Workspace Path"
     }
   },
   "title": "SessionCreateCommand",
   "type": "object"
-}
-```
-
-**Example:**
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": "u-4",
-  "method": "session.create",
-  "params": {
-    "mode": "chat",
-    "title": ""
-  }
 }
 ```
 
@@ -350,6 +271,7 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 
 ```json
 {
+  "description": "session.create \u7684\u54cd\u5e94\uff1a\u8fd4\u56de\u65b0\u4f1a\u8bdd ID \u4e0e\u5176\u5f53\u524d\u72b6\u6001\u3002",
   "properties": {
     "session_id": {
       "title": "Session Id",
@@ -374,16 +296,197 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 }
 ```
 
-**Example:**
+### SessionSummary
+
+| Field | Type | Required |
+|---|---|---|
+| `session_id` | `string` | yes |
+| `title` | `string` | yes |
+| `status` | `string` | yes |
+| `updated_at` | `string` | yes |
 
 ```json
 {
-  "jsonrpc": "2.0",
-  "id": "u-4",
-  "result": {
-    "session_id": "sess-abc123def456",
-    "status": "active"
-  }
+  "description": "\u5386\u53f2\u4f1a\u8bdd\u5217\u8868\u9879\uff1a\u53ea\u643a\u5e26\u9009\u62e9\u754c\u9762\u9700\u8981\u7684\u6458\u8981\u5b57\u6bb5\u3002",
+  "properties": {
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "active",
+        "waiting_for_input",
+        "closed"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "updated_at": {
+      "title": "Updated At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "session_id",
+    "title",
+    "status",
+    "updated_at"
+  ],
+  "title": "SessionSummary",
+  "type": "object"
+}
+```
+
+### SessionListCommand
+
+| Field | Type | Required |
+|---|---|---|
+| `type` | `string` | no |
+
+```json
+{
+  "description": "\u5217\u51fa\u78c1\u76d8\u4e2d\u53ef\u6062\u590d\u7684\u804a\u5929\u4f1a\u8bdd\u3002",
+  "properties": {
+    "type": {
+      "const": "session.list",
+      "default": "session.list",
+      "title": "Type",
+      "type": "string"
+    }
+  },
+  "title": "SessionListCommand",
+  "type": "object"
+}
+```
+
+### SessionListResult
+
+| Field | Type | Required |
+|---|---|---|
+| `sessions` | `array` | yes |
+
+```json
+{
+  "$defs": {
+    "SessionSummary": {
+      "description": "\u5386\u53f2\u4f1a\u8bdd\u5217\u8868\u9879\uff1a\u53ea\u643a\u5e26\u9009\u62e9\u754c\u9762\u9700\u8981\u7684\u6458\u8981\u5b57\u6bb5\u3002",
+      "properties": {
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "active",
+            "waiting_for_input",
+            "closed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "updated_at": {
+          "title": "Updated At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "title",
+        "status",
+        "updated_at"
+      ],
+      "title": "SessionSummary",
+      "type": "object"
+    }
+  },
+  "description": "session.list \u54cd\u5e94\uff1a\u6309\u6700\u8fd1\u66f4\u65b0\u65f6\u95f4\u5012\u5e8f\u8fd4\u56de\u4f1a\u8bdd\u6458\u8981\u3002",
+  "properties": {
+    "sessions": {
+      "items": {
+        "$ref": "#/$defs/SessionSummary"
+      },
+      "title": "Sessions",
+      "type": "array"
+    }
+  },
+  "required": [
+    "sessions"
+  ],
+  "title": "SessionListResult",
+  "type": "object"
+}
+```
+
+### SessionResumeCommand
+
+| Field | Type | Required |
+|---|---|---|
+| `type` | `string` | no |
+| `session_id` | `string` | yes |
+
+```json
+{
+  "description": "\u6062\u590d\u6307\u5b9a\u5386\u53f2\u4f1a\u8bdd\u5e76\u91cd\u65b0\u88c5\u5165 daemon \u5185\u5b58\u3002",
+  "properties": {
+    "type": {
+      "const": "session.resume",
+      "default": "session.resume",
+      "title": "Type",
+      "type": "string"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "session_id"
+  ],
+  "title": "SessionResumeCommand",
+  "type": "object"
+}
+```
+
+### SessionResumeResult
+
+| Field | Type | Required |
+|---|---|---|
+| `session_id` | `string` | yes |
+| `status` | `string` | yes |
+
+```json
+{
+  "description": "session.resume \u54cd\u5e94\uff1a\u8fd4\u56de\u6062\u590d\u540e\u7684\u4f1a\u8bdd ID \u548c\u72b6\u6001\u3002",
+  "properties": {
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "active",
+        "waiting_for_input",
+        "closed"
+      ],
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "session_id",
+    "status"
+  ],
+  "title": "SessionResumeResult",
+  "type": "object"
 }
 ```
 
@@ -397,6 +500,7 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 
 ```json
 {
+  "description": "\u5411\u6307\u5b9a\u4f1a\u8bdd\u53d1\u9001\u4e00\u6761\u7528\u6237\u6d88\u606f\uff0c\u89e6\u53d1\u5bf9\u5e94\u7684\u4e00\u6b21 agent run\u3002",
   "properties": {
     "type": {
       "const": "session.send_message",
@@ -422,20 +526,6 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 }
 ```
 
-**Example:**
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": "u-5",
-  "method": "session.send_message",
-  "params": {
-    "session_id": "sess-abc123def456",
-    "content": "\u603b\u7ed3 README.md"
-  }
-}
-```
-
 ### SessionSendMessageResult
 
 | Field | Type | Required |
@@ -444,6 +534,7 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 
 ```json
 {
+  "description": "session.send_message \u7684\u54cd\u5e94\uff1a\u8fd4\u56de\u672c\u6b21\u6d88\u606f\u89e6\u53d1\u7684 run_id\u3002",
   "properties": {
     "run_id": {
       "title": "Run Id",
@@ -458,18 +549,6 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 }
 ```
 
-**Example:**
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": "u-5",
-  "result": {
-    "run_id": "20260516-100000-abc123"
-  }
-}
-```
-
 ### SessionGetHistoryCommand
 
 | Field | Type | Required |
@@ -479,6 +558,7 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 
 ```json
 {
+  "description": "\u67e5\u8be2\u6307\u5b9a\u4f1a\u8bdd\u7684\u5b8c\u6574\u6d88\u606f\u5386\u53f2\u3002",
   "properties": {
     "type": {
       "const": "session.get_history",
@@ -507,6 +587,7 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 
 ```json
 {
+  "description": "session.get_history \u7684\u54cd\u5e94\uff1a\u4ee5 Anthropic messages \u683c\u5f0f\u8fd4\u56de\u5386\u53f2\u6d88\u606f\u3002",
   "properties": {
     "messages": {
       "items": {
@@ -534,6 +615,7 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 
 ```json
 {
+  "description": "\u5173\u95ed\u6307\u5b9a\u4f1a\u8bdd\uff0c\u7ed3\u675f\u5176\u5173\u8054\u7684 run \u4e0e\u8d44\u6e90\u3002",
   "properties": {
     "type": {
       "const": "session.close",
@@ -562,6 +644,7 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 
 ```json
 {
+  "description": "session.close \u7684\u54cd\u5e94\uff1a\u8fd4\u56de\u4f1a\u8bdd\u5173\u95ed\u540e\u7684\u6700\u7ec8\u72b6\u6001\u3002",
   "properties": {
     "status": {
       "enum": [
@@ -581,6 +664,197 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 }
 ```
 
+### PermissionRespondCommand
+
+| Field | Type | Required |
+|---|---|---|
+| `type` | `string` | no |
+| `tool_use_id` | `string` | yes |
+| `decision` | `string` | yes |
+
+```json
+{
+  "description": "\u5ba2\u6237\u7aef\u4e0a\u62a5\u5de5\u5177\u8c03\u7528\u7684\u6743\u9650\u5ba1\u6279\u51b3\u7b56\uff0ccore \u636e\u6b64\u653e\u884c\u6216\u62d2\u7edd\u5bf9\u5e94\u5de5\u5177\u3002",
+  "properties": {
+    "type": {
+      "const": "permission.respond",
+      "default": "permission.respond",
+      "title": "Type",
+      "type": "string"
+    },
+    "tool_use_id": {
+      "title": "Tool Use Id",
+      "type": "string"
+    },
+    "decision": {
+      "title": "Decision",
+      "type": "string"
+    }
+  },
+  "required": [
+    "tool_use_id",
+    "decision"
+  ],
+  "title": "PermissionRespondCommand",
+  "type": "object"
+}
+```
+
+### PermissionRespondResult
+
+| Field | Type | Required |
+|---|---|---|
+| `ok` | `boolean` | no |
+
+```json
+{
+  "description": "permission.respond \u7684\u54cd\u5e94\uff1a\u786e\u8ba4 core \u5df2\u6536\u5230\u8be5\u51b3\u7b56\u3002",
+  "properties": {
+    "ok": {
+      "default": true,
+      "title": "Ok",
+      "type": "boolean"
+    }
+  },
+  "title": "PermissionRespondResult",
+  "type": "object"
+}
+```
+
+### SessionCompactCommand
+
+| Field | Type | Required |
+|---|---|---|
+| `type` | `string` | no |
+| `session_id` | `string` | yes |
+| `focus` | `string` | no |
+
+```json
+{
+  "description": "\u624b\u52a8\u538b\u7f29\u4f1a\u8bdd\u4e0a\u4e0b\u6587\uff1a\u5c06\u5386\u53f2\u6458\u8981\u5316\u4ee5\u91ca\u653e token \u9884\u7b97\u3002",
+  "properties": {
+    "type": {
+      "const": "session.compact",
+      "default": "session.compact",
+      "title": "Type",
+      "type": "string"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "focus": {
+      "default": "",
+      "title": "Focus",
+      "type": "string"
+    }
+  },
+  "required": [
+    "session_id"
+  ],
+  "title": "SessionCompactCommand",
+  "type": "object"
+}
+```
+
+### SessionCompactResult
+
+| Field | Type | Required |
+|---|---|---|
+| `summary_tokens` | `integer` | yes |
+| `saved_tokens` | `integer` | yes |
+
+```json
+{
+  "description": "session.compact \u7684\u54cd\u5e94\uff1a\u8fd4\u56de\u538b\u7f29\u524d\u540e\u7684 token \u7528\u91cf\u7edf\u8ba1\u3002",
+  "properties": {
+    "summary_tokens": {
+      "title": "Summary Tokens",
+      "type": "integer"
+    },
+    "saved_tokens": {
+      "title": "Saved Tokens",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "summary_tokens",
+    "saved_tokens"
+  ],
+  "title": "SessionCompactResult",
+  "type": "object"
+}
+```
+
+### ConfigGetCommand
+
+| Field | Type | Required |
+|---|---|---|
+| `type` | `string` | no |
+
+```json
+{
+  "description": "\u8bfb\u53d6 daemon \u751f\u6548\u7684\u8fd0\u884c\u914d\u7f6e\u6458\u8981\uff08\u4e0d\u542b\u4efb\u4f55\u5bc6\u94a5\u660e\u6587\uff09\u3002",
+  "properties": {
+    "type": {
+      "const": "config.get",
+      "default": "config.get",
+      "title": "Type",
+      "type": "string"
+    }
+  },
+  "title": "ConfigGetCommand",
+  "type": "object"
+}
+```
+
+### ConfigGetResult
+
+| Field | Type | Required |
+|---|---|---|
+| `default_model` | `string` | yes |
+| `provider` | `string` | yes |
+| `api_key_present` | `boolean` | yes |
+| `host` | `string` | yes |
+| `port` | `integer` | yes |
+
+```json
+{
+  "description": "config.get \u54cd\u5e94\uff1a\u524d\u7aef\u636e\u6b64\u63a8\u65ad\u771f\u5b9e\u53ef\u7528\u6a21\u578b\uff0c\u7edd\u4e0d\u56de\u4f20\u5bc6\u94a5\u660e\u6587\u3002",
+  "properties": {
+    "default_model": {
+      "title": "Default Model",
+      "type": "string"
+    },
+    "provider": {
+      "title": "Provider",
+      "type": "string"
+    },
+    "api_key_present": {
+      "title": "Api Key Present",
+      "type": "boolean"
+    },
+    "host": {
+      "title": "Host",
+      "type": "string"
+    },
+    "port": {
+      "title": "Port",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "default_model",
+    "provider",
+    "api_key_present",
+    "host",
+    "port"
+  ],
+  "title": "ConfigGetResult",
+  "type": "object"
+}
+```
+
 ## Server Push
 
 Events pushed from daemon to subscribed clients over the same TCP connection.
@@ -594,6 +868,7 @@ Events pushed from daemon to subscribed clients over the same TCP connection.
 
 ```json
 {
+  "description": "\u670d\u52a1\u5668\u4e3b\u52a8\u63a8\u9001\u4e8b\u4ef6\u7684\u5916\u5c42\u4fe1\u5c01\uff0c\u7528\u4e8e\u628a daemon \u4e8b\u4ef6\u5b9e\u65f6\u63a8\u9001\u7ed9\u8ba2\u9605\u7684\u5ba2\u6237\u7aef\u3002",
   "properties": {
     "kind": {
       "const": "event",
@@ -615,58 +890,9 @@ Events pushed from daemon to subscribed clients over the same TCP connection.
 }
 ```
 
-**Example:**
-
-```json
-{
-  "kind": "event",
-  "event": {
-    "type": "step.started",
-    "run_id": "20260516-100000-abc123",
-    "step": 1,
-    "ts": "2026-05-16T10:00:00.001Z"
-  }
-}
-```
-
 ## IPC Events
 
 Events sent over the IPC socket (daemon → client).
-
-### CoreStartedEvent
-
-| Field | Type | Required |
-|---|---|---|
-| `type` | `string` | no |
-| `listen_addr` | `string` | yes |
-| `version` | `string` | yes |
-
-```json
-{
-  "properties": {
-    "type": {
-      "const": "core.started",
-      "default": "core.started",
-      "title": "Type",
-      "type": "string"
-    },
-    "listen_addr": {
-      "title": "Listen Addr",
-      "type": "string"
-    },
-    "version": {
-      "title": "Version",
-      "type": "string"
-    }
-  },
-  "required": [
-    "listen_addr",
-    "version"
-  ],
-  "title": "CoreStartedEvent",
-  "type": "object"
-}
-```
 
 ## Run Events
 
@@ -683,6 +909,7 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 
 ```json
 {
+  "description": "\u4e00\u6b21 agent run \u5f00\u59cb\uff0c\u643a\u5e26\u76ee\u6807 goal\u3002",
   "properties": {
     "type": {
       "const": "run.started",
@@ -713,17 +940,6 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 }
 ```
 
-**Example:**
-
-```json
-{
-  "type": "run.started",
-  "run_id": "20260516-100000-abc123",
-  "goal": "\u603b\u7ed3 README.md",
-  "ts": "2026-05-16T10:00:00.001Z"
-}
-```
-
 ### RunFinishedEvent
 
 | Field | Type | Required |
@@ -737,6 +953,7 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 
 ```json
 {
+  "description": "\u4e00\u6b21 agent run \u7ed3\u675f\uff0c\u8bb0\u5f55\u6700\u7ec8\u72b6\u6001\u4e0e\u539f\u56e0\u3002",
   "properties": {
     "type": {
       "const": "run.finished",
@@ -784,19 +1001,6 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 }
 ```
 
-**Example:**
-
-```json
-{
-  "type": "run.finished",
-  "run_id": "20260516-100000-abc123",
-  "status": "success",
-  "reason": null,
-  "steps": 2,
-  "ts": "2026-05-16T10:00:00.001Z"
-}
-```
-
 ### StepStartedEvent
 
 | Field | Type | Required |
@@ -808,6 +1012,7 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 
 ```json
 {
+  "description": "\u5355\u4e2a agent \u6b65\u9aa4\uff08\u4e00\u6b21\u5de5\u5177\u8c03\u7528\u524d\u540e\uff09\u5f00\u59cb\u3002",
   "properties": {
     "type": {
       "const": "step.started",
@@ -838,17 +1043,6 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 }
 ```
 
-**Example:**
-
-```json
-{
-  "type": "step.started",
-  "run_id": "20260516-100000-abc123",
-  "step": 1,
-  "ts": "2026-05-16T10:00:00.001Z"
-}
-```
-
 ### StepFinishedEvent
 
 | Field | Type | Required |
@@ -860,6 +1054,7 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 
 ```json
 {
+  "description": "\u5355\u4e2a agent \u6b65\u9aa4\u7ed3\u675f\u3002",
   "properties": {
     "type": {
       "const": "step.finished",
@@ -890,17 +1085,6 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 }
 ```
 
-**Example:**
-
-```json
-{
-  "type": "step.finished",
-  "run_id": "20260516-100000-abc123",
-  "step": 1,
-  "ts": "2026-05-16T10:00:00.001Z"
-}
-```
-
 ### ToolCallStartedEvent
 
 | Field | Type | Required |
@@ -914,6 +1098,7 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 
 ```json
 {
+  "description": "\u4e00\u4e2a\u5de5\u5177\u5f00\u59cb\u6267\u884c\uff0c\u8bb0\u5f55\u5de5\u5177\u540d\u4e0e\u53c2\u6570\uff08\u4f9b TUI \u5c55\u793a\uff09\u3002",
   "properties": {
     "type": {
       "const": "tool.call_started",
@@ -955,21 +1140,6 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 }
 ```
 
-**Example:**
-
-```json
-{
-  "type": "tool.call_started",
-  "run_id": "20260516-100000-abc123",
-  "tool_use_id": "toolu_01",
-  "tool_name": "read_file",
-  "params": {
-    "path": "README.md"
-  },
-  "ts": "2026-05-16T10:00:00.001Z"
-}
-```
-
 ### ToolCallFinishedEvent
 
 | Field | Type | Required |
@@ -984,6 +1154,7 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 
 ```json
 {
+  "description": "\u4e00\u4e2a\u5de5\u5177\u6267\u884c\u6210\u529f\u7ed3\u675f\uff0c\u643a\u5e26\u8017\u65f6\u4e0e\u8f93\u51fa\u3002",
   "properties": {
     "type": {
       "const": "tool.call_finished",
@@ -1029,19 +1200,6 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 }
 ```
 
-**Example:**
-
-```json
-{
-  "type": "tool.call_finished",
-  "run_id": "20260516-100000-abc123",
-  "tool_use_id": "toolu_01",
-  "tool_name": "read_file",
-  "elapsed_ms": 3,
-  "ts": "2026-05-16T10:00:00.001Z"
-}
-```
-
 ### ToolCallFailedEvent
 
 | Field | Type | Required |
@@ -1058,6 +1216,7 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 
 ```json
 {
+  "description": "\u4e00\u4e2a\u5de5\u5177\u6267\u884c\u5931\u8d25\uff0c\u8bb0\u5f55\u9519\u8bef\u5206\u7c7b\u3001\u4fe1\u606f\u4e0e\u91cd\u8bd5\u6b21\u6570\u3002",
   "properties": {
     "type": {
       "const": "tool.call_failed",
@@ -1113,81 +1272,6 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 }
 ```
 
-**Example:**
-
-```json
-{
-  "type": "tool.call_failed",
-  "run_id": "20260516-100000-abc123",
-  "tool_use_id": "toolu_02",
-  "tool_name": "read_file",
-  "error_class": "runtime_error",
-  "error_message": "file not found",
-  "elapsed_ms": 1,
-  "attempt": 1,
-  "ts": "2026-05-16T10:00:00.001Z"
-}
-```
-
-### LlmModelSelectedEvent
-
-| Field | Type | Required |
-|---|---|---|
-| `type` | `string` | no |
-| `run_id` | `string` | yes |
-| `model` | `string` | yes |
-| `strategy` | `string` | yes |
-| `ts` | `string` | yes |
-
-```json
-{
-  "properties": {
-    "type": {
-      "const": "llm.model_selected",
-      "default": "llm.model_selected",
-      "title": "Type",
-      "type": "string"
-    },
-    "run_id": {
-      "title": "Run Id",
-      "type": "string"
-    },
-    "model": {
-      "title": "Model",
-      "type": "string"
-    },
-    "strategy": {
-      "title": "Strategy",
-      "type": "string"
-    },
-    "ts": {
-      "title": "Ts",
-      "type": "string"
-    }
-  },
-  "required": [
-    "run_id",
-    "model",
-    "strategy",
-    "ts"
-  ],
-  "title": "LlmModelSelectedEvent",
-  "type": "object"
-}
-```
-
-**Example:**
-
-```json
-{
-  "type": "llm.model_selected",
-  "run_id": "20260516-100000-abc123",
-  "model": "claude-sonnet-4-6",
-  "strategy": "static",
-  "ts": "2026-05-16T10:00:00.001Z"
-}
-```
-
 ### LlmTokenEvent
 
 | Field | Type | Required |
@@ -1199,6 +1283,7 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 
 ```json
 {
+  "description": "LLM \u8f93\u51fa\u6d41\u5f0f\u5230\u8fbe\u7684\u589e\u91cf token\uff08\u7528\u4e8e TUI \u5b9e\u65f6\u6e32\u67d3\uff09\u3002",
   "properties": {
     "type": {
       "const": "llm.token",
@@ -1229,17 +1314,6 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 }
 ```
 
-**Example:**
-
-```json
-{
-  "type": "llm.token",
-  "run_id": "20260516-100000-abc123",
-  "token": "The ",
-  "ts": "2026-05-16T10:00:00.001Z"
-}
-```
-
 ### LlmUsageEvent
 
 | Field | Type | Required |
@@ -1255,6 +1329,7 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 
 ```json
 {
+  "description": "\u4e00\u6b21 LLM \u8c03\u7528\u7684 token \u7528\u91cf\u7edf\u8ba1\u3002",
   "properties": {
     "type": {
       "const": "llm.usage",
@@ -1305,20 +1380,6 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 }
 ```
 
-**Example:**
-
-```json
-{
-  "type": "llm.usage",
-  "run_id": "20260516-100000-abc123",
-  "input_tokens": 512,
-  "output_tokens": 48,
-  "cache_read_input_tokens": 490,
-  "cache_creation_input_tokens": 0,
-  "ts": "2026-05-16T10:00:00.001Z"
-}
-```
-
 ### LogLineEvent
 
 | Field | Type | Required |
@@ -1332,6 +1393,7 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 
 ```json
 {
+  "description": "core \u5185\u90e8\u65e5\u5fd7\u884c\u4e8b\u4ef6\uff08DEBUG/INFO/WARNING/ERROR\uff09\uff0c\u4f9b TUI \u5c55\u793a\u3002",
   "properties": {
     "type": {
       "const": "log.line",
@@ -1372,16 +1434,310 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 }
 ```
 
-**Example:**
+### PermissionRequestedEvent
+
+| Field | Type | Required |
+|---|---|---|
+| `type` | `string` | no |
+| `run_id` | `string` | yes |
+| `tool_use_id` | `string` | yes |
+| `tool_name` | `string` | yes |
+| `params` | `object` | yes |
+| `param_preview` | `string` | yes |
+| `session_id` | `string` | yes |
+| `ts` | `string` | yes |
 
 ```json
 {
-  "type": "log.line",
-  "run_id": "20260516-100000-abc123",
-  "level": "INFO",
-  "source": "kama_claude.core.loop",
-  "message": "step 1 started",
-  "ts": "2026-05-16T10:00:00.001Z"
+  "description": "\u5de5\u5177\u8c03\u7528\u7b49\u5f85\u7528\u6237\u6743\u9650\u5ba1\u6279\uff0c\u5e7f\u64ad\u53c2\u6570\u9884\u89c8\u3002",
+  "properties": {
+    "type": {
+      "const": "permission.requested",
+      "default": "permission.requested",
+      "title": "Type",
+      "type": "string"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "tool_use_id": {
+      "title": "Tool Use Id",
+      "type": "string"
+    },
+    "tool_name": {
+      "title": "Tool Name",
+      "type": "string"
+    },
+    "params": {
+      "additionalProperties": true,
+      "title": "Params",
+      "type": "object"
+    },
+    "param_preview": {
+      "title": "Param Preview",
+      "type": "string"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "ts": {
+      "title": "Ts",
+      "type": "string"
+    }
+  },
+  "required": [
+    "run_id",
+    "tool_use_id",
+    "tool_name",
+    "params",
+    "param_preview",
+    "session_id",
+    "ts"
+  ],
+  "title": "PermissionRequestedEvent",
+  "type": "object"
+}
+```
+
+### PermissionGrantedEvent
+
+| Field | Type | Required |
+|---|---|---|
+| `type` | `string` | no |
+| `run_id` | `string` | yes |
+| `tool_use_id` | `string` | yes |
+| `decision` | `string` | yes |
+| `ts` | `string` | yes |
+
+```json
+{
+  "description": "\u6743\u9650\u5ba1\u6279\u901a\u8fc7\u3002",
+  "properties": {
+    "type": {
+      "const": "permission.granted",
+      "default": "permission.granted",
+      "title": "Type",
+      "type": "string"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "tool_use_id": {
+      "title": "Tool Use Id",
+      "type": "string"
+    },
+    "decision": {
+      "title": "Decision",
+      "type": "string"
+    },
+    "ts": {
+      "title": "Ts",
+      "type": "string"
+    }
+  },
+  "required": [
+    "run_id",
+    "tool_use_id",
+    "decision",
+    "ts"
+  ],
+  "title": "PermissionGrantedEvent",
+  "type": "object"
+}
+```
+
+### PermissionDeniedEvent
+
+| Field | Type | Required |
+|---|---|---|
+| `type` | `string` | no |
+| `run_id` | `string` | yes |
+| `tool_use_id` | `string` | yes |
+| `decision` | `string` | yes |
+| `ts` | `string` | yes |
+
+```json
+{
+  "description": "\u6743\u9650\u5ba1\u6279\u88ab\u62d2\u7edd\u3002",
+  "properties": {
+    "type": {
+      "const": "permission.denied",
+      "default": "permission.denied",
+      "title": "Type",
+      "type": "string"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "tool_use_id": {
+      "title": "Tool Use Id",
+      "type": "string"
+    },
+    "decision": {
+      "title": "Decision",
+      "type": "string"
+    },
+    "ts": {
+      "title": "Ts",
+      "type": "string"
+    }
+  },
+  "required": [
+    "run_id",
+    "tool_use_id",
+    "decision",
+    "ts"
+  ],
+  "title": "PermissionDeniedEvent",
+  "type": "object"
+}
+```
+
+### SubagentStartedEvent
+
+| Field | Type | Required |
+|---|---|---|
+| `type` | `string` | no |
+| `run_id` | `string` | yes |
+| `parent_run_id` | `string` | yes |
+| `description` | `string` | yes |
+| `ts` | `string` | yes |
+
+```json
+{
+  "description": "\u5b50 agent \u542f\u52a8\uff0c\u5173\u8054\u7236 run\u3002",
+  "properties": {
+    "type": {
+      "const": "subagent.started",
+      "default": "subagent.started",
+      "title": "Type",
+      "type": "string"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "parent_run_id": {
+      "title": "Parent Run Id",
+      "type": "string"
+    },
+    "description": {
+      "title": "Description",
+      "type": "string"
+    },
+    "ts": {
+      "title": "Ts",
+      "type": "string"
+    }
+  },
+  "required": [
+    "run_id",
+    "parent_run_id",
+    "description",
+    "ts"
+  ],
+  "title": "SubagentStartedEvent",
+  "type": "object"
+}
+```
+
+### SubagentFinishedEvent
+
+| Field | Type | Required |
+|---|---|---|
+| `type` | `string` | no |
+| `run_id` | `string` | yes |
+| `parent_run_id` | `string` | yes |
+| `status` | `string` | yes |
+| `ts` | `string` | yes |
+
+```json
+{
+  "description": "\u5b50 agent \u6267\u884c\u7ed3\u675f\u3002",
+  "properties": {
+    "type": {
+      "const": "subagent.finished",
+      "default": "subagent.finished",
+      "title": "Type",
+      "type": "string"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "parent_run_id": {
+      "title": "Parent Run Id",
+      "type": "string"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    },
+    "ts": {
+      "title": "Ts",
+      "type": "string"
+    }
+  },
+  "required": [
+    "run_id",
+    "parent_run_id",
+    "status",
+    "ts"
+  ],
+  "title": "SubagentFinishedEvent",
+  "type": "object"
+}
+```
+
+### SkillInvokedEvent
+
+| Field | Type | Required |
+|---|---|---|
+| `type` | `string` | no |
+| `skill_name` | `string` | yes |
+| `arguments` | `string` | yes |
+| `run_id` | `string` | yes |
+| `ts` | `string` | yes |
+
+```json
+{
+  "description": "\u4e00\u6b21 skill \u88ab\u8c03\u7528\u3002",
+  "properties": {
+    "type": {
+      "const": "skill.invoked",
+      "default": "skill.invoked",
+      "title": "Type",
+      "type": "string"
+    },
+    "skill_name": {
+      "title": "Skill Name",
+      "type": "string"
+    },
+    "arguments": {
+      "title": "Arguments",
+      "type": "string"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "ts": {
+      "title": "Ts",
+      "type": "string"
+    }
+  },
+  "required": [
+    "skill_name",
+    "arguments",
+    "run_id",
+    "ts"
+  ],
+  "title": "SkillInvokedEvent",
+  "type": "object"
 }
 ```
 
@@ -1398,6 +1754,7 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 
 ```json
 {
+  "description": "\u65b0\u4f1a\u8bdd\u521b\u5efa\u5b8c\u6210\u3002",
   "properties": {
     "type": {
       "const": "session.created",
@@ -1428,17 +1785,6 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 }
 ```
 
-**Example:**
-
-```json
-{
-  "type": "session.created",
-  "session_id": "sess-abc123def456",
-  "mode": "chat",
-  "ts": "2026-05-16T10:00:00.001Z"
-}
-```
-
 ### SessionMessageReceivedEvent
 
 | Field | Type | Required |
@@ -1450,6 +1796,7 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 
 ```json
 {
+  "description": "\u6536\u5230\u7528\u6237\u65b0\u6d88\u606f\u3002",
   "properties": {
     "type": {
       "const": "session.message_received",
@@ -1480,17 +1827,6 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 }
 ```
 
-**Example:**
-
-```json
-{
-  "type": "session.message_received",
-  "session_id": "sess-abc123def456",
-  "content": "\u603b\u7ed3 README.md",
-  "ts": "2026-05-16T10:00:00.001Z"
-}
-```
-
 ### SessionWaitingForInputEvent
 
 | Field | Type | Required |
@@ -1502,6 +1838,7 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 
 ```json
 {
+  "description": "\u5f53\u524d run \u7ed3\u675f\uff0c\u7b49\u5f85\u7528\u6237\u4e0b\u4e00\u6b21\u8f93\u5165\u3002",
   "properties": {
     "type": {
       "const": "session.waiting_for_input",
@@ -1532,17 +1869,6 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 }
 ```
 
-**Example:**
-
-```json
-{
-  "type": "session.waiting_for_input",
-  "session_id": "sess-abc123def456",
-  "last_run_id": "20260516-100000-abc123",
-  "ts": "2026-05-16T10:00:00.001Z"
-}
-```
-
 ### SessionResumedEvent
 
 | Field | Type | Required |
@@ -1553,6 +1879,7 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 
 ```json
 {
+  "description": "\u4f1a\u8bdd\u88ab\u6062\u590d\uff0c\u7ee7\u7eed\u4e4b\u524d\u7684\u5bf9\u8bdd\u3002",
   "properties": {
     "type": {
       "const": "session.resumed",
@@ -1578,16 +1905,6 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 }
 ```
 
-**Example:**
-
-```json
-{
-  "type": "session.resumed",
-  "session_id": "sess-abc123def456",
-  "ts": "2026-05-16T10:00:00.001Z"
-}
-```
-
 ### SessionClosedEvent
 
 | Field | Type | Required |
@@ -1598,6 +1915,7 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 
 ```json
 {
+  "description": "\u4f1a\u8bdd\u5df2\u5173\u95ed\u3002",
   "properties": {
     "type": {
       "const": "session.closed",
@@ -1623,13 +1941,57 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 }
 ```
 
-**Example:**
+### ContextCompactedEvent
+
+| Field | Type | Required |
+|---|---|---|
+| `type` | `string` | no |
+| `session_id` | `string` | yes |
+| `run_id` | `string` | yes |
+| `original_tokens` | `integer` | yes |
+| `summary_tokens` | `integer` | yes |
+| `ts` | `string` | yes |
 
 ```json
 {
-  "type": "session.closed",
-  "session_id": "sess-abc123def456",
-  "ts": "2026-05-16T10:00:00.001Z"
+  "description": "\u4e0a\u4e0b\u6587\u5316\u538b\u7f29\u5df2\u5b8c\u6210\uff0c\u8bb0\u5f55\u538b\u7f29\u524d\u540e token \u6570\u3002",
+  "properties": {
+    "type": {
+      "const": "context.compacted",
+      "default": "context.compacted",
+      "title": "Type",
+      "type": "string"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "original_tokens": {
+      "title": "Original Tokens",
+      "type": "integer"
+    },
+    "summary_tokens": {
+      "title": "Summary Tokens",
+      "type": "integer"
+    },
+    "ts": {
+      "title": "Ts",
+      "type": "string"
+    }
+  },
+  "required": [
+    "session_id",
+    "run_id",
+    "original_tokens",
+    "summary_tokens",
+    "ts"
+  ],
+  "title": "ContextCompactedEvent",
+  "type": "object"
 }
 ```
 
@@ -1643,4 +2005,3 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 | -32602 | Invalid Params | Parameter validation failed |
 | -32603 | Internal Error | Handler raised an unhandled exception |
 | -32000 | Application Error | e.g. another run already in progress |
-

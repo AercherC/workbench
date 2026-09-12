@@ -18,7 +18,6 @@ dependencies = [
     "openai>=1.0,<3.0",    # OpenAI 兼容 LLM SDK（ModelScope 等端点；锁定 2.x 与现有 httpx 依赖保持一致）
     "textual>=0.75",       # 终端 UI 框架（kama-tui）
     "httpx[socks]>=0.28.1",
-    "readchar>=2.0",       # 方向键/单键读取（kama chat 权限审批用的箭头选择菜单）
 ]
 
 # 安装后可在 PATH 中执行的入口：`kama` / `kama-core` / `kama-tui`
@@ -38,6 +37,7 @@ dev = [
     "mypy>=1.10",           # 静态类型检查
     "pytest>=8.0",          # 单元测试
     "pytest-asyncio>=0.23", # 异步测试支持
+    "types-pyyaml>=6.0.12.20260906",
 ]
 
 # ---- Ruff：统一代码风格 ----

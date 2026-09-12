@@ -15,7 +15,7 @@ import pytest
 from textual.app import App, ComposeResult
 from textual.widgets import Label
 
-from kama_claude.tui.app import KamaTuiApp, PermissionSelect, SessionPicker
+from kama_claude.tui.app import KamaTuiApp, PermissionSelect, SessionPicker, ToolCallBlock
 
 _SESSIONS: list[dict[str, object]] = [
     {"session_id": "sess-A", "title": "会话A", "updated_at": "2026-09-10T05:00:00+00:00"},
@@ -202,3 +202,66 @@ async def test_run_started_resets_activity(monkeypatch: pytest.MonkeyPatch) -> N
         await pilot.pause()
 
         assert app._activity is None
+
+
+# --- 工具调用块输出语言（⏺ 动作行 / ⎿ 结果行，对齐 Claude Code）----------------
+
+
+# 功能：运行中的工具块只显示 ⏺ 动作行，不出现结果行
+# 设计：完成前没有结果可展示；dim 省略号让用户知道该调用尚未结束
+def test_tool_block_running_shows_action_line_only() -> None:
+    block = ToolCallBlock("bash", {"command": "ls -la"})
+    text = block._summary()
+    assert "⏺" in text and "bash" in text and "ls -la" in text
+    assert "⎿" not in text
+
+
+# 功能：完成的工具块续接 ⎿ 结果行，多行输出给"行数 + 首行预览"
+# 设计：防长输出淹没对话流（完整输出在点击展开里）；耗时必须随结果行一起出现
+def test_tool_block_finished_shows_result_line() -> None:
+    block = ToolCallBlock("bash", {"command": "ls"})
+    block.set_result("line1\nline2\nline3", 125)
+    text = block._summary()
+    assert "⎿" in text
+    assert "3 lines" in text and "line1" in text
+    assert "125ms" in text
+
+
+# 功能：失败的工具块结果行为红色 ✗ + 错误首行
+# 设计：错误必须与成功一眼可区分——✗ 符号 + 红色 + 错误文本三重编码
+def test_tool_block_error_shows_cross_marker() -> None:
+    block = ToolCallBlock("bash", {"command": "boom"})
+    block.set_result("No such file\nstacktrace...", 30, is_error=True)
+    text = block._summary()
+    assert "✗" in text and "No such file" in text
+
+
+# 功能：_result_brief 三分支——单行给预览、多行给行数+首行、空白给空串
+# 设计：覆盖摘要函数全部路径；行数分支防止长输出被整段塞进单行
+def test_result_brief_variants() -> None:
+    from kama_claude.tui.app import _result_brief
+
+    assert _result_brief("hello") == "hello"
+    assert "2 lines" in _result_brief("a\nb")
+    assert _result_brief("   \n") == ""
+
+
+# 功能：llm.usage 更新标题栏 ctx 条，不往日志流追加 token 行
+# 设计：用量降噪是视觉重做的拍板——断言"事件只改 header、日志流零增长"两个侧面
+async def test_llm_usage_updates_header_not_log(monkeypatch: pytest.MonkeyPatch) -> None:
+    from textual.containers import VerticalScroll
+
+    _disable_socket_loop(monkeypatch)
+    app = KamaTuiApp("127.0.0.1", 1)
+    async with app.run_test() as pilot:
+        log_view = app.query_one("#log-view", VerticalScroll)
+        before = len(log_view.children)
+        app._handle_event_inner({
+            "type": "llm.usage", "run_id": "r1", "input_tokens": 10,
+            "output_tokens": 5, "cache_read_input_tokens": 0, "context_pct": 0.42,
+        })
+        await pilot.pause()
+
+        assert len(log_view.children) == before  # 日志流零增长
+        header_text = str(app.query_one("#header", Label).render())
+        assert "ctx 42.0%" in header_text  # 常驻余量条更新

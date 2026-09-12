@@ -52,6 +52,18 @@ def _param_summary(tool_name: str, params: dict[str, Any], max_len: int = 72) ->
     return _preview(", ".join(parts), max_len)
 
 
+# 从工具输出提取一行式结果摘要：多行输出给行数+首行预览，单行给预览
+def _result_brief(output: str, max_len: int = 56) -> str:
+    text = output.strip()
+    if not text:
+        return ""
+    lines = text.splitlines()
+    if len(lines) > 1:
+        head = _preview(lines[0].strip(), max(max_len - 14, 16))
+        return f"{len(lines)} lines · {head}"
+    return _preview(lines[0], max_len)
+
+
 class LLMStreamBlock(Static):
     """在同一个 Static widget 中累积 LLM 流式 token。"""
 
@@ -80,11 +92,15 @@ class LLMStreamBlock(Static):
 
 
 class ToolCallBlock(Widget):
-    """可折叠的工具调用块：折叠时显示摘要，点击后展开完整 params 和 output。"""
+    """可折叠的工具调用块：⏺ 动作行 + ⎿ 结果行（对齐 Claude Code 的输出语言）。
+
+    运行中只显示 ⏺ 动作行；完成后续接 ⎿ 结果摘要行（多行输出给行数+首行预览，
+    失败给红色 ✗ 错误首行）；点击展开完整 params 与 output。
+    """
 
     DEFAULT_CSS = """
-    ToolCallBlock { height: auto; padding: 0 2; color: $text-muted; }
-    ToolCallBlock > .summary { color: $text-muted; }
+    ToolCallBlock { height: auto; padding: 0 2; color: $text; }
+    ToolCallBlock > .summary { color: $text; }
     ToolCallBlock > .detail { display: none; padding: 0 2 0 4; color: $text-muted; }
     ToolCallBlock.expanded > .detail { display: block; }
     """
@@ -104,21 +120,30 @@ class ToolCallBlock(Widget):
         yield Static(self._summary(), classes="summary")
         yield Static("", classes="detail")
 
-    # 生成摘要行文本
+    # 生成摘要行文本（运行中单行 ⏺；完成后续接 ⎿ 结果行）
     def _summary(self) -> str:
         if self._tool_name == "note_save" and self._finished and not self._is_error:
-            return f"  [green]remembered[/green]  [dim]{self._elapsed_ms}ms[/dim]"
+            return (
+                f"[green]⏺[/green] note_save  [green]remembered[/green]"
+                f"  [dim]{self._elapsed_ms}ms[/dim]"
+            )
 
         params_pre = _param_summary(self._tool_name, self._params)
-        line = f"  [dim]tool[/dim] [bold]{self._tool_name}[/bold]"
+        line = f"[cyan]⏺[/cyan] [bold]{self._tool_name}[/bold]"
         if params_pre:
-            line += f"  [dim]{params_pre}[/dim]"
-        if self._finished:
-            color = "red" if self._is_error else "green"
-            status = "failed" if self._is_error else "done"
-            hint = "  [dim](click to expand)[/dim]" if self._output else ""
-            line += f"  [{color}]{status}[/{color}]  [dim]{self._elapsed_ms}ms[/dim]{hint}"
-        return line
+            line += f"  [dim]{escape(params_pre)}[/dim]"
+        if not self._finished:
+            return line + "  [dim]…[/dim]"
+
+        brief = escape(_result_brief(self._output))
+        if self._is_error:
+            result = f"  [dim]⎿[/dim]  [red]✗ {brief or 'failed'}[/red]"
+        elif brief:
+            result = f"  [dim]⎿ {brief}[/dim]"
+        else:
+            result = "  [dim]⎿ (no output)[/dim]"
+        hint = "  [dim](click to expand)[/dim]" if self._output else ""
+        return f"{line}\n{result}  [dim]{self._elapsed_ms}ms[/dim]{hint}"
 
     # 工具调用完成时更新结果并刷新摘要（widget 未挂载时跳过 DOM 更新）
     def set_result(self, output: str, elapsed_ms: int, *, is_error: bool = False) -> None:
@@ -189,33 +214,6 @@ class PermissionSelect(Static):
     def on_mount(self) -> None:
         self.update(self._render_ui())
         self.focus()
-        log.debug(
-            "PermissionSelect.on_mount  can_focus=%s  focused_after=%r",
-            self.can_focus,
-            self.app.focused,
-        )
-        self.app.call_after_refresh(self._log_deferred_focus)
-
-    # 在下一帧记录焦点是否真正转移到本控件
-    def _log_deferred_focus(self) -> None:
-        log.debug(
-            "PermissionSelect.deferred_focus  app.focused=%r  has_focus=%s  focusable=%s",
-            self.app.focused,
-            self.has_focus,
-            self.focusable,
-        )
-
-    # 焦点到达时记录，用于确认 focus() 是否真正生效
-    def on_focus(self, event: events.Focus) -> None:
-        log.debug(
-            "PermissionSelect.on_focus  has_focus=%s  app.focused=%r",
-            self.has_focus,
-            self.app.focused,
-        )
-
-    # 焦点离开时记录，用于追踪是否被其他控件抢走焦点
-    def on_blur(self, event: events.Blur) -> None:
-        log.debug("PermissionSelect.on_blur  app.focused=%r", self.app.focused)
 
     # 生成带光标高亮的选项列表文本
     def _render_ui(self) -> str:
@@ -614,20 +612,17 @@ class KamaTuiApp(App[None]):
     Static.step-divider { color: $text-muted; padding: 0 2; }
     Static.run-ok { color: green; padding: 0 2 1 2; }
     Static.run-err { color: red; padding: 0 2 1 2; }
-    Static.usage { padding: 0 2; }
     Static.log-line { padding: 0 2; }
     """
 
-    # ASCII 艺术字宽于 100 列，无法折行，故整块豁免 E501
-    _BANNER = (  # noqa: E501
-        "[bold cyan]██╗  ██╗ █████╗ ███╗   ███╗ █████╗  ██████╗██╗      █████╗ ██╗   ██╗██████╗ ███████╗[/bold cyan]\n"  # noqa: E501
-        "[bold cyan]██║ ██╔╝██╔══██╗████╗ ████║██╔══██╗██╔════╝██║     ██╔══██╗██║   ██║██╔══██╗██╔════╝[/bold cyan]\n"  # noqa: E501
-        "[bold cyan]█████╔╝ ███████║██╔████╔██║███████║██║     ██║     ███████║██║   ██║██║  ██║█████╗  [/bold cyan]\n"  # noqa: E501
-        "[bold cyan]██╔═██╗ ██╔══██║██║╚██╔╝██║██╔══██║██║     ██║     ██╔══██║██║   ██║██║  ██║██╔══╝  [/bold cyan]\n"  # noqa: E501
-        "[bold cyan]██║  ██╗██║  ██║██║ ╚═╝ ██║██║  ██║╚██████╗███████╗██║  ██║╚██████╔╝██████╔╝███████╗[/bold cyan]\n"  # noqa: E501
-        "[bold cyan]╚═╝  ╚═╝╚═╝  ╚═╝╚═╝     ╚═╝╚═╝  ╚═╝ ╚═════╝╚══════╝╚═╝  ╚═╝ ╚═════╝ ╚═════╝ ╚══════╝[/bold cyan]\n"  # noqa: E501
-        "[dim]  输入消息开始对话  ·  键入 / 触发 skill  ·  Ctrl+C / Ctrl+Q 退出[/dim]"
+    # 紧凑横幅：安静的开发者工具审美（对齐 desktop/DESIGN.md），不再用 6 行 ASCII 占屏
+    _BANNER = (
+        "[bold cyan]◆ KamaClaude[/bold cyan]  [dim]local agent runtime[/dim]\n"
+        "[dim]输入消息开始对话 · 键入 / 触发 skill · ctrl+c / ctrl+q 退出[/dim]"
     )
+
+    # 忙碌指示的 braille spinner 帧（仅 agent 运行中在标题栏动画）
+    _SPIN_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 
     # 初始化连接参数和 TUI 内部状态
     def __init__(
@@ -653,6 +648,8 @@ class KamaTuiApp(App[None]):
         self._busy = False
         self._activity: tuple[str, str] | None = None  # 当前 Agent 活动状态 (kind, message)
         self._last_context_pct: float = 0.0
+        self._state: str = "connecting"  # 最近一次标题栏状态（spinner 动画重绘时复用）
+        self._spin_i: int = 0
         self._slash_items: list[tuple[str, str]] = []
         self._subagent_run_ids: dict[str, str] = {}  # child run_id -> description
         self._subagent_start_times: dict[str, float] = {}  # child run_id -> start time
@@ -665,10 +662,18 @@ class KamaTuiApp(App[None]):
     def on_mount(self) -> None:
         self._slash_items = self._build_slash_items()
         self._append(Static(self._BANNER, id="banner"))
+        self.set_interval(0.12, self._tick_spinner)
         self.run_worker(self._socket_loop(), exclusive=True, name="socket")
         prompt = self.query_one("#prompt", ChatTextArea)
         prompt.disabled = True
         prompt.border_title = "connecting..."
+
+    # 忙碌指示动画帧：仅在 agent 运行中推进，避免空闲时无谓重绘标题栏
+    def _tick_spinner(self) -> None:
+        if not self._busy:
+            return
+        self._spin_i = (self._spin_i + 1) % len(self._SPIN_FRAMES)
+        self._update_header(self._state)
 
     # 构建斜杠命令候选列表：内建命令 + 所有已注册 skill
     def _build_slash_items(self) -> list[tuple[str, str]]:
@@ -889,11 +894,11 @@ class KamaTuiApp(App[None]):
         except Exception:
             return None
 
-    # 生成 context 占用率的彩色进度条字符串
-    def _render_ctx_bar(self, pct: float) -> str:
-        filled = int(pct * 20)
-        bar = "█" * filled + "░" * (20 - filled)
-        label = f"ctx:{pct * 100:.1f}%"
+    # 生成 context 占用率的彩色进度条（header 用窄条，可调宽度）
+    def _render_ctx_bar(self, pct: float, width: int = 20) -> str:
+        filled = min(width, int(pct * width))
+        bar = "█" * filled + "░" * (width - filled)
+        label = f"ctx {pct * 100:.1f}%"
         if pct >= 0.85:
             color = "bold red"
         elif pct >= 0.70:
@@ -902,8 +907,9 @@ class KamaTuiApp(App[None]):
             color = "dim"
         return f"[{color}]{label} {bar}[/{color}]"
 
-    # 根据连接和运行状态刷新顶部标题
+    # 根据连接和运行状态刷新顶部标题（含忙碌 spinner 与常驻上下文余量条）
     def _update_header(self, state: str) -> None:
+        self._state = state
         try:
             header = self.query_one("#header", Label)
         except NoMatches:
@@ -915,14 +921,21 @@ class KamaTuiApp(App[None]):
             "disconnected": "red",
             "connecting": "dim",
         }.get(state, "dim")
-        # 运行中时用 Agent 活动状态替代泛化的 running，让用户直接看懂"现在在干什么"
+        # 运行中时用 braille spinner + Agent 活动状态替代泛化的 running
+        spinner = self._SPIN_FRAMES[self._spin_i] + " " if self._busy else ""
+        # 上下文余量常驻标题栏（llm.usage 不再刷进日志流，见事件路由）
+        ctx = (
+            f"  {self._render_ctx_bar(self._last_context_pct, width=10)}"
+            if self._last_context_pct > 0
+            else ""
+        )
         activity = ""
         if state == "running" and self._activity is not None:
             kind, message = self._activity
             activity = f"  [cyan]{escape(message)}[/cyan] [dim]({escape(kind)})[/dim]"
         header.update(
             f"[bold]KamaClaude[/bold]  [dim]{self._host}:{self._port}[/dim]"
-            f"{session}  [{color}]{state}[/{color}]{activity}"
+            f"{session}  [{color}]{spinner}{state}[/{color}]{activity}{ctx}"
         )
 
     # 记录当前 Agent 活动状态并刷新标题；status=idle 时清空，避免留下过期阶段
@@ -1199,7 +1212,7 @@ class KamaTuiApp(App[None]):
                 return
             step = event.get("step", "")
             self._append(Static(
-                f"[dim]step {step}[/dim]",
+                f"[dim]· step {step} ·[/dim]",
                 classes="step-divider",
             ))
 
@@ -1247,28 +1260,23 @@ class KamaTuiApp(App[None]):
                 ))
 
         elif t == "llm.usage":
+            # 设计拍板：token 用量不刷进日志流（逐调用一行会淹没对话），只在标题栏
+            # 常驻一条窄上下文余量条（对齐 Claude Code"用量不进对话流"的取舍）
             run_id = event.get("run_id", "")
             if run_id in self._subagent_run_ids:
                 return
-            pct = float(event.get("context_pct") or 0.0)
-            self._last_context_pct = pct
-            ctx_bar = self._render_ctx_bar(pct)
-            self._append(Static(
-                f"[dim]  tokens  "
-                f"in={event.get('input_tokens')} "
-                f"out={event.get('output_tokens')} "
-                f"cache={event.get('cache_read_input_tokens')}[/dim]"
-                f"  {ctx_bar}",
-                classes="usage",
-            ))
+            self._last_context_pct = float(event.get("context_pct") or 0.0)
+            self._update_header(self._state)
 
         elif t == "context.compacted":
-            orig = event.get("original_tokens", 0)
-            summary = event.get("summary_tokens", 0)
+            orig = int(event.get("original_tokens") or 0)
+            summary = int(event.get("summary_tokens") or 0)
             self._last_context_pct = 0.0
+            saved_pct = f" · −{max(0, orig - summary) * 100 // orig}%" if orig > 0 else ""
             self._append(Static(
-                f"[bold cyan]⚡ Context compacted[/bold cyan]"
-                f"  [dim]original≈{orig} tokens → summary={summary} tokens[/dim]",
+                f"[bold cyan]⚡ context compacted[/bold cyan]"
+                f"  [dim]≈{orig} → {summary} tokens{saved_pct} · "
+                f"全文见 history_*.txt / events.jsonl[/dim]",
                 classes="log-line",
             ))
 

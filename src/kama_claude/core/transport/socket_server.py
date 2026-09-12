@@ -140,7 +140,9 @@ class SocketServer:
         while True:
             try:
                 line = await reader.readline()
-            except asyncio.LimitOverrunError:
+            except ValueError:
+                # CPython 的 readline() 在行超长时把 LimitOverrunError 转抛为 ValueError，
+                # 捕 ValueError 才能真正到达这里（原 LimitOverrunError 分支不可达）
                 await self._send(writer, make_error(None, INVALID_REQUEST, "Request too large"))
                 return
 
@@ -204,15 +206,15 @@ class SocketServer:
             return
 
         result_data: Any = result.model_dump() if isinstance(result, BaseModel) else result
-        try:
-            await self._send(writer, JsonRpcSuccess(id=req.id, result=result_data))
-        except (ConnectionResetError, BrokenPipeError, OSError):
-            logger.debug("client disconnected before response for %s", req.method)
+        await self._send(writer, JsonRpcSuccess(id=req.id, result=result_data))
 
-    # 将 pydantic 消息序列化为 JSON 行并写入流，随后刷新缓冲区
+    # 将 pydantic 消息序列化为 JSON 行并写入流；客户端断开时静默忽略（所有错误路径共用）
     async def _send(self, writer: asyncio.StreamWriter, msg: BaseModel) -> None:
-        writer.write(msg.model_dump_json().encode() + b"\n")
-        await writer.drain()
+        try:
+            writer.write(msg.model_dump_json().encode() + b"\n")
+            await writer.drain()
+        except (ConnectionResetError, BrokenPipeError, OSError):
+            logger.debug("client disconnected before response")
         if self._trace is not None:
             kind = "error" if isinstance(msg, JsonRpcError) else "response"
             client_id = str(writer.get_extra_info("peername", "<unknown>"))

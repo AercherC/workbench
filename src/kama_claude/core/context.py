@@ -8,8 +8,11 @@ Agent 执行上下文。
 
 from __future__ import annotations
 
+import platform
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 DEFAULT_AGENT_SYSTEM_PROMPT = (
@@ -31,6 +34,33 @@ def build_model_identity(model: str) -> str:
     return f"You are the model '{model}'. Do not claim to be Anthropic's Claude."
 
 
+# 构建 Environment 上下文块：cwd / git / 平台 / 日期等机器事实（对齐 Claude Code 的 <env> 注入）
+def build_environment_context(workspace: Path | None) -> str:
+    """把运行环境的客观事实渲染为 markdown 列表；模型据此适配路径风格与平台差异。
+
+    只读文件系统元数据（.git 存在性），不 spawn 子进程、不做网络调用；
+    workspace 为 None 时回退 daemon cwd，与文件系统工具的 None 语义一致。
+    """
+    root = workspace if workspace is not None else Path.cwd()
+    is_git_repo = (root / ".git").exists()
+    system_name = platform.system()
+    lines = [
+        f"- Working directory: {root}",
+        f"- Is a git repository: {'yes' if is_git_repo else 'no'}",
+        f"- Platform: {system_name} {platform.release()}",
+        "- Today's date (UTC): " + datetime.now(UTC).strftime("%Y-%m-%d"),
+    ]
+    if system_name == "Windows":
+        # Windows 上 bash 工具运行真实 Git Bash（见 tools/builtin/bash.py）；不声明此事时
+        # 模型最典型的失败就是发送 cmd 语法——实测记录在 MEMORY.md 的已知缺口里
+        lines.insert(
+            3,
+            "- Shell for the bash tool: POSIX bash (Git Bash); "
+            "send POSIX syntax, not cmd.exe syntax",
+        )
+    return "\n".join(lines)
+
+
 @dataclass
 class ExecutionContext:
     """保存一次 Agent run 的消息、步骤、约束、用量和最终状态。"""
@@ -44,6 +74,13 @@ class ExecutionContext:
     session_notes: str = ""
     global_context: str = ""
     project_context: str = ""
+    # 机器环境事实（cwd/git/平台/日期），由 runner 经 build_environment_context 注入
+    environment_context: str = ""
+    # 本次 run 内自动压缩发生次数；0 表示消息列表仍是"prefill + 追加"形态
+    compaction_count: int = 0
+    # 上次压缩完成时的全量 token 锚点（压缩器写入）；AgentLoop 据此做滞回：
+    # 锚点翻倍前不重复触发压缩（OpenCode 文档记载的"每步都压缩"陷阱）
+    last_compaction_total: int = 0
     messages: list[dict[str, Any]] = field(default_factory=list)
     step: int = 0
     status: str = "running"  # "running" | "success" | "failed"
@@ -63,13 +100,15 @@ class ExecutionContext:
             self.messages.append({"role": "user", "content": self.goal})
 
     # 返回当前 run 的完整 system prompt；有 override 时替换默认 Agent 行为提示词。
-    def system_prompt(self, base: str | None = None) -> str:
-        agent_prompt = self.system_prompt_override or base or DEFAULT_AGENT_SYSTEM_PROMPT
+    def system_prompt(self) -> str:
+        agent_prompt = self.system_prompt_override or DEFAULT_AGENT_SYSTEM_PROMPT
         parts: list[str] = []
         identity = build_model_identity(self.model)
         if identity:
             parts.append(identity + "\n\n")
         parts.append(agent_prompt)
+        if self.environment_context.strip():
+            parts.append("\n\n## Environment\n" + self.environment_context.strip())
         if self.global_context.strip():
             parts.append("\n\n## Global Context\n" + self.global_context.strip())
         if self.project_context.strip():

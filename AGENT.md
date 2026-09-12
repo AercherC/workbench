@@ -37,7 +37,7 @@ uv run kama --version
 
 ## Architecture
 
-This is a **dual-process** local AI agent system. `kama-core` is a persistent daemon; `kama` and `kama-tui` are clients that connect to it over a Unix domain socket.
+This is a **dual-process** local AI agent system. `kama-core` is a persistent daemon; `kama` and `kama-tui` are clients that connect to it over TCP loopback (default `127.0.0.1:7437`).
 
 ```
 kama-core (daemon)

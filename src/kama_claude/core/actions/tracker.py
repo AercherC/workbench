@@ -2,13 +2,13 @@
 动作语义追踪器（ActionSemanticsTracker，Phase 3）。
 
 职责：随单次 run 增量记录每个工具调用的语义结果，维护三类只读查询状态：
-失败链（严格连续 + 同工具峰值 + signature 滑窗历史）、mutate→verify 状态机、
-以及 RetrySafety 等画像的累计计数（只存储）。
+失败链（严格连续 + 同工具峰值 + signature 滑窗历史）、mutate→verify 状态机。
 
 设计边界（Phase 3 方案 §3.4，拍板确认）：
 - **只记录与查询，不设阈值、不做任何干预**：查询接口在 Phase 3 运行时没有任何调用方，
   是留给 Recovery Controller（下一阶段）的触发器输入；
-- RetrySafety **只存储、不消费**：计数随快照记录，运行时零读取路径；
+- 改动口径与 Observer/evals 一致：只有结构化写（DEFINITE）算 dirty，bash 黑盒不计
+  （2026-09-11 清理：原"bash 高置信 DEFINITE"超集口径随 shell effect 剖析一并退役）；
 - 按 tool_use_id 幂等：同一次调用的重复 finished 事件只计一次（与 invoke 内部重试
   多次发布 tool.call_failed 的事实对齐，按调用去重）；
 - tracker 为 None 时（config 关闭）loop/runner 零开销、零行为差异。
@@ -47,16 +47,14 @@ class ActionSemanticsTracker:
         self._max_same_tool = 0
         self._signatures: deque[tuple[str, str]] = deque(maxlen=self._window)
         self._total_failures = 0
-        # --- mutate→verify（双口径状态机，见 snapshot 字段注释） ---
+        # --- mutate→verify 状态机（口径：只有结构化写算改动） ---
         self._dirty = False
         self._verified_since_mutation = False
         self._structured_mutations = 0
-        self._shell_definite_mutations = 0
         self._structured_attempts = 0
         self._verified_after_structured: bool | None = None
         # --- 其他 ---
         self._verification_events = 0
-        self._retry_safety_counts: Counter[str] = Counter()
         self._finish_notified = False
 
     # --- 生命周期调用点（loop/runner 接线） -------------------------------------
@@ -81,9 +79,6 @@ class ActionSemanticsTracker:
             return  # 未知调用（如 tracker 中途挂载）：防御性忽略
         tool_name, sem = record
         self._finished.add(tool_use_id)
-        # RetrySafety 只存储：累计计数随快照记录，运行时零消费
-        self._retry_safety_counts[sem.retry_safety.value] += 1
-
         if ok:
             # 任何成功打断严格链与同工具链
             self._strict_streak = 0
@@ -94,13 +89,11 @@ class ActionSemanticsTracker:
                 if self._structured_attempts > 0:
                     self._verified_after_structured = True
             if sem.workspace_effect is WorkspaceEffect.DEFINITE:
-                # 超集口径：任一 DEFINITE 成功即 dirty；验证须在最后一次改动之后
+                # 只有结构化写可达此处（黑盒口径：bash 恒为 POSSIBLE）
                 self._dirty = True
                 self._verified_since_mutation = False
                 if sem.kind is ActionKind.WRITE:
                     self._structured_mutations += 1
-                else:
-                    self._shell_definite_mutations += 1
             return
 
         # --- 失败：严格链（任何工具）+ 同工具链 + signature 滑窗 ---
@@ -150,11 +143,9 @@ class ActionSemanticsTracker:
             dirty=self._dirty,
             verified_since_mutation=self._verified_since_mutation,
             structured_mutations=self._structured_mutations,
-            shell_definite_mutations=self._shell_definite_mutations,
             structured_mutation_attempts=self._structured_attempts,
             verified_after_structured_mutation=self._verified_after_structured,
             verification_events=self._verification_events,
-            retry_safety_counts=dict(self._retry_safety_counts),
             finish_notified=self._finish_notified,
         )
 

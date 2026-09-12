@@ -1,7 +1,8 @@
 """
 计划事件层（Planning Events）。
 
-职责：把 PlanState 的创建、替换与任务状态推进发布为结构化事件，供 Observer / TUI 等消费。
+职责：把 PlanState 的创建、替换与任务状态推进发布为结构化事件，
+由 EventWriter 落盘、供离线评测（trace_analyzer）消费；TUI 未接入。
 架构位置：位于可观测性基础设施层，作为 EventBus 的生产者旁路发布，不参与 Agent 执行决策。
 主要流程：PlanManager 在计划变更时构造事件并发布到 EventBus，由 EventWriter 持久化。
 

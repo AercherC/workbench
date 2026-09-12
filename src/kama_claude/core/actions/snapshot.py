@@ -40,18 +40,16 @@ class SemanticsSnapshot(BaseModel):
     signature_window: int = 50              # 滑窗大小（超出淘汰最旧）
 
     # --- mutate→verify 状态机 ---
-    # 超集口径（成功级）：任一 DEFINITE 成功即 dirty（含 bash 高置信写盘）
+    # 口径与 Observer/evals 一致：只有结构化写（DEFINITE）算改动，bash 黑盒一律不计
     dirty: bool = False
-    verified_since_mutation: bool = False   # 最近一次 DEFINITE 成功后是否出现过验证成功
+    verified_since_mutation: bool = False   # 最近一次改动成功后是否出现过验证成功
     structured_mutations: int = 0           # 结构化写工具成功次数
-    shell_definite_mutations: int = 0       # bash 高置信写盘成功次数
     # 结构化口径（尝试级，与离线 trace_analyzer 的 edit_count / verified_after_edit 对齐）
     structured_mutation_attempts: int = 0   # 结构化写工具调用次数（含失败）
     verified_after_structured_mutation: bool | None = None  # 无结构化尝试时 None（不适用）
 
     # --- 其他记录 ---
     verification_events: int = 0            # 验证动作成功次数（is_verification 且成功）
-    retry_safety_counts: dict[str, int] = Field(default_factory=dict)  # RetrySafety 只存储不消费
     finish_notified: bool = False           # loop 终止分支调用点已触达
 
 

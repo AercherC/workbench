@@ -215,5 +215,6 @@ __all__ = [
     "ActivityTranslator",
     "AgentActivity",
     "AgentActivityEvent",
+    "classify_tool",
     "map_event_to_activity",
 ]
