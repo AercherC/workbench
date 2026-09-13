@@ -32,6 +32,7 @@ from kama_claude.core.tools.registry import ToolRegistry
 
 if TYPE_CHECKING:
     from kama_claude.core.actions.tracker import ActionSemanticsTracker
+    from kama_claude.core.checkpoints import CheckpointCommitter
     from kama_claude.core.compact.compactor import Compactor
     from kama_claude.core.loop_guard import RepetitionGuard
     from kama_claude.core.permissions.manager import PermissionManager
@@ -108,6 +109,7 @@ class AgentLoop:
         task_registry: BackgroundTaskRegistry | None = None,
         loop_guard: RepetitionGuard | None = None,
         session_end_ritual: bool = False,
+        checkpoint_committer: CheckpointCommitter | None = None,
     ) -> None:
         self._provider = provider
         self._registry = registry
@@ -134,6 +136,9 @@ class AgentLoop:
         # 与 A2 同一 end_turn 分支、同一 run 最多一次、同样受剩余步数护栏约束
         self._session_end_ritual = session_end_ritual
         self._end_ritual_fired = False
+        # git checkpoints（D3）：写后验证通过的步骤上触发里程碑 commit；
+        # None（开关关闭/子代理）时零开销零行为差异
+        self._checkpoint_committer = checkpoint_committer
 
     # 驱动 plan→act→observe 循环直到上下文终止；CancelledError 向上传播
     async def run(self, context: ExecutionContext) -> None:
@@ -385,5 +390,10 @@ class AgentLoop:
                 truncate_tool_output(result.content),
                 is_error=result.is_error,
             )
+        # git checkpoints（D3）：本步出现"结构化写之后验证成功"（act/verify 闭环
+        # 收口点，即 A2 链路上的验证通过时刻）时触发里程碑 commit；纯验证步骤
+        # 也会触发，但工作树无变更时 checkpoint 内部静默跳过，无副作用
+        if verified_after and self._checkpoint_committer is not None:
+            await self._checkpoint_committer.commit_milestone(context.run_id, context.step)
         return write_ok, verified_after, doom_note
 

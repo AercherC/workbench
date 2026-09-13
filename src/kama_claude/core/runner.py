@@ -17,6 +17,7 @@ from pathlib import Path
 from kama_claude.core.actions.snapshot import SemanticsSnapshotEvent
 from kama_claude.core.actions.tracker import ActionSemanticsTracker
 from kama_claude.core.bus.events import RunFinishedEvent, RunStartedEvent
+from kama_claude.core.checkpoints import CheckpointCommitter
 from kama_claude.core.compact.compactor import Compactor
 from kama_claude.core.config import KamaConfig
 from kama_claude.core.context import ExecutionContext, build_environment_context
@@ -230,6 +231,14 @@ class AgentRunner:
         )
         prefill_len = len(history)
 
+        # git checkpoints（D3）：开关开启时装配里程碑提交协作者；
+        # 提交目标以会话 workspace 为根，None 保持 daemon cwd 语义（同文件工具）
+        checkpoint_committer = (
+            CheckpointCommitter(workspace, bus=bus)
+            if self._config.agent.auto_commit_checkpoints
+            else None
+        )
+
         async with EventWriter(run_path / "events.jsonl") as writer:
             writer.subscribe(bus)
             await bus.publish(RunStartedEvent(run_id=run_id, goal=goal, ts=_now()))
@@ -290,6 +299,7 @@ class AgentRunner:
                         else None
                     ),
                     session_end_ritual=self._config.agent.session_end_ritual,
+                    checkpoint_committer=checkpoint_committer,
                 )
                 await loop.run(context)
             except asyncio.CancelledError:

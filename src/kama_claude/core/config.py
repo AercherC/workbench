@@ -74,6 +74,9 @@ class AgentConfig:
     # 长任务纪律提示（D4）：system prompt 追加"先拆解/逐项推进/里程碑记笔记/随手验证"
     # 工作约定段；默认关闭=现状，diag_longhorizon 等长任务场景显式开启
     long_task_discipline: bool = False
+    # git checkpoints（D3）：结构化写后验证通过的步骤自动 git add -A + commit
+    # （kama: checkpoint 前缀）；默认关闭=现状（R2：避免污染用户 git 历史）
+    auto_commit_checkpoints: bool = False
 
 
 @dataclass
@@ -245,7 +248,7 @@ def _apply_toml(config: KamaConfig, data: dict[str, Any]) -> None:
         unknown_agent: set[str] = set(agent.keys()) - {
             "max_steps", "parallel_reads", "verify_reminder", "subagent_notify",
             "verify_before_end", "doom_loop_reminder", "session_end_ritual",
-            "long_task_discipline",
+            "long_task_discipline", "auto_commit_checkpoints",
         }
         if unknown_agent:
             raise SystemExit(f"Unknown [agent] keys: {', '.join(sorted(unknown_agent))}")
@@ -256,7 +259,7 @@ def _apply_toml(config: KamaConfig, data: dict[str, Any]) -> None:
             config.agent.max_steps = val
         for key in ("parallel_reads", "verify_reminder", "subagent_notify",
                     "verify_before_end", "doom_loop_reminder", "session_end_ritual",
-                    "long_task_discipline"):
+                    "long_task_discipline", "auto_commit_checkpoints"):
             if key in agent:
                 val = agent[key]
                 if not isinstance(val, bool):
@@ -491,6 +494,12 @@ def _apply_env(config: KamaConfig) -> None:
     long_task_discipline = os.environ.get("KAMA_LONG_TASK_DISCIPLINE")
     if long_task_discipline is not None:
         config.agent.long_task_discipline = long_task_discipline.lower() not in ("0", "false", "no")
+
+    auto_commit_checkpoints = os.environ.get("KAMA_AUTO_COMMIT_CHECKPOINTS")
+    if auto_commit_checkpoints is not None:
+        config.agent.auto_commit_checkpoints = (
+            auto_commit_checkpoints.lower() not in ("0", "false", "no")
+        )
 
     trace_enabled = os.environ.get("KAMA_TRACE_ENABLED")
     if trace_enabled is not None:
