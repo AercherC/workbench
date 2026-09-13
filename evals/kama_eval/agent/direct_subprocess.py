@@ -67,7 +67,9 @@ class DirectSubprocessAgentAdapter(AgentAdapter):
             "case_version": case.version,
             # C2 Permission：有档案才挂 PermissionManager；无则 worker 保持 permission_manager=None
             "permission_profile": (
-                case.permission_profile.model_dump() if case.permission_profile is not None else None
+                case.permission_profile.model_dump()
+                if case.permission_profile is not None
+                else None
             ),
             # per-trial payload trace 开关：默认 False，CLI --payload-trace 打开
             "payload_trace": self._payload_trace,
@@ -78,9 +80,11 @@ class DirectSubprocessAgentAdapter(AgentAdapter):
 
         env_vars = dict(os.environ)
         extra = str(_PROJECT_ROOT) + os.pathsep + str(_PROJECT_ROOT / "src")
-        env_vars["PYTHONPATH"] = (extra + os.pathsep + env_vars["PYTHONPATH"]) if env_vars.get("PYTHONPATH") else extra
-        # 子进程内关闭 trace，避免污染用户 trace 文件
-        env_vars["KAMA_TRACE_ENABLED"] = "0"
+        env_vars["PYTHONPATH"] = (
+            extra + os.pathsep + env_vars["PYTHONPATH"]
+            if env_vars.get("PYTHONPATH")
+            else extra
+        )
         # 把当前解释器所在目录（venv Scripts）放入 PATH，让 coding agent 能跑
         # `python -m pytest` 自验证（bash 工具子进程继承该 env）
         scripts_dir = os.path.dirname(sys.executable)

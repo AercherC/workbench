@@ -21,6 +21,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from evals.kama_eval.git_meta import git_info
+from evals.kama_eval.payload_trace import TracingProvider, TraceWriter
 from evals.kama_eval.permission_profile import build_permission_setup
 from evals.kama_eval.schema import AgentRunArtifact, PermissionProfile, TrialLimits
 from kama_claude.core.config import KamaConfig, get_config
@@ -32,7 +33,6 @@ from kama_claude.core.runner import AgentRunner
 from kama_claude.core.runs import new_run_id
 from kama_claude.core.session.model import Session
 from kama_claude.core.session.store import SessionStore
-from kama_claude.core.trace.writer import TraceWriter
 
 # evals/kama_eval/worker.py → parents[2] = 项目根（含 src/，用于 git 元信息与路径推导）
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -163,15 +163,16 @@ async def _drive(request: WorkerRequest) -> AgentRunArtifact:
 
     # payload trace（T3 评测基建）：开关打开时挂 LLM 载荷 trace——记录每次 chat 的完整请求
     # 消息，是 system-reminder 注入（写后/A2/doom）唯一的载荷证据；单文件跨 run 追加，
-    # 路径随 artifact 回传并在 trial 落盘阶段归集进 artifact_dir
+    # 路径随 artifact 回传并在 trial 落盘阶段归集进 artifact_dir。
+    # trace 基建自 2026-09-13 起归 eval 层自有（payload_trace.py），AgentRunner 不再感知。
     trace_writer: TraceWriter | None = None
     if request.payload_trace:
-        config.trace.include_llm_payload = True
         trace_writer = TraceWriter(store.runs_dir(sid) / "payload_trace.jsonl")
         await trace_writer.start()
+        provider = TracingProvider(provider, trace_writer, include_payload=True)
     runner = AgentRunner(
         config, bus=bus, provider=provider,
-        permission_manager=permission_manager, trace=trace_writer,
+        permission_manager=permission_manager,
     )
 
     run_ids: list[str] = []
