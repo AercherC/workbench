@@ -1,4 +1,6 @@
-# 环境迁移与清理进度记录（2026-09-13 暂停点）
+# 环境迁移与清理进度记录（2026-09-13 已续做）
+
+以下保留原暂停记录作为历史快照；当前结论与验证结果见文末“续做结果”。
 
 ## 本次会话已完成（全部验证通过）
 
@@ -27,7 +29,7 @@
   （PowerShell New-Item -ItemType Junction，免管理员；policy.toml 和 backup/ 已随迁保留，
   logs/、traces/、启动日志已删除）
 
-## ⚠️ 暂停点：待排查的启动失败
+## 历史暂停点：当时待排查的启动失败
 
 最后一次验证启动（`KAMA_ENV_FILE=... kama core start`，未显式传 KAMA_PORT）报
 "failed to start daemon (127.0.0.1:7437)"：
