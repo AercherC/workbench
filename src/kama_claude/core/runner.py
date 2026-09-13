@@ -52,6 +52,7 @@ from kama_claude.core.tools.builtin import (
 )
 from kama_claude.core.tools.file_state import FileStateRegistry
 from kama_claude.core.tools.registry import ToolRegistry
+from kama_claude.core.tools.sandbox import SandboxSpec
 from kama_claude.core.tools.workspace import resolve_workspace
 from kama_claude.core.trace.provider import TracingProvider
 from kama_claude.core.trace.writer import TraceWriter
@@ -111,6 +112,7 @@ class AgentRunner:
         session_id: str = "",
         tool_whitelist: list[str] | None = None,
         workspace: Path | None = None,
+        sandbox_spec: SandboxSpec | None = None,
     ) -> ToolRegistry:
         allowed: set[str] | None = set(tool_whitelist) if tool_whitelist else None
 
@@ -123,7 +125,7 @@ class AgentRunner:
         # 文件系统工具统一以会话 workspace 为相对路径根；None 时维持 daemon cwd 语义
         for t in [
             ReadFileTool(workspace, file_state),
-            BashTool(workspace),
+            BashTool(workspace, sandbox_spec=sandbox_spec),
             WriteFileTool(workspace, file_state),
             EditTool(workspace, file_state),
             ListDirTool(workspace),
@@ -160,6 +162,7 @@ class AgentRunner:
                         depth=0,
                         model=self._config.llm.default_model,
                         workspace=workspace,
+                        sandbox_spec=sandbox_spec,
                     )
                 )
             if _ok("agent_result"):
@@ -191,6 +194,19 @@ class AgentRunner:
             history = [{"role": "user", "content": goal}]
             notes = ""
         run_path.mkdir(parents=True, exist_ok=True)
+
+        # D1 sandbox：sandbox 档在装配期 fail-fast——载体不可用直接抛错，
+        # 绝不允许静默降级为非沙箱执行（安全档位的硬边界）
+        sandbox_spec: SandboxSpec | None = None
+        if self._config.permission.mode == "sandbox":
+            from kama_claude.core.tools.sandbox import ensure_sandbox_available
+
+            sandbox_spec = SandboxSpec(
+                carrier=self._config.permission.sandbox_carrier,
+                wsl_distro=self._config.permission.sandbox_wsl_distro,
+                docker_image=self._config.permission.sandbox_docker_image,
+            )
+            ensure_sandbox_available(sandbox_spec)
 
         # 会话绑定的 workspace：文件系统工具与项目上下文都以它为根；None 保持 daemon cwd 语义
         workspace = (
@@ -271,6 +287,7 @@ class AgentRunner:
                     session_id=session_id_str,
                     tool_whitelist=tool_whitelist,
                     workspace=workspace,
+                    sandbox_spec=sandbox_spec,
                 )
                 session_dir = (
                     store.session_dir(session.id)

@@ -25,6 +25,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field
 
 from kama_claude.core.tools.base import BaseTool, ToolResult
+from kama_claude.core.tools.sandbox import SandboxSpec, sandbox_command_args
 
 _MAX_OUTPUT_BYTES = 64 * 1024  # 64 KB
 _DEFAULT_TIMEOUT = 60
@@ -118,11 +119,44 @@ class BashTool(BaseTool):
         "required": ["command"],
     }
 
-    # workspace 为会话绑定的命令执行目录；None 表示维持 daemon cwd 的既有语义
-    def __init__(self, workspace: Path | None = None) -> None:
+    # workspace 为会话绑定的命令执行目录；None 表示维持 daemon cwd 的既有语义。
+    # sandbox 载体存在时命令执行落隔离环境（WSL2/Docker），权限决策不受影响
+    def __init__(
+        self,
+        workspace: Path | None = None,
+        *,
+        sandbox_spec: SandboxSpec | None = None,
+    ) -> None:
         self._workspace = workspace
         # 构造时解析一次；None 表示回退系统 shell（Windows = cmd.exe，POSIX = /bin/sh）
         self._bash = _resolve_bash()
+        # D1 sandbox：载体在 runner 装配期已 fail-fast 校验，此处只解析一次落定
+        self._sandbox_carrier: str | None = None
+        self._sandbox_spec: SandboxSpec | None = None
+        if sandbox_spec is not None:
+            from kama_claude.core.tools.sandbox import resolve_sandbox_carrier
+
+            carrier = resolve_sandbox_carrier(sandbox_spec)
+            if carrier is None:
+                raise RuntimeError(
+                    "sandbox carrier (WSL2/Docker) not available; "
+                    "refusing to construct a sandboxed bash tool without isolation"
+                )
+            self._sandbox_carrier = carrier
+            self._sandbox_spec = sandbox_spec
+            # 模型唯一能力感知来源（ACI 结论）：执行落点变化必须写进描述
+            carrier_note = (
+                "Commands execute inside a WSL2 Linux sandbox"
+                if carrier == "wsl"
+                else "Commands execute inside a Docker Linux sandbox"
+            )
+            self.description = (
+                f"Execute a shell command and return its output (stdout + stderr combined). "
+                f"{carrier_note}; the working directory is the workspace and relative "
+                f"paths work as usual. Non-interactive only — commands requiring user "
+                f"input will hang and time out. Prefer short, focused commands. "
+                f"Output is truncated at 64 KB."
+            )
 
     # 在子进程中执行 shell 命令，合并 stdout/stderr，超时或非零退出码时返回错误
     async def invoke(self, params: dict[str, object]) -> ToolResult:
@@ -131,7 +165,20 @@ class BashTool(BaseTool):
         timeout = p.timeout
 
         try:
-            if self._bash is not None:
+            if self._sandbox_carrier is not None:
+                # D1 sandbox：命令经载体落隔离环境（WSL2/Docker），Linux UTF-8 输出。
+                # 文件工具仍在宿主进程内跑，workspace 靠 --cd / 卷挂载保持一致
+                assert self._sandbox_spec is not None  # 载体非空时 spec 必已落定
+                argv = sandbox_command_args(
+                    self._sandbox_carrier, self._sandbox_spec, command, self._workspace
+                )
+                proc = await asyncio.create_subprocess_exec(
+                    *argv,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.STDOUT,
+                    creationflags=_CHILD_CREATION_FLAGS,
+                )
+            elif self._bash is not None:
                 # bash -c：与工具名、模型习惯一致 —— POSIX 语法（/d/ 路径、tail、
                 # pwd、heredoc）全部可用。argv 列表传参，不受空格/引号影响。
                 # PYTHONUTF8=1 让 python 子进程在管道下也输出 UTF-8，与解码策略一致。
@@ -168,7 +215,11 @@ class BashTool(BaseTool):
         except Exception as exc:
             return ToolResult(content=str(exc), is_error=True, error_type="runtime_error")
 
-        output = _decode_output(stdout_bytes, prefer_local=self._bash is None)
+        # 沙箱（Linux 环境）与真实 bash 都输出 UTF-8，本地编码优先仅适用于 cmd.exe 回退
+        output = _decode_output(
+            stdout_bytes,
+            prefer_local=(self._sandbox_carrier is None and self._bash is None),
+        )
         truncated = len(stdout_bytes) > _MAX_OUTPUT_BYTES
         if truncated:
             output = output[:_MAX_OUTPUT_BYTES] + "\n[truncated]"

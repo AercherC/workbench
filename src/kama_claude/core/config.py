@@ -98,11 +98,16 @@ class TraceConfig:
 
 @dataclass
 class PermissionConfig:
-    """权限审批配置：run 级模式与工具调用等待审批的超时秒数。"""
+    """权限审批配置：run 级模式、沙箱载体与工具调用等待审批的超时秒数。"""
 
-    # "ask" 交互审批（现状默认）；"auto" ASK 自动放行——deny 规则与 always-deny 仍硬生效
+    # "ask" 交互审批（现状默认）；"auto" ASK 自动放行；"sandbox" 决策同 auto
+    # 且 bash 执行落 WSL2/Docker 载体——deny 规则与 always-deny 仍硬生效
     mode: str = "ask"
     timeout_s: float = 60.0  # 审批超时秒数；0 表示不超时
+    # sandbox 档执行载体："auto"（wsl 优先，docker 兜底）| "wsl" | "docker"
+    sandbox_carrier: str = "auto"
+    sandbox_wsl_distro: str | None = None    # WSL 发行版名；None 用默认发行版
+    sandbox_docker_image: str | None = None  # Docker 镜像；None 用内置默认
 
 
 @dataclass
@@ -311,16 +316,33 @@ def _apply_toml(config: KamaConfig, data: dict[str, Any]) -> None:
         perm = data["permission"]
         if not isinstance(perm, dict):
             raise SystemExit("Config error: [permission] must be a table")
-        unknown_perm: set[str] = set(perm.keys()) - {"timeout_s", "mode"}
+        unknown_perm: set[str] = set(perm.keys()) - {
+            "timeout_s", "mode", "sandbox_carrier",
+            "sandbox_wsl_distro", "sandbox_docker_image",
+        }
         if unknown_perm:
             raise SystemExit(f"Unknown [permission] keys: {', '.join(sorted(unknown_perm))}")
         if "mode" in perm:
             val = perm["mode"]
-            if not isinstance(val, str) or val not in ("ask", "auto"):
+            if not isinstance(val, str) or val not in ("ask", "auto", "sandbox"):
                 raise SystemExit(
-                    "Config error: permission.mode must be 'ask' or 'auto'"
+                    "Config error: permission.mode must be 'ask', 'auto' or 'sandbox'"
                 )
             config.permission.mode = val
+        if "sandbox_carrier" in perm:
+            val = perm["sandbox_carrier"]
+            if not isinstance(val, str) or val not in ("auto", "wsl", "docker"):
+                raise SystemExit(
+                    "Config error: permission.sandbox_carrier must be "
+                    "'auto', 'wsl' or 'docker'"
+                )
+            config.permission.sandbox_carrier = val
+        for key in ("sandbox_wsl_distro", "sandbox_docker_image"):
+            if key in perm:
+                val = perm[key]
+                if not isinstance(val, str) or not val:
+                    raise SystemExit(f"Config error: permission.{key} must be a non-empty string")
+                setattr(config.permission, key, val)
         if "timeout_s" in perm:
             val = perm["timeout_s"]
             if not isinstance(val, (int, float)) or val < 0:
@@ -515,11 +537,21 @@ def _apply_env(config: KamaConfig) -> None:
 
     perm_mode = os.environ.get("KAMA_PERMISSION_MODE")
     if perm_mode is not None:
-        if perm_mode not in ("ask", "auto"):
+        if perm_mode not in ("ask", "auto", "sandbox"):
             raise SystemExit(
-                f"Config error: KAMA_PERMISSION_MODE must be 'ask' or 'auto', got: {perm_mode!r}"
+                f"Config error: KAMA_PERMISSION_MODE must be 'ask', 'auto' or "
+                f"'sandbox', got: {perm_mode!r}"
             )
         config.permission.mode = perm_mode
+
+    perm_carrier = os.environ.get("KAMA_SANDBOX_CARRIER")
+    if perm_carrier is not None:
+        if perm_carrier not in ("auto", "wsl", "docker"):
+            raise SystemExit(
+                f"Config error: KAMA_SANDBOX_CARRIER must be 'auto', 'wsl' or "
+                f"'docker', got: {perm_carrier!r}"
+            )
+        config.permission.sandbox_carrier = perm_carrier
 
     perm_timeout = os.environ.get("KAMA_PERMISSION_TIMEOUT_S")
     if perm_timeout is not None:

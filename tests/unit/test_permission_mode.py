@@ -145,11 +145,11 @@ async def test_ask_mode_default_and_explicit_are_equivalent() -> None:
 
 
 # 功能：构造非法 mode 直接拒绝，防止拼写错误静默退化为 ask 档
-# 设计：manager 是模式的最终执行点，构造期校验比运行期忽略更安全；"sandbox" 属 M2
-#       尚未落地，同样拒绝以免造成已支持某档位的错觉
+# 设计：manager 是模式的最终执行点，构造期校验比运行期忽略更安全；大小写敏感
+#       拒绝 "Auto" 这类拼写变体（M2.1 落地后 "sandbox" 是合法第三档）
 async def test_manager_rejects_unknown_mode() -> None:
     with pytest.raises(ValueError):
-        PermissionManager(mode="sandbox")
+        PermissionManager(mode="yolo")
     with pytest.raises(ValueError):
         PermissionManager(mode="Auto")
 

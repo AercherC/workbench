@@ -55,9 +55,10 @@ class PermissionManager:
         timeout_s: float = 60.0,
         mode: str = "ask",
     ) -> None:
-        if mode not in ("ask", "auto"):
+        if mode not in ("ask", "auto", "sandbox"):
             raise ValueError(f"unknown permission mode: {mode!r}")
-        # run 级模式："ask" 交互审批（现状），"auto" ASK 自动放行（无人值守）
+        # run 级模式："ask" 交互审批（现状），"auto" ASK 自动放行（无人值守），
+        # "sandbox" 决策同 auto、bash 执行落隔离载体（载体由工具层负责）
         self._mode = mode
         self._policies: dict[str, ToolPolicy] = policies or dict(DEFAULT_POLICIES)
         # tool_use_id → pending Future + metadata
@@ -97,9 +98,10 @@ class PermissionManager:
                     logger.debug("permission: deny_pattern hit tool=%s", tool_name)
                     return False, "auto_deny"
 
-        # auto 档唯一分叉点：deny 侧安全网仍硬生效（always-deny 缓存、DENY 默认），
-        # 其余一切 ASK（含 outside-cwd 强制 ASK、default=ASK）自动放行，无人值守不因审批挂起
-        if self._mode == "auto":
+        # auto/sandbox 档唯一分叉点：deny 侧安全网仍硬生效（always-deny 缓存、
+        # DENY 默认），其余一切 ASK（含 outside-cwd 强制 ASK、default=ASK）自动
+        # 放行，无人值守不因审批挂起；sandbox 档的隔离在 bash 执行层实现
+        if self._mode in ("auto", "sandbox"):
             session_cached = self._session_always.get((session_id, tool_name))
             if session_cached is not None:
                 auto_allowed = session_cached == "allow"

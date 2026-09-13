@@ -392,6 +392,18 @@ class CoreApp:
             self._bus.subscribe(self._trace_event_handler)
 
         policy_file = Path("~/.kama/policy.toml").expanduser()
+        # D1 sandbox：启动期硬校验沙箱载体——不可用直接退出，绝不静默降级为非沙箱
+        if self._config.permission.mode == "sandbox":
+            from kama_claude.core.tools.sandbox import SandboxSpec, ensure_sandbox_available
+
+            try:
+                ensure_sandbox_available(SandboxSpec(
+                    carrier=self._config.permission.sandbox_carrier,
+                    wsl_distro=self._config.permission.sandbox_wsl_distro,
+                    docker_image=self._config.permission.sandbox_docker_image,
+                ))
+            except RuntimeError as exc:
+                raise SystemExit(str(exc)) from exc
         self._permission_manager = PermissionManager(
             policy_file=policy_file,
             timeout_s=self._config.permission.timeout_s,
