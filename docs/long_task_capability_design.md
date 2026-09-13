@@ -169,3 +169,22 @@ regression **6/6 pass**——与 4c25a90 批测锚点完全对齐，M1 全部开
 过程记录：首批 ×1 曾出现 E04 单次 file_state 失败（agent 自称 success 的 false_success
 被门禁拦住），×3 复跑 E04 3/3 确认为 LLM 方差而非漂移；中途 ×3 一度被 deepseek
 402 Insufficient Balance 阻断，余额补足后完成（2026-09-13）。
+
+## 8. M2 落地数据回填（2026-09-13）
+
+| 任务 | 落点 | 冒烟证据 |
+|---|---|---|
+| M2.1 sandbox 档 | `core/tools/sandbox.py` 载体抽象（WSL2 优先/Docker 兜底）；BashTool 经 `wsl.exe --cd <workspace>` / docker 卷挂载落隔离环境，描述动态声明执行落点；决策面与 auto 完全一致、deny 全档硬生效；启动期+装配期双 fail-fast | 无载体机器上 sandbox daemon 拒绝启动并给出 `wsl --install` 指引（真实 fail-fast 冒烟）；实施中真实踩中并修正一个陷阱：wsl.exe 常驻 System32（未装 WSL 也有 stub，`--status` 退出码 50），PATH 探测必然误判可用，必须真实跑进程探测 |
+| M2.2 git checkpoints | `core/checkpoints.py`（commit/list/rewind + Committer 协作者）；AgentLoop 在写后验证通过步骤触发 `kama: checkpoint <run_id> <step>`；非仓库/干净树/git 失败一律静默跳过 | 临时 git workspace 冒烟：验证步骤后自动产生 `kama: checkpoint <run_id> 3` 提交 |
+| M2.3 /rewind | IPC `workspace.checkpoints`/`workspace.rewind` + TUI ctrl+r 选择器；rewind 只接受 checkpoint 白名单内的 sha；成功后向 thread 注入 `[kama rewind]` 说明 | **恢复实验通过**：真实任务产生 checkpoint → 人为注入错误路径（add 变减法）→ IPC rewind → 文件恢复、thread 说明就位、任意 sha 被拒 |
+
+修复的伴生 bug：SessionManager.create 只存内存不写 meta.json，`_session_workspace`
+按磁盘读会 miss 并回落 daemon cwd（真实实验中因 daemon cwd 恰好等于目标仓库而
+被掩盖，集成测试暴露）——新增 `SessionManager.workspace_path()`（内存优先、磁盘兜底）。
+
+**M2 收口批测（全部默认开关，验证 M2 开关零漂移）**：diag_longhorizon ×1 = 2/2 pass
+（LH01 25 步 / LH02 29 步）；smoke ×3 = 9/9；regression ×3 = 6/6（E04 连续 3/3，
+进一步确认前述单次失败为方差）。
+
+**M2 遗留（等环境）**：本机无 WSL2/Docker——sandbox 真跑冒烟与 `diag_permission`
+sandbox 档用例待载体安装后补齐；M3（D5 LSP 诊断回填 + D6 子代理描述工程）不受影响。
