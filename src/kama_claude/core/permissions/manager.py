@@ -22,6 +22,7 @@ from kama_claude.core.permissions.policy import (
     DEFAULT_POLICIES,
     PermissionDecision,
     ToolPolicy,
+    matches_baseline_deny,
     matches_outside_cwd,
     param_preview,
 )
@@ -90,6 +91,12 @@ class PermissionManager:
     ) -> tuple[bool, str]:
         command = str(params.get("command", "")) if tool_name == "bash" else ""
         policy = self._policies.get(tool_name)
+
+        # Tier 0: 基线危险命令黑名单（bash only，全档硬生效，先于一切自定义策略、
+        # 缓存与模式——自定义 policies / always-allow / auto|sandbox 都不可绕过）
+        if command and matches_baseline_deny(command):
+            logger.debug("permission: baseline deny hit tool=%s", tool_name)
+            return False, "auto_deny"
 
         # Tier 1: deny_patterns（bash only，不可被缓存绕过，全档硬生效）
         if command and policy:

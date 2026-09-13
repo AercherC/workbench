@@ -184,10 +184,11 @@ async def test_loop_permission_auto_deny_static_blocks_without_events() -> None:
 
 # 功能：outside-cwd 启发式闸门——即便 bash 默认 ALLOW，绝对路径命令仍强制 ASK 且可被拒
 # 设计：注册名为 bash 的探针工具（默认 ALLOW），命令含绝对路径 → 命中启发式强制 ASK，
-#       responder 拒绝 → 断言 invoke 未发生、permission.denied 出现（证明安全闸门不可被宽松默认绕过）
+#       responder 拒绝 → 断言 invoke 未发生、permission.denied 出现（证明安全闸门不可被宽松默认绕过）。
+#       命令用 cat 而非 rm——rm -rf 形态已被基线黑名单在更早的 Tier 0 拦截（另有专测）
 async def test_loop_permission_outside_cwd_heuristic_forces_ask() -> None:
     responses = [
-        LlmResponse(stop_reason="tool_use", tool_calls=[ToolCallBlock(id="t1", name="bash", input={"command": "rm -rf /etc/shadow"})]),
+        LlmResponse(stop_reason="tool_use", tool_calls=[ToolCallBlock(id="t1", name="bash", input={"command": "cat /etc/shadow"})]),
         LlmResponse(stop_reason="end_turn", text="blocked by heuristic"),
     ]
     ctx, events, tool = await _run(

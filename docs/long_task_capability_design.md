@@ -243,3 +243,33 @@ evidence.txt（跨边界可见性的确定性证据）+ 无人值守不变式（
 （可选 `-d <distro>` 与执行路径一致）；堵住"包已装但 VMP 未激活窗口期 --status 也
 exit 0"的误判窗口，并正确拒绝不存在的发行版（真机三态验证：默认 True / 指定
 KamaUbuntu True / 不存在 False）。
+
+### 8.2 权限模式对照与基线安全边界（2026-09-13，对齐调研）
+
+**主流 agent 的模式结构**（CC permissions 文档、Codex approvals/security 文档）：
+
+| 项目 | 模式 | 谁来选 |
+|---|---|---|
+| Claude Code | default(逐次审批) / acceptEdits / **plan(只读)** / auto(分类器后台安检) / dontAsk(自动拒) / bypassPermissions(文档明示"只在容器/VM 等隔离环境用") | 用户 settings.defaultMode；**模型不能自切** |
+| Codex CLI | 沙箱 read-only / workspace-write / danger-full-access × 审批 untrusted / on-request / on-failure / never | 用户 config；**模型不能自切**（越界走 escalation 请求审批） |
+| KamaClaude | ask / auto / sandbox（deny 全档硬生效） | 用户 config/env；模型不能自切 |
+
+**模型角色的定位（设计决策，回答"沙箱是否由 LLM 决定"）**：两家一致——**沙箱是用户
+设定的策略包络，模型在包络内工作、不能自选隔离级别**。安全依据：会话内容可被注入
+（LLM 不能给自己松绑）；危险时刻恰是模型"决定不用沙箱"的时刻。模型的正确角色是
+**知情与适应**：工具描述声明执行落点（已实现），命令失败时换路（模型自适应）。CC 的
+增量体验：沙箱内命令免审批（包络内的流畅性）+ 越界时请求审批升级（escalation）；
+前者我们已有（sandbox 档 ASK 自动放行），后者 v0 不需要（工作区共享，越界需求少），
+列为未来项。plan/只读档是两家共有的第三种形态，列为 M3+ 候选（依赖语义层 READ 画像，
+已有基础）。
+
+**完全访问模式（auto 档=宿主直跑）的安全边界——基线危险命令黑名单**：
+发现真实缺口——auto 档下 DEFAULT_POLICIES 的 bash deny_patterns 为空，无人值守时
+模型可执行任意未审批命令且无兜底黑名单。对齐 CC "显式 deny 永远生效（deny-first，
+连 hook 的 allow 都不能覆盖）"：新增 `BASELINE_DENY_PATTERNS`（policy.py Tier 0，
+全档硬生效、自定义策略/always-allow 缓存/auto|sandbox 档均不可绕过），只收系统级
+破坏形态：rm 递归强删 ~/$HOME//（含通配尾）、curl|wget 管道进 shell、mkfs、dd 直写
+块设备、fork bomb、关机重启。~/subdir 与 /tmp/x 等工作区外普通路径不拦（交给
+outside-cwd 闸门）。实现教训："-rf" 是单个 flag token，lookahead 必须匹配
+`-[a-z]*r`/`-[a-z]*f` 而非独立 `-f` token（首版正则漏配所有 rm 形态，正负样本
+矩阵验证后修复）。
