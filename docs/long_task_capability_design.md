@@ -164,7 +164,8 @@ A2 管"跑没跑验证"，D5 管"写完立刻知道错"。Windows 上 v0 载体�
 - LH02 v1 教训：goal 用双引号 YAML 标量时换行折叠压平 report.md 模板，模型忠实复现
   被隐藏测试判负（false_success 被 command 门禁拦住）——用例含格式模板必须用字面量块（`|`）
 
-**smoke/regression 对照（默认开关零漂移验证）**：smoke ×1 = 3/3 pass；regression ×1 = 1/2
-（E04 file_state 字节严格相等门禁下的 LLM 方差失败，agent 自称 success 被 false_success
-口径拦住；M1 开关全部处于默认值，与本批改动无机制关联）。锚点协议 ×3 复跑被 deepseek
-402 Insufficient Balance 阻断（外部资源问题），补足余额后需补跑对齐 smoke 9/9、regression 6/6 锚点。
+**smoke/regression 对照（默认开关零漂移验证，×3 锚点协议）**：smoke **9/9 pass**、
+regression **6/6 pass**——与 4c25a90 批测锚点完全对齐，M1 全部开关默认值下既有指标零漂移。
+过程记录：首批 ×1 曾出现 E04 单次 file_state 失败（agent 自称 success 的 false_success
+被门禁拦住），×3 复跑 E04 3/3 确认为 LLM 方差而非漂移；中途 ×3 一度被 deepseek
+402 Insufficient Balance 阻断，余额补足后完成（2026-09-13）。
