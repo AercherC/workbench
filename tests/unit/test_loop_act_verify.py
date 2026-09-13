@@ -573,7 +573,7 @@ def test_apply_toml_rejects_bad_agent_switches() -> None:
 
 
 # 功能：验证 KAMA_PARALLEL_READS / KAMA_VERIFY_REMINDER / KAMA_VERIFY_BEFORE_END 按既有布尔口径覆盖
-# 设计：monkeypatch 注入 "0"/"false"，复用 _apply_env 的宽松布尔解析，确认与 KAMA_TRACE_ENABLED 同口径
+# 设计：monkeypatch 注入 "0"/"false"，复用 _apply_env 对行为开关的宽松布尔解析口径
 def test_apply_env_behavior_switches(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("KAMA_PARALLEL_READS", "0")
     monkeypatch.setenv("KAMA_VERIFY_REMINDER", "false")

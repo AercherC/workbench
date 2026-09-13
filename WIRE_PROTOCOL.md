@@ -1230,11 +1230,15 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 | `status` | `string` | yes |
 | `reason` | `string | null` | no |
 | `steps` | `integer` | yes |
+| `input_tokens` | `integer` | no |
+| `output_tokens` | `integer` | no |
+| `cache_read_input_tokens` | `integer` | no |
+| `cache_creation_input_tokens` | `integer` | no |
 | `ts` | `string` | yes |
 
 ```json
 {
-  "description": "\u4e00\u6b21 agent run \u7ed3\u675f\uff0c\u8bb0\u5f55\u6700\u7ec8\u72b6\u6001\u4e0e\u539f\u56e0\u3002",
+  "description": "\u4e00\u6b21 agent run \u7ed3\u675f\uff0c\u8bb0\u5f55\u6700\u7ec8\u72b6\u6001\u3001\u539f\u56e0\u4e0e\u5168\u7a0b token \u6d88\u8017\u6c47\u603b\u3002",
   "properties": {
     "type": {
       "const": "run.finished",
@@ -1264,6 +1268,26 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
     },
     "steps": {
       "title": "Steps",
+      "type": "integer"
+    },
+    "input_tokens": {
+      "default": 0,
+      "title": "Input Tokens",
+      "type": "integer"
+    },
+    "output_tokens": {
+      "default": 0,
+      "title": "Output Tokens",
+      "type": "integer"
+    },
+    "cache_read_input_tokens": {
+      "default": 0,
+      "title": "Cache Read Input Tokens",
+      "type": "integer"
+    },
+    "cache_creation_input_tokens": {
+      "default": 0,
+      "title": "Cache Creation Input Tokens",
       "type": "integer"
     },
     "ts": {

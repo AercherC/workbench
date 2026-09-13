@@ -20,7 +20,7 @@ type EventHandler = Callable[[BaseModel], Awaitable[None]]
 
 class EventBus:
     """进程内事件总线：订阅者按注册顺序依次收到 Bus.publish 发布的事件，
-    是 daemon 内部各组件（如 trace、广播器）解耦通信的枢纽。"""
+    是 daemon 内部各组件（如广播器、活动翻译器）解耦通信的枢纽。"""
 
     def __init__(self) -> None:
         self._subscribers: list[EventHandler] = []
@@ -28,6 +28,13 @@ class EventBus:
     # 注册一个事件处理函数
     def subscribe(self, handler: EventHandler) -> None:
         self._subscribers.append(handler)
+
+    # 移除一个已注册的事件处理函数；未注册时静默忽略
+    def unsubscribe(self, handler: EventHandler) -> None:
+        try:
+            self._subscribers.remove(handler)
+        except ValueError:
+            pass
 
     # 按注册顺序依次调用所有订阅者；单个处理器异常被记录并隔离，不阻断其余处理器
     async def publish(self, event: BaseModel) -> None:

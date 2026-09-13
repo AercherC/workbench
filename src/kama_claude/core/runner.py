@@ -14,9 +14,15 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from pydantic import BaseModel
+
 from kama_claude.core.actions.snapshot import SemanticsSnapshotEvent
 from kama_claude.core.actions.tracker import ActionSemanticsTracker
-from kama_claude.core.bus.events import RunFinishedEvent, RunStartedEvent
+from kama_claude.core.bus.events import (
+    LlmUsageEvent,
+    RunFinishedEvent,
+    RunStartedEvent,
+)
 from kama_claude.core.checkpoints import CheckpointCommitter
 from kama_claude.core.compact.compactor import Compactor
 from kama_claude.core.config import KamaConfig
@@ -54,8 +60,6 @@ from kama_claude.core.tools.file_state import FileStateRegistry
 from kama_claude.core.tools.registry import ToolRegistry
 from kama_claude.core.tools.sandbox import SandboxSpec
 from kama_claude.core.tools.workspace import resolve_workspace
-from kama_claude.core.trace.provider import TracingProvider
-from kama_claude.core.trace.writer import TraceWriter
 
 
 def _now() -> str:
@@ -83,7 +87,6 @@ class AgentRunner:
         provider: LLMProvider | None = None,
         extra_handlers: list[EventHandler] | None = None,
         runs_dir: Path | None = None,
-        trace: TraceWriter | None = None,
         permission_manager: PermissionManager | None = None,
         mcp_manager: McpServerManager | None = None,
     ) -> None:
@@ -92,7 +95,6 @@ class AgentRunner:
         self._provider = provider
         self._extra_handlers: list[EventHandler] = extra_handlers or []
         self._runs_dir = runs_dir or RUNS_DIR
-        self._trace = trace
         self._permission_manager = permission_manager
         self._mcp_manager = mcp_manager
         # 跨 run 共享的后台 subagent 任务注册表
@@ -222,6 +224,20 @@ class AgentRunner:
         for h in self._extra_handlers:
             bus.subscribe(h)
 
+        # token 消耗统计：订阅 llm.usage 累加 run 级总量（run.finished 汇总携带），
+        # bus 可能为 daemon 共享，run 结束后必须退订，避免跨 run 泄漏订阅者
+        usage_totals = {"input": 0, "output": 0, "cache_read": 0, "cache_create": 0}
+
+        # 仅累加当前 run 的 LLM 用量事件，避免共享总线上的子 run 污染汇总
+        async def _accumulate_usage(event: BaseModel) -> None:
+            if isinstance(event, LlmUsageEvent) and event.run_id == run_id:
+                usage_totals["input"] += event.input_tokens
+                usage_totals["output"] += event.output_tokens
+                usage_totals["cache_read"] += event.cache_read_input_tokens
+                usage_totals["cache_create"] += event.cache_creation_input_tokens
+
+        bus.subscribe(_accumulate_usage)
+
         # Planning State：挂到 bus 上旁路发布 plan.*/task.* 事件，并渲染进 system prompt
         plan_manager = PlanManager(run_path / ".tasks", bus=bus, run_id=run_id)
 
@@ -264,12 +280,6 @@ class AgentRunner:
                 provider: LLMProvider = self._provider or make_provider(
                     self._config.llm.default_model
                 )
-                if self._trace is not None:
-                    provider = TracingProvider(
-                        provider,
-                        self._trace,
-                        include_payload=self._config.trace.include_llm_payload,
-                    )
                 session_id_str = session.id if session is not None else ""
                 child_runs_dir = (
                     store.runs_dir(session.id)
@@ -349,9 +359,14 @@ class AgentRunner:
                     status=context.status,
                     reason=context.reason,
                     steps=context.step,
+                    input_tokens=usage_totals["input"],
+                    output_tokens=usage_totals["output"],
+                    cache_read_input_tokens=usage_totals["cache_read"],
+                    cache_creation_input_tokens=usage_totals["cache_create"],
                     ts=_now(),
                 )
             )
+            bus.unsubscribe(_accumulate_usage)
 
         if session is not None and store is not None:
             if context.compaction_count > 0:
@@ -369,4 +384,3 @@ class AgentRunner:
             result=context.result,
             reason=context.reason,
         )
-

@@ -38,6 +38,16 @@ class StdoutPrinter:
             print(event.get("token", ""), end="", flush=True)
             self._inline = True
 
+        elif t == "llm.usage":
+            # 每次调用的真实消耗：Anthropic 协议 input_tokens 不含缓存命中，cache_read 单列
+            cached = event.get("cache_read_input_tokens", 0)
+            cached_str = f" (+{cached} cached)" if cached else ""
+            self._ensure_newline()
+            print(
+                f"[llm] in {event.get('input_tokens', 0)}{cached_str}"
+                f" / out {event.get('output_tokens', 0)}"
+            )
+
         elif t == "tool.call_started":
             self._ensure_newline()
             params_str = json.dumps(event.get("params", {}), ensure_ascii=False)
@@ -59,7 +69,13 @@ class StdoutPrinter:
         elif t == "run.finished":
             self._ensure_newline()
             elapsed = time.monotonic() - self._run_start
-            print(f"[run] {event.get('status', '')}  {event.get('steps')} steps  {elapsed:.1f}s")
+            cached = event.get("cache_read_input_tokens", 0)
+            cached_str = f" (+{cached} cached)" if cached else ""
+            print(
+                f"[run] {event.get('status', '')}  {event.get('steps')} steps  {elapsed:.1f}s"
+                f"  tokens: {event.get('input_tokens', 0)} in{cached_str}"
+                f" / {event.get('output_tokens', 0)} out"
+            )
 
 
 # 异步核心：连接 daemon，订阅事件，触发 run，等待 run.finished
@@ -90,7 +106,7 @@ async def _run_async(goal: str, config: KamaConfig) -> int:
         await client.send_command(
             "event.subscribe",
             {
-                "topics": ["run.*", "step.*", "tool.*", "llm.token"],
+                "topics": ["run.*", "step.*", "tool.*", "llm.*"],
                 "scope": "global",
             },
         )

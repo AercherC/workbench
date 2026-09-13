@@ -47,7 +47,8 @@ async def _resume_async(session_id: str, config: KamaConfig) -> int:
     try:
         await client.send_command(
             "event.subscribe",
-            {"topics": ["run.*", "step.*", "tool.*", "llm.token"], "scope": "global"},
+            # 续跑与新 run 使用同一套输出口径，包含逐次 LLM 用量与结束汇总
+            {"topics": ["run.*", "step.*", "tool.*", "llm.*"], "scope": "global"},
         )
         result = await client.send_command(
             "agent.resume", {"session_id": session_id, "mode": "one_shot"}

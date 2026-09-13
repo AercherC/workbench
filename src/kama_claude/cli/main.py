@@ -16,7 +16,6 @@ from kama_claude.cli.commands.ping import cmd_ping
 from kama_claude.cli.commands.resume import cmd_resume
 from kama_claude.cli.commands.run import cmd_run
 from kama_claude.cli.commands.sessions import cmd_sessions_list, cmd_sessions_prune
-from kama_claude.cli.commands.trace import cmd_trace
 from kama_claude.cli.commands.version import cmd_version
 from kama_claude.core.config import get_config
 from kama_claude.core.logging_setup import setup_logging
@@ -43,12 +42,6 @@ def main() -> None:
     core_sub.add_parser("stop", help="Stop the running daemon")
     core_sub.add_parser("status", help="Show daemon status")
 
-    trace_parser = subparsers.add_parser("trace", help="View system trace log")
-    trace_parser.add_argument("run_id", nargs="?", default=None, help="Filter by run ID")
-    trace_parser.add_argument("--layer", choices=["ipc", "event", "llm"], help="Filter by layer")
-    trace_parser.add_argument("--direction", help="Filter by direction (e.g. CORE→LLM)")
-    trace_parser.add_argument("--raw", action="store_true", help="Output raw NDJSON")
-    trace_parser.add_argument("--follow", "-f", action="store_true", help="Follow new records")
 
     sessions_parser = subparsers.add_parser("sessions", help="Inspect and tidy local sessions")
     sessions_sub = sessions_parser.add_subparsers(dest="sessions_command")
@@ -84,15 +77,6 @@ def main() -> None:
         else:
             core_parser.print_help()
             sys.exit(1)
-    elif args.command == "trace":
-        cmd_trace(
-            args.run_id,
-            config,
-            layer=args.layer,
-            direction=args.direction,
-            raw=args.raw,
-            follow=args.follow,
-        )
     elif args.command == "sessions":
         if args.sessions_command == "list":
             cmd_sessions_list(config, show_all=args.all)

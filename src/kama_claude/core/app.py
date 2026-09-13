@@ -17,11 +17,8 @@ import os
 import signal
 import sys
 import time
-from datetime import UTC
 from pathlib import Path
 from typing import Any
-
-from pydantic import BaseModel
 
 import kama_claude
 from kama_claude.core.bus.commands import (
@@ -73,8 +70,6 @@ from kama_claude.core.runner import AgentRunner
 from kama_claude.core.runs import new_run_id
 from kama_claude.core.session import SessionManager, SessionStore
 from kama_claude.core.tools.workspace import resolve_workspace
-from kama_claude.core.trace.record import TraceRecord
-from kama_claude.core.trace.writer import TraceWriter
 from kama_claude.core.transport.ipc_broadcaster import IpcEventBroadcaster
 from kama_claude.core.transport.socket_server import SocketServer, get_connection_writer
 
@@ -91,9 +86,6 @@ def _ensure_sessions_dir(root: Path) -> Path:
         ) from exc
     return root
 
-
-def _now() -> str:
-    return datetime.datetime.now(UTC).isoformat()
 
 
 def _infer_provider(model: str) -> str:
@@ -123,7 +115,6 @@ class CoreApp:
         self._start_time = time.monotonic()
         self._bus = EventBus()
         self._broadcaster: IpcEventBroadcaster | None = None
-        self._trace: TraceWriter | None = None
         self._config: KamaConfig | None = None
         self._running_runs: set[asyncio.Task[Any]] = set()
         self._sessions: SessionManager | None = None
@@ -140,21 +131,6 @@ class CoreApp:
             server_version=kama_claude.__version__,
             uptime_ms=int((time.monotonic() - self._start_time) * 1000),
             received_at=datetime.datetime.now(datetime.UTC).isoformat(),
-        )
-
-    # 将 EventBus 事件写入 trace（作为 EventBus 订阅者）
-    async def _trace_event_handler(self, event: BaseModel) -> None:
-        assert self._trace is not None
-        event_dict = event.model_dump()
-        self._trace.emit(
-            TraceRecord(
-                ts=_now(),
-                direction="CORE",
-                layer="event",
-                kind="event",
-                run_id=event_dict.get("run_id"),
-                data=event_dict,
-            )
         )
 
     # 启动一次 agent run：异步创建 AgentRunner 并立即返回 run_id
@@ -379,17 +355,11 @@ class CoreApp:
             await writer.drain()
         return count
 
-    # 启动守护进程：加载配置、初始化日志、启动 trace、启动 TCP 服务器，并等待退出信号
+    # 启动守护进程：加载配置、初始化日志、启动 TCP 服务器，并等待退出信号
     async def run(self) -> None:
         self._start_time = time.monotonic()
         self._config = get_config()
         setup_logging(self._config)
-
-        if self._config.trace.enabled:
-            trace_path = Path(self._config.trace.file).expanduser()
-            self._trace = TraceWriter(trace_path)
-            await self._trace.start()
-            self._bus.subscribe(self._trace_event_handler)
 
         policy_file = Path("~/.kama/policy.toml").expanduser()
         # D1 sandbox：启动期硬校验沙箱载体——不可用直接退出，绝不静默降级为非沙箱
@@ -418,7 +388,7 @@ class CoreApp:
 
         # 事件流外化（S2 核心装配）：把进程内 EventBus 接到 IPC 广播器，
         # 让 CLI/TUI 等客户端能通过 event.subscribe 订阅到同一份实时事件流
-        self._broadcaster = IpcEventBroadcaster(trace=self._trace)
+        self._broadcaster = IpcEventBroadcaster()
         self._bus.subscribe(self._broadcaster.handle)
         # 活动状态层（旁路）：把原始 tool/step 事件翻译为稳定的 agent.activity 事件。
         # 只订阅、只追加事件，不改变既有事件协议与 Agent 执行逻辑；未挂载时（如 KamaEval
@@ -455,7 +425,6 @@ class CoreApp:
             runner_factory=lambda: AgentRunner(
                 self._config,  # type: ignore[arg-type]
                 bus=self._bus,
-                trace=self._trace,
                 permission_manager=self._permission_manager,
                 mcp_manager=self._mcp_manager,
             ),
@@ -467,7 +436,6 @@ class CoreApp:
             self._config.host,
             self._config.port,
             self._broadcaster,
-            trace=self._trace,
         )
         server.register("core.ping", self._ping_handler)
         server.register("agent.run", self._agent_run_handler)
@@ -507,8 +475,6 @@ class CoreApp:
         if self._mcp_manager is not None:
             await self._mcp_manager.stop_all()
         await server.stop()
-        if self._trace is not None:
-            await self._trace.stop()
 
 
 # 清理无效的 SSL_CERT_FILE：httpx 会强制读取 os.environ["SSL_CERT_FILE"] 加载 CA 证书，

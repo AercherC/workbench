@@ -41,7 +41,6 @@ def _default_sessions_dir() -> str:
     return str(_workspace_root() / ".kama" / "sessions")
 _DEFAULT_MAX_STEPS = 20
 _DEFAULT_MODEL = "claude-sonnet-4-6"
-_DEFAULT_TRACE_FILE = "~/.kama/traces/daemon.jsonl"
 
 
 @dataclass
@@ -85,15 +84,6 @@ class LlmConfig:
 
     default_model: str = _DEFAULT_MODEL
     router: str = "static"  # "static" | "rule_based" (S4) | "cost_budget" (S6)
-
-
-@dataclass
-class TraceConfig:
-    """trace 配置：是否启用、输出文件、是否记录完整 LLM 载荷。"""
-
-    enabled: bool = True
-    file: str = _DEFAULT_TRACE_FILE
-    include_llm_payload: bool = True  # false 时 LLM 记录只保留摘要
 
 
 @dataclass
@@ -160,7 +150,6 @@ class KamaConfig:
     logging: LoggingConfig = field(default_factory=LoggingConfig)
     agent: AgentConfig = field(default_factory=AgentConfig)
     llm: LlmConfig = field(default_factory=LlmConfig)
-    trace: TraceConfig = field(default_factory=TraceConfig)
     permission: PermissionConfig = field(default_factory=PermissionConfig)
     compaction: CompactionConfig = field(default_factory=CompactionConfig)
     actions: ActionsConfig = field(default_factory=ActionsConfig)
@@ -202,7 +191,7 @@ def get_config() -> KamaConfig:
 # 将已解析的 TOML 根表写入 config；未知小节或类型错误时退出进程
 def _apply_toml(config: KamaConfig, data: dict[str, Any]) -> None:
     known_top = {
-        "core", "logging", "agent", "llm", "trace",
+        "core", "logging", "agent", "llm",
         "permission", "compaction", "actions", "mcp",
     }
     unknown = set(data.keys()) - known_top
@@ -288,29 +277,6 @@ def _apply_toml(config: KamaConfig, data: dict[str, Any]) -> None:
             if not isinstance(val, str):
                 raise SystemExit("Config error: llm.router must be a string")
             config.llm.router = val
-
-    if "trace" in data:
-        trace = data["trace"]
-        if not isinstance(trace, dict):
-            raise SystemExit("Config error: [trace] must be a table")
-        unknown_trace: set[str] = set(trace.keys()) - {"enabled", "file", "include_llm_payload"}
-        if unknown_trace:
-            raise SystemExit(f"Unknown [trace] keys: {', '.join(sorted(unknown_trace))}")
-        if "enabled" in trace:
-            val = trace["enabled"]
-            if not isinstance(val, bool):
-                raise SystemExit("Config error: trace.enabled must be a boolean")
-            config.trace.enabled = val
-        if "file" in trace:
-            val = trace["file"]
-            if not isinstance(val, str):
-                raise SystemExit("Config error: trace.file must be a string")
-            config.trace.file = val
-        if "include_llm_payload" in trace:
-            val = trace["include_llm_payload"]
-            if not isinstance(val, bool):
-                raise SystemExit("Config error: trace.include_llm_payload must be a boolean")
-            config.trace.include_llm_payload = val
 
     if "permission" in data:
         perm = data["permission"]
@@ -522,18 +488,6 @@ def _apply_env(config: KamaConfig) -> None:
         config.agent.auto_commit_checkpoints = (
             auto_commit_checkpoints.lower() not in ("0", "false", "no")
         )
-
-    trace_enabled = os.environ.get("KAMA_TRACE_ENABLED")
-    if trace_enabled is not None:
-        config.trace.enabled = trace_enabled.lower() not in ("0", "false", "no")
-
-    trace_file = os.environ.get("KAMA_TRACE_FILE")
-    if trace_file is not None:
-        config.trace.file = trace_file
-
-    trace_payload = os.environ.get("KAMA_TRACE_INCLUDE_LLM_PAYLOAD")
-    if trace_payload is not None:
-        config.trace.include_llm_payload = trace_payload.lower() not in ("0", "false", "no")
 
     perm_mode = os.environ.get("KAMA_PERMISSION_MODE")
     if perm_mode is not None:

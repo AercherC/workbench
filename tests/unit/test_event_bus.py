@@ -72,3 +72,26 @@ async def test_publish_propagates_cancellation() -> None:
         await asyncio.sleep(0)
         task.cancel()
         await task
+
+
+# 功能：unsubscribe 只移除目标处理器且重复移除保持幂等
+# 设计：先注册两个处理器再移除其中一个，发布事件后只断言保留者收到，覆盖共享总线的 run 清理路径
+async def test_unsubscribe_is_idempotent() -> None:
+    bus = EventBus()
+    called: list[str] = []
+
+    # 记录应被移除的处理器是否错误收到事件
+    async def _first(event: object) -> None:
+        called.append("first")
+
+    # 记录应保留的处理器是否正常收到事件
+    async def _second(event: object) -> None:
+        called.append("second")
+
+    bus.subscribe(_first)
+    bus.subscribe(_second)
+    bus.unsubscribe(_first)
+    bus.unsubscribe(_first)
+
+    await bus.publish(_event())
+    assert called == ["second"]

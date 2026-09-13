@@ -31,13 +31,19 @@ class RunStartedEvent(BaseModel):
 
 
 class RunFinishedEvent(BaseModel):
-    """一次 agent run 结束，记录最终状态与原因。"""
+    """一次 agent run 结束，记录最终状态、原因与全程 token 消耗汇总。"""
 
     type: Literal["run.finished"] = "run.finished"
     run_id: str
     status: str  # "success" | "failed"
     reason: str | None = None  # "exceeded_max_steps" | "cancelled" | "llm_error" | ...
     steps: int
+    # token 汇总：Anthropic 协议下 input_tokens 不含缓存命中，真实上下文消耗 =
+    # input + cache_read（DeepSeek 兼容端点同理），故 cache_read 单列供计费口径换算
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_read_input_tokens: int = 0
+    cache_creation_input_tokens: int = 0
     ts: str
 
 
