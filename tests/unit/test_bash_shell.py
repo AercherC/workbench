@@ -56,10 +56,14 @@ def test_decode_output_fallback_chain() -> None:
 # ---------- 2. bash 解析 ----------
 
 
+# 功能：解析结果不得落到 System32 或 WindowsApps 的 WSL bash 启动器
+# 设计：直接检查解析后的绝对路径，覆盖本机 WindowsApps 别名绕过旧 System32 防护的回归
 def test_resolve_bash_never_returns_wsl() -> None:
     resolved = _resolve_bash()
     if resolved is not None:
-        assert "system32" not in str(resolved).lower()
+        path = str(resolved).lower()
+        assert "system32" not in path
+        assert "windowsapps" not in path
 
 
 # ---------- 3. shell 语义分支（需要真实 bash） ----------

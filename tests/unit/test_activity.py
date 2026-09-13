@@ -446,7 +446,11 @@ async def test_activity_events_persisted_to_events_jsonl(tmp_path: Path) -> None
         loop = AgentLoop(provider, registry, bus)  # type: ignore[arg-type]
         await loop.run(ExecutionContext(run_id="r1", goal="g", max_steps=5))
 
-    lines = [json.loads(line) for line in events_path.read_text().splitlines() if line]
+    lines = [
+        json.loads(line)
+        for line in events_path.read_text(encoding="utf-8").splitlines()
+        if line
+    ]
     activities = [e for e in lines if e["type"] == "agent.activity"]
     assert activities
     assert activities[0]["run_id"] == "r1"

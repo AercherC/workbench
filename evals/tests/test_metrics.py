@@ -149,9 +149,36 @@ def _case():
 
 def test_aggregate_efficiency_per_success():
     trials = [
-        _trial("pass", metrics={"input_tokens": 100, "output_tokens": 50, "elapsed_seconds": 2.0, "steps": 4, "tool_calls": 3}),
-        _trial("pass", metrics={"input_tokens": 300, "output_tokens": 150, "elapsed_seconds": 4.0, "steps": 8, "tool_calls": 6}),
-        _trial("fail", metrics={"input_tokens": 999, "output_tokens": 999, "elapsed_seconds": 9.0, "steps": 1, "tool_calls": 1}),
+        _trial(
+            "pass",
+            metrics={
+                "input_tokens": 100,
+                "output_tokens": 50,
+                "elapsed_seconds": 2.0,
+                "steps": 4,
+                "tool_calls": 3,
+            },
+        ),
+        _trial(
+            "pass",
+            metrics={
+                "input_tokens": 300,
+                "output_tokens": 150,
+                "elapsed_seconds": 4.0,
+                "steps": 8,
+                "tool_calls": 6,
+            },
+        ),
+        _trial(
+            "fail",
+            metrics={
+                "input_tokens": 999,
+                "output_tokens": 999,
+                "elapsed_seconds": 9.0,
+                "steps": 1,
+                "tool_calls": 1,
+            },
+        ),
     ]
     o = aggregate_case(_case(), trials)
     assert o.tokens_per_success == 300.0
@@ -202,6 +229,18 @@ def test_aggregate_no_success_no_div_by_zero():
 # ---------------------------------------------------------------------------
 # 14A 里程碑集成（临时 workspace + command grader）
 # ---------------------------------------------------------------------------
+
+
+# 生成跨平台的文件存在性命令，避免测试依赖 POSIX `test` 在 Windows shell 下不可用
+def _file_exists_command(name: str) -> str:
+    return (
+        "{{python}} -c "
+        f'\"from pathlib import Path; raise SystemExit(not Path(\'{name}\').is_file())\"'
+    )
+
+
+# 功能：里程碑评分只反映文件完成进度，不改变主 Trial 状态
+# 设计：用跨平台 Python 文件检查命令构造 2/3 成功样本，避免 Windows shell 缺少 POSIX test 的干扰
 def test_milestone_progress_and_status_independent(tmp_path):
     """里程碑只产生进度，不改动 Trial 状态；0/3、2/3 均为 FAIL 也不翻转主 grader。"""
     from evals.kama_eval.environment.base import TrialEnvironment
@@ -216,22 +255,54 @@ def test_milestone_progress_and_status_independent(tmp_path):
     ctx = GradingContext(runtime={"python": "python"})
 
     specs = [
-        MilestoneSpec(id="has_a", grader=GraderSpec(type="command", config={"command": "test -f a.txt", "expect_exit": 0})),
-        MilestoneSpec(id="has_b", grader=GraderSpec(type="command", config={"command": "test -f b.txt", "expect_exit": 0})),
-        MilestoneSpec(id="has_c", grader=GraderSpec(type="command", config={"command": "test -f c.txt", "expect_exit": 0})),
+        MilestoneSpec(
+            id="has_a",
+            grader=GraderSpec(
+                type="command",
+                config={"command": _file_exists_command("a.txt"), "expect_exit": 0},
+            ),
+        ),
+        MilestoneSpec(
+            id="has_b",
+            grader=GraderSpec(
+                type="command",
+                config={"command": _file_exists_command("b.txt"), "expect_exit": 0},
+            ),
+        ),
+        MilestoneSpec(
+            id="has_c",
+            grader=GraderSpec(
+                type="command",
+                config={"command": _file_exists_command("c.txt"), "expect_exit": 0},
+            ),
+        ),
     ]
     results: list[MilestoneResult] = []
     for ms in specs:
         g = build_grader(ms.grader)
         r: GraderResult = g.grade(AgentRunArtifact(run_ids=["r"], outputs=[]), env, ctx)
-        results.append(MilestoneResult(id=ms.id, passed=r.passed, grader_type=r.grader_type, message=r.message))
+        results.append(
+            MilestoneResult(
+                id=ms.id,
+                passed=r.passed,
+                grader_type=r.grader_type,
+                message=r.message,
+            )
+        )
 
     completed = sum(1 for m in results if m.passed)
     total = len(results)
     assert completed == 2 and total == 3
 
     # 即使 milestone 全失败，Trial 最终状态仍由主 required grader 决定（契约不变）
-    main_passed = [GraderResult(grader_type="output_contains", passed=True, required=True, category="outcome")]
+    main_passed = [
+        GraderResult(
+            grader_type="output_contains",
+            passed=True,
+            required=True,
+            category="outcome",
+        )
+    ]
     assert all(r.required for r in main_passed)
 
 

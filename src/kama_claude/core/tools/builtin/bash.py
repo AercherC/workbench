@@ -38,10 +38,12 @@ _CHILD_CREATION_FLAGS = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" e
 
 # 定位一个真实的 POSIX bash；找不到返回 None（回退系统 shell）
 def _resolve_bash() -> Path | None:
-    """解析顺序：PATH 上的 bash（排除 WSL 的 System32\\bash.exe，其路径语义完全不同）
+    """解析顺序：PATH 上的 bash（排除 WSL 的 System32/WindowsApps 启动器，其路径语义完全不同）
     → 由 git.exe 反推同仓 bash → Windows 常见安装位兜底。"""
     found = shutil.which("bash")
-    if found and "system32" not in found.lower():
+    # WindowsApps\\bash.exe 也是 WSL 别名；不能只排除旧版 System32 路径，否则会把
+    # Git Bash 语义误切到 WSL，Windows 路径与 UTF-16 控制台输出都会随之失真。
+    if found and not any(marker in found.lower() for marker in ("system32", "windowsapps")):
         return Path(found)
     git = shutil.which("git")
     if git:
