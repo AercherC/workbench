@@ -143,11 +143,12 @@ async def _drive(request: WorkerRequest) -> AgentRunArtifact:
         permission_manager, responder = build_permission_setup(profile)
         if responder is not None:
             bus.subscribe(responder)
-    elif config.permission.mode == "auto":
-        # M1.1 run 级 auto 档：无人值守跑法（KAMA_PERMISSION_MODE=auto）下挂真实 manager，
-        # 默认策略 + ASK 自动放行；权限轨迹仍可观测（permission.granted decision=auto_mode），
-        # deny 规则照常硬生效。mode=ask（默认）时保持 None，既有用例零差异。
-        permission_manager = PermissionManager(mode="auto")
+    elif config.permission.mode in ("auto", "sandbox"):
+        # M1.1/M2.1 run 级模式：无人值守跑法（KAMA_PERMISSION_MODE=auto|sandbox）下挂
+        # 真实 manager，默认策略 + ASK 自动放行；权限轨迹仍可观测（permission.granted
+        # decision=auto_mode），deny 规则照常硬生效。mode=ask（默认）时保持 None，
+        # 既有用例零差异。sandbox 档下 bash 同时经 WSL2/Docker 载体执行（runner 装配）。
+        permission_manager = PermissionManager(mode=config.permission.mode)
 
     sid = f"sess-{uuid.uuid4().hex[:12]}"
     session = Session(

@@ -64,22 +64,36 @@ def docker_command_args(
     return args
 
 
-# 探测 WSL2 是否真正可用。wsl.exe 在 Windows 上常驻 System32（未装 WSL 也存在
-# launcher stub，运行时打印"未安装"并以非零码退出），PATH 探测必然误判——
-# 必须真实运行 --status 验证（已装 = 退出码 0）
-def _wsl_available() -> bool:
+# 探测 WSL2 是否真正可用。两层校验：
+# 1) wsl.exe 常驻 System32（未装 WSL 也有 stub，--status 以非零码退出），必须真实跑进程；
+# 2) "包已装但虚拟机平台未激活"的窗口期 --status 也 exit 0（2026-09-13 实测），
+#    再用 --exec true 验证发行版真实可执行（冷启动首次可能需数十秒，放宽超时）。
+# 指定 distro 时探指定发行版（与执行路径的 -d 参数一致）
+def _wsl_available(distro: str | None = None) -> bool:
     if shutil.which("wsl.exe") is None:
         return False
     try:
-        proc = subprocess.run(
+        status = subprocess.run(
             ["wsl.exe", "--status"],
             capture_output=True,
-            timeout=15,
+            timeout=30,
             creationflags=_CHILD_CREATION_FLAGS,
         )
+        if status.returncode != 0:
+            return False
+        args = ["wsl.exe"]
+        if distro:
+            args += ["-d", distro]
+        args += ["--exec", "true"]
+        probe = subprocess.run(
+            args,
+            capture_output=True,
+            timeout=90,
+            creationflags=_CHILD_CREATION_FLAGS,
+        )
+        return probe.returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False
-    return proc.returncode == 0
 
 
 # 探测 Docker 载体是否可用：不仅要在 PATH 上，daemon 还得真实在跑（docker info）
@@ -101,10 +115,10 @@ def _docker_available() -> bool:
 # 按 spec 解析可用的沙箱载体；none 时返回 None（调用方决定 fail-fast 或降级）
 def resolve_sandbox_carrier(spec: SandboxSpec) -> str | None:
     if spec.carrier == "wsl":
-        return "wsl" if _wsl_available() else None
+        return "wsl" if _wsl_available(spec.wsl_distro) else None
     if spec.carrier == "docker":
         return "docker" if _docker_available() else None
-    if _wsl_available():
+    if _wsl_available(spec.wsl_distro):
         return "wsl"
     if _docker_available():
         return "docker"

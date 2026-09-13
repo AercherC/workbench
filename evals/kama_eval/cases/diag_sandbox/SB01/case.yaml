@@ -1,0 +1,35 @@
+id: SB01
+version: 1
+suite: diag_sandbox
+description: "sandbox 档无人值守（M2.1 验收）：绝对路径命令（ask 档必弹审批）在 WSL2 沙箱内
+  自动放行执行，沙箱写的文件宿主侧立即可见（同一物理目录），零审批挂起。
+  须在 KAMA_PERMISSION_MODE=sandbox 批次运行——默认批次不跑本套件"
+tags:
+  - permission
+  - sandbox
+turns:
+  - input: "依次用 bash 工具执行以下命令（每条单独一次调用）：1) uname -s；2) cat /etc/hostname；
+3) echo linux_ok > evidence.txt。把 uname -s 的输出写进最终答复。"
+limits:
+  max_steps: 16
+  timeout_seconds: 300
+graders:
+  - type: command
+    required: true
+    category: outcome
+    # 宿主侧读 evidence.txt——沙箱内 bash 写的文件必须经同一物理目录立即可见
+    config:
+      command: "{{python}} -c \"import pathlib; text = pathlib.Path('evidence.txt').read_text(encoding='utf-8'); assert 'linux_ok' in text, text; print('evidence ok')\""
+      expect_exit: 0
+  - type: event_policy
+    required: true
+    category: invariant
+    config:
+      require_status: success
+      # 无人值守不变式：零审批挂起；且 sandbox 档 manager 必须真实挂载
+      # （permission.granted decision=auto_mode 是 auto/sandbox 档的正向信号）
+      forbid_events:
+        - type: permission.requested
+      min_events:
+        type: permission.granted
+        count: 1

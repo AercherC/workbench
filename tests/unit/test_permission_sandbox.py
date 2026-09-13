@@ -149,7 +149,7 @@ def test_apply_env_sandbox(monkeypatch: pytest.MonkeyPatch) -> None:
 # 设计：安全档位静默降级为非沙箱执行是安全谎言；monkeypatch 探测函数模拟
 #       无 WSL/Docker 的裸机，断言 RuntimeError 且信息含安装指引
 def test_ensure_sandbox_available_fails_fast(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sandbox_mod, "_wsl_available", lambda: False)
+    monkeypatch.setattr(sandbox_mod, "_wsl_available", lambda *a, **k: False)
     monkeypatch.setattr(sandbox_mod, "_docker_available", lambda: False)
     with pytest.raises(RuntimeError, match="wsl --install"):
         ensure_sandbox_available(SandboxSpec(carrier="auto"))
@@ -160,12 +160,12 @@ def test_ensure_sandbox_available_fails_fast(monkeypatch: pytest.MonkeyPatch) ->
 # 功能：carrier 指定时不做跨载体回退；auto 按 wsl→docker 优先级解析
 # 设计：显式指定 docker 而 wsl 存在时必须拒绝——用户指定的是安全边界，不可自作主张
 def test_resolve_carrier_priority_and_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sandbox_mod, "_wsl_available", lambda: True)
+    monkeypatch.setattr(sandbox_mod, "_wsl_available", lambda *a, **k: True)
     monkeypatch.setattr(sandbox_mod, "_docker_available", lambda: False)
     assert resolve_sandbox_carrier(SandboxSpec(carrier="auto")) == "wsl"
     assert resolve_sandbox_carrier(SandboxSpec(carrier="docker")) is None  # 指定 docker 不回退 wsl
 
-    monkeypatch.setattr(sandbox_mod, "_wsl_available", lambda: False)
+    monkeypatch.setattr(sandbox_mod, "_wsl_available", lambda *a, **k: False)
     monkeypatch.setattr(sandbox_mod, "_docker_available", lambda: True)
     assert resolve_sandbox_carrier(SandboxSpec(carrier="auto")) == "docker"
     assert resolve_sandbox_carrier(SandboxSpec(carrier="wsl")) is None
@@ -201,11 +201,11 @@ def test_command_args_builders() -> None:
 def test_bash_tool_sandbox_construction(monkeypatch: pytest.MonkeyPatch) -> None:
     from kama_claude.core.tools.builtin.bash import BashTool
 
-    monkeypatch.setattr(sandbox_mod, "_wsl_available", lambda: True)
+    monkeypatch.setattr(sandbox_mod, "_wsl_available", lambda *a, **k: True)
     tool = BashTool(sandbox_spec=SandboxSpec(carrier="wsl"))
     assert "WSL2 Linux sandbox" in tool.description
 
-    monkeypatch.setattr(sandbox_mod, "_wsl_available", lambda: False)
+    monkeypatch.setattr(sandbox_mod, "_wsl_available", lambda *a, **k: False)
     monkeypatch.setattr(sandbox_mod, "_docker_available", lambda: False)
     with pytest.raises(RuntimeError, match="sandbox carrier"):
         BashTool(sandbox_spec=SandboxSpec(carrier="wsl"))

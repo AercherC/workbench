@@ -226,9 +226,20 @@ sandboxing 文档）：
 
 **WSL2 安装进展**（本机实测）：当前 shell 非管理员 → winget/MSIX 直装被拒；
 UAC 提权脚本安装成功（`wsl --version`/`--status` exit 0，DISM 启用 VMP 功能）；
-`HypervisorPresent=True` 证明 BIOS 虚拟化已开无需动。**待办：重启激活 VMP** →
-`wsl --install -d Ubuntu`（首次用户创建用 `ubuntu install --root` 免交互）→
-sandbox 真跑冒烟。发行版注册在 VMP 激活前静默不生效（实测两次复现）。
-**新实现注意点**：`wsl --status` 在"包已装但 VMP 未激活"窗口也 exit 0——现有
-fail-fast 探测在此窗口会误判可用（实际执行报错，fail-closed at tool level，可接受
-但应改进）；WSL 真跑冒烟时把探测加深为有发行版后 `wsl --exec true` 验证。
+`HypervisorPresent=True` 证明 BIOS 虚拟化已开无需动。**重启后已全部闭环（2026-09-13）**：
+VMP 激活（WSL 2.7.14 / 内核 6.18）；Store/CDN 发行版下载两次 0x80072efe 断连 →
+改用官方 cloud-images rootfs + `wsl --import KamaUbuntu`（导入发行版默认 root、
+免交互）；`wsl --set-default KamaUbuntu`。
+
+**sandbox 真跑冒烟（全部通过）**：mode=sandbox daemon 正常启动（fail-fast 探测过真实
+载体）；真实 LLM 任务 bash 落 WSL2 Linux（uname=Linux / Ubuntu 24.04）、绝对路径
+命令零审批自动放行（4× permission.granted auto_mode，零 requested）、**沙箱内 bash
+写的文件宿主侧立即可见**（同一物理目录无同步层）。
+**新增 diag_sandbox 套件（SB01）**：M2.1 验收用例——outcome 锚定宿主侧可读的
+evidence.txt（跨边界可见性的确定性证据）+ 无人值守不变式（禁 permission.requested
++ ≥1 granted）；须在 KAMA_PERMISSION_MODE=sandbox 批次运行（worker 在 auto/sandbox
+档挂真实 manager，ask 档默认路径零差异）。真实批测通过（score 90）。
+**探测深化**：`_wsl_available` 三层——wsl.exe PATH → `--status` → `--exec true`
+（可选 `-d <distro>` 与执行路径一致）；堵住"包已装但 VMP 未激活窗口期 --status 也
+exit 0"的误判窗口，并正确拒绝不存在的发行版（真机三态验证：默认 True / 指定
+KamaUbuntu True / 不存在 False）。
