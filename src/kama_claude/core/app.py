@@ -29,6 +29,7 @@ from kama_claude.core.bus.commands import (
     AgentResumeResult,
     AgentRunCommand,
     AgentRunResult,
+    CheckpointEntry,
     ConfigGetCommand,
     ConfigGetResult,
     EventSubscribeCommand,
@@ -51,8 +52,13 @@ from kama_claude.core.bus.commands import (
     SessionSendMessageCommand,
     SessionSendMessageResult,
     SessionSummary,
+    WorkspaceCheckpointsCommand,
+    WorkspaceCheckpointsResult,
+    WorkspaceRewindCommand,
+    WorkspaceRewindResult,
 )
 from kama_claude.core.bus.envelope import EventPushEnvelope
+from kama_claude.core.checkpoints import list_checkpoints, rewind_to_checkpoint
 from kama_claude.core.config import KamaConfig, get_config
 from kama_claude.core.events.activity import ActivityTranslator
 from kama_claude.core.events.bus import EventBus
@@ -66,6 +72,7 @@ from kama_claude.core.resume import build_resume_goal, scan_and_mark_interrupted
 from kama_claude.core.runner import AgentRunner
 from kama_claude.core.runs import new_run_id
 from kama_claude.core.session import SessionManager, SessionStore
+from kama_claude.core.tools.workspace import resolve_workspace
 from kama_claude.core.trace.record import TraceRecord
 from kama_claude.core.trace.writer import TraceWriter
 from kama_claude.core.transport.ipc_broadcaster import IpcEventBroadcaster
@@ -190,6 +197,45 @@ class CoreApp:
             run_id, cmd.session_id, new_session.id,
         )
         return AgentResumeResult(resumed=True, run_id=run_id, new_session_id=new_session.id)
+
+    # 解析会话绑定的 workspace；无绑定或会话不可见时返回 None（daemon cwd 语义）
+    def _session_workspace(self, session_id: str) -> Path | None:
+        assert self._sessions is not None
+        return resolve_workspace(self._sessions.workspace_path(session_id))
+
+    # 列出会话工作区内的 kama checkpoint（D3 /rewind 数据面）
+    async def _workspace_checkpoints_handler(
+        self, params: dict[str, Any]
+    ) -> WorkspaceCheckpointsResult:
+        cmd = WorkspaceCheckpointsCommand.model_validate(params)
+        workspace = self._session_workspace(cmd.session_id)
+        items = await list_checkpoints(workspace, limit=cmd.limit)
+        return WorkspaceCheckpointsResult(
+            workspace=str(workspace or Path.cwd()),
+            checkpoints=[
+                CheckpointEntry(sha=c.sha, short=c.short, message=c.message) for c in items
+            ],
+        )
+
+    # 回退会话工作区到指定 checkpoint（reset --hard，仅文件产物），
+    # 并向 thread 注入回退说明供下一次 run 感知；运行中的 run 与 rewind 并发未加锁
+    # （v0 边界：TUI 仅在空闲态提供入口，handler 侧不做忙判定）
+    async def _workspace_rewind_handler(self, params: dict[str, Any]) -> WorkspaceRewindResult:
+        assert self._store is not None
+        cmd = WorkspaceRewindCommand.model_validate(params)
+        workspace = self._session_workspace(cmd.session_id)
+        try:
+            target = await rewind_to_checkpoint(workspace, cmd.sha)
+        except (ValueError, RuntimeError) as exc:
+            logger.warning("workspace.rewind rejected: %s", exc)
+            return WorkspaceRewindResult(rewound=False, error=str(exc))
+        note = (
+            f"[kama rewind] 工作区已回退到检查点 {target.short}（{target.message}）。"
+            "之后的操作请以磁盘现状为准；bash 的外部副作用不在回退范围内。"
+        )
+        self._store.append_message(cmd.session_id, "user", note)
+        logger.info("workspace.rewind: %s -> %s", cmd.session_id, target.short)
+        return WorkspaceRewindResult(rewound=True, short=target.short, message=target.message)
 
     # 创建 chat 或 one_shot session，并返回 session_id
     async def _session_create_handler(self, params: dict[str, Any]) -> SessionCreateResult:
@@ -414,6 +460,8 @@ class CoreApp:
         server.register("core.ping", self._ping_handler)
         server.register("agent.run", self._agent_run_handler)
         server.register("agent.resume", self._agent_resume_handler)
+        server.register("workspace.checkpoints", self._workspace_checkpoints_handler)
+        server.register("workspace.rewind", self._workspace_rewind_handler)
         server.register("event.subscribe", self._subscribe_handler)
         server.register("session.create", self._session_create_handler)
         server.register("session.list", self._session_list_handler)

@@ -15,7 +15,13 @@ import pytest
 from textual.app import App, ComposeResult
 from textual.widgets import Label
 
-from kama_claude.tui.app import KamaTuiApp, PermissionSelect, SessionPicker, ToolCallBlock
+from kama_claude.tui.app import (
+    CheckpointPicker,
+    KamaTuiApp,
+    PermissionSelect,
+    SessionPicker,
+    ToolCallBlock,
+)
 
 _SESSIONS: list[dict[str, object]] = [
     {"session_id": "sess-A", "title": "会话A", "updated_at": "2026-09-10T05:00:00+00:00"},
@@ -265,3 +271,60 @@ async def test_llm_usage_updates_header_not_log(monkeypatch: pytest.MonkeyPatch)
         assert len(log_view.children) == before  # 日志流零增长
         header_text = str(app.query_one("#header", Label).render())
         assert "ctx 42.0%" in header_text  # 常驻余量条更新
+
+
+class _CheckpointHost(App[None]):
+    """承载 CheckpointPicker 的最小宿主 App，用于捕获回退目标。"""
+
+    def __init__(self, checkpoints: list[dict[str, object]]) -> None:
+        super().__init__()
+        self._checkpoints = checkpoints
+        self.picked: object = "UNSET"
+
+    def compose(self) -> ComposeResult:
+        yield CheckpointPicker(self._checkpoints)
+
+    def on_checkpoint_picker_selected(self, event: CheckpointPicker.Selected) -> None:
+        self.picked = event.sha
+
+
+# Ctrl+R 是 rewind 的入口绑定，且必须是一次按键即生效的 priority 绑定。
+def test_rewind_binding_is_priority() -> None:
+    bindings = {b.key: (b.action, b.priority) for b in KamaTuiApp.BINDINGS}
+    assert bindings["ctrl+r"] == ("rewind", True)
+
+
+# checkpoint 选择器：↑↓ 移动高亮，Enter 选中回退目标，Esc 取消（sha=None）。
+async def test_checkpoint_picker_navigation() -> None:
+    checkpoints: list[dict[str, object]] = [
+        {"sha": "b" * 40, "short": "bbb2222", "message": "kama: checkpoint r1 2"},
+        {"sha": "a" * 40, "short": "aaa1111", "message": "kama: checkpoint r1 1"},
+    ]
+    host = _CheckpointHost(checkpoints)
+    async with host.run_test() as pilot:
+        picker = host.query_one(CheckpointPicker)
+        assert picker.has_focus
+        assert picker._cursor == 0
+        await pilot.press("down")
+        assert picker._cursor == 1
+        await pilot.press("enter")
+        await pilot.pause()
+        assert host.picked == "a" * 40
+
+
+# checkpoint 选择器：Esc 取消回退（sha=None），空列表 Enter 不发事件。
+async def test_checkpoint_picker_cancel_and_empty() -> None:
+    host = _CheckpointHost([
+        {"sha": "a" * 40, "short": "aaa1111", "message": "kama: checkpoint r1 1"},
+    ])
+    async with host.run_test() as pilot:
+        await pilot.press("escape")
+        await pilot.pause()
+        assert host.picked is None
+
+    empty_host = _CheckpointHost([])
+    async with empty_host.run_test() as pilot:
+        empty_host.query_one(CheckpointPicker)
+        await pilot.press("enter")
+        await pilot.pause()
+        assert empty_host.picked == "UNSET"  # 空选项不产生选择事件

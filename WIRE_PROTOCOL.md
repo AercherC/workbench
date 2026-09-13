@@ -739,6 +739,212 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 }
 ```
 
+### CheckpointEntry
+
+| Field | Type | Required |
+|---|---|---|
+| `sha` | `string` | yes |
+| `short` | `string` | yes |
+| `message` | `string` | yes |
+
+```json
+{
+  "description": "\u4e00\u4e2a kama: checkpoint commit \u7684\u5c55\u793a\u6761\u76ee\u3002",
+  "properties": {
+    "sha": {
+      "title": "Sha",
+      "type": "string"
+    },
+    "short": {
+      "title": "Short",
+      "type": "string"
+    },
+    "message": {
+      "title": "Message",
+      "type": "string"
+    }
+  },
+  "required": [
+    "sha",
+    "short",
+    "message"
+  ],
+  "title": "CheckpointEntry",
+  "type": "object"
+}
+```
+
+### WorkspaceCheckpointsCommand
+
+| Field | Type | Required |
+|---|---|---|
+| `type` | `string` | no |
+| `session_id` | `string` | yes |
+| `limit` | `integer` | no |
+
+```json
+{
+  "description": "\u5217\u51fa\u4f1a\u8bdd\u7ed1\u5b9a\u5de5\u4f5c\u533a\u5185\u7684 kama checkpoint\uff08D3 /rewind \u7684\u6570\u636e\u9762\uff09\u3002",
+  "properties": {
+    "type": {
+      "const": "workspace.checkpoints",
+      "default": "workspace.checkpoints",
+      "title": "Type",
+      "type": "string"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "limit": {
+      "default": 20,
+      "title": "Limit",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "session_id"
+  ],
+  "title": "WorkspaceCheckpointsCommand",
+  "type": "object"
+}
+```
+
+### WorkspaceCheckpointsResult
+
+| Field | Type | Required |
+|---|---|---|
+| `workspace` | `string` | yes |
+| `checkpoints` | `array` | yes |
+
+```json
+{
+  "$defs": {
+    "CheckpointEntry": {
+      "description": "\u4e00\u4e2a kama: checkpoint commit \u7684\u5c55\u793a\u6761\u76ee\u3002",
+      "properties": {
+        "sha": {
+          "title": "Sha",
+          "type": "string"
+        },
+        "short": {
+          "title": "Short",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sha",
+        "short",
+        "message"
+      ],
+      "title": "CheckpointEntry",
+      "type": "object"
+    }
+  },
+  "description": "workspace.checkpoints \u7684\u54cd\u5e94\uff1a\u68c0\u67e5\u70b9\u5217\u8868\uff08\u6700\u65b0\u5728\u524d\uff09\u3002",
+  "properties": {
+    "workspace": {
+      "title": "Workspace",
+      "type": "string"
+    },
+    "checkpoints": {
+      "items": {
+        "$ref": "#/$defs/CheckpointEntry"
+      },
+      "title": "Checkpoints",
+      "type": "array"
+    }
+  },
+  "required": [
+    "workspace",
+    "checkpoints"
+  ],
+  "title": "WorkspaceCheckpointsResult",
+  "type": "object"
+}
+```
+
+### WorkspaceRewindCommand
+
+| Field | Type | Required |
+|---|---|---|
+| `type` | `string` | no |
+| `session_id` | `string` | yes |
+| `sha` | `string` | yes |
+
+```json
+{
+  "description": "\u628a\u4f1a\u8bdd\u7ed1\u5b9a\u5de5\u4f5c\u533a\u56de\u9000\u5230\u6307\u5b9a checkpoint\uff08reset --hard\uff0c\u4ec5\u6587\u4ef6\u4ea7\u7269\uff09\u3002",
+  "properties": {
+    "type": {
+      "const": "workspace.rewind",
+      "default": "workspace.rewind",
+      "title": "Type",
+      "type": "string"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "sha": {
+      "title": "Sha",
+      "type": "string"
+    }
+  },
+  "required": [
+    "session_id",
+    "sha"
+  ],
+  "title": "WorkspaceRewindCommand",
+  "type": "object"
+}
+```
+
+### WorkspaceRewindResult
+
+| Field | Type | Required |
+|---|---|---|
+| `rewound` | `boolean` | yes |
+| `short` | `string` | no |
+| `message` | `string` | no |
+| `error` | `string` | no |
+
+```json
+{
+  "description": "workspace.rewind \u7684\u54cd\u5e94\uff1arewound=false \u65f6 error \u643a\u5e26\u539f\u56e0\u3002",
+  "properties": {
+    "rewound": {
+      "title": "Rewound",
+      "type": "boolean"
+    },
+    "short": {
+      "default": "",
+      "title": "Short",
+      "type": "string"
+    },
+    "message": {
+      "default": "",
+      "title": "Message",
+      "type": "string"
+    },
+    "error": {
+      "default": "",
+      "title": "Error",
+      "type": "string"
+    }
+  },
+  "required": [
+    "rewound"
+  ],
+  "title": "WorkspaceRewindResult",
+  "type": "object"
+}
+```
+
 ### PermissionRespondCommand
 
 | Field | Type | Required |

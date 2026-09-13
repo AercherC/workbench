@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -238,3 +239,14 @@ class SessionManager:
         if session is None:
             raise HandlerError(SESSION_NOT_FOUND, "session not found")
         return session
+
+    # 查询会话绑定的 workspace：先内存（create 未落盘 meta 前的窗口期可见），
+    # 再磁盘 meta（本进程未接触过的历史会话）；两处都无则 None
+    def workspace_path(self, sid: str) -> str | None:
+        session = self._sessions.get(sid)
+        if session is not None:
+            return session.workspace_path
+        try:
+            return self._store.read_meta(sid).workspace_path
+        except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError):
+            return None

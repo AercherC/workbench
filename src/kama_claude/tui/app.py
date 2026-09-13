@@ -386,6 +386,83 @@ class SessionPicker(Static):
         self.post_message(self.Selected(self, None))
 
 
+class CheckpointPicker(Static):
+    """checkpoint 选择器：↑↓ 移动高亮，Enter 回退到选中检查点，Esc 取消。"""
+
+    can_focus = True
+
+    DEFAULT_CSS = """
+    CheckpointPicker {
+        height: auto;
+        padding: 0 2;
+        margin-bottom: 1;
+    }
+    """
+
+    _MAX_ITEMS = 20
+
+    # 用户做出选择时发布；sha 为 None 表示取消回退
+    class Selected(Message):
+        def __init__(self, picker: CheckpointPicker, sha: str | None) -> None:
+            self.picker = picker
+            self.sha = sha
+            super().__init__()
+
+    # 初始化：选项来自 workspace.checkpoints 的结果（最新在前）
+    def __init__(self, checkpoints: list[dict[str, Any]]) -> None:
+        super().__init__("")
+        self._options: list[tuple[str, str]] = []
+        for item in checkpoints[: self._MAX_ITEMS]:
+            sha = str(item.get("sha") or "")
+            message = str(item.get("message") or "").strip()
+            if sha:
+                self._options.append((sha, message))
+        self._cursor = 0
+
+    def on_mount(self) -> None:
+        self.update(self._render_ui())
+        self.focus()
+
+    # 渲染选项列表，当前项用 ❯ 高亮
+    def _render_ui(self) -> str:
+        lines = ["[bold]回退到检查点[/bold]  [dim]↑↓ 移动 · Enter 回退 · Esc 取消[/dim]"]
+        for i, (_sha, label) in enumerate(self._options):
+            if i == self._cursor:
+                lines.append(f"  [bold cyan]❯ {label}[/bold cyan]")
+            else:
+                lines.append(f"    {label}")
+        return "\n".join(lines)
+
+    # 方向键移动、Enter 确认、Esc 取消
+    def on_key(self, event: events.Key) -> None:
+        key = event.key
+        if key in ("up", "k"):
+            event.stop()
+            self.move(-1)
+        elif key in ("down", "j"):
+            event.stop()
+            self.move(1)
+        elif key == "enter":
+            event.stop()
+            self.confirm()
+        elif key == "escape":
+            event.stop()
+            self.post_message(self.Selected(self, None))
+
+    # 移动高亮项
+    def move(self, delta: int) -> None:
+        if not self._options:
+            return
+        self._cursor = (self._cursor + delta) % len(self._options)
+        self.update(self._render_ui())
+
+    # 确认当前高亮项
+    def confirm(self) -> None:
+        if not self._options:
+            return
+        self.post_message(self.Selected(self, self._options[self._cursor][0]))
+
+
 class PermissionBlock(Static):
     """日志里的权限审批摘要"""
 
@@ -611,6 +688,7 @@ class KamaTuiApp(App[None]):
     BINDINGS = [
         Binding("ctrl+c", "quit", "quit", priority=True),
         Binding("ctrl+q", "quit", "quit", priority=True),
+        Binding("ctrl+r", "rewind", "rewind", priority=True),
     ]
     CSS = """
     Screen { background: $background; }
@@ -664,6 +742,7 @@ class KamaTuiApp(App[None]):
         self._session_id: str | None = None
         self._session_picker: SessionPicker | None = None
         self._session_pick_future: asyncio.Future[tuple[str | None, bool]] | None = None
+        self._checkpoint_pick_future: asyncio.Future[str | None] | None = None
         self._busy = False
         self._activity: tuple[str, str] | None = None  # 当前 Agent 活动状态 (kind, message)
         self._last_context_pct: float = 0.0
@@ -1143,6 +1222,77 @@ class KamaTuiApp(App[None]):
         fut = self._session_pick_future
         if fut is not None and not fut.done():
             fut.set_result((event.session_id, event.reset))
+
+    def on_checkpoint_picker_selected(self, event: CheckpointPicker.Selected) -> None:
+        log.info("checkpoint picker selected sha=%s", event.sha)
+        fut = self._checkpoint_pick_future
+        if fut is not None and not fut.done():
+            fut.set_result(event.sha)
+
+    # /rewind（D3）：列出当前会话工作区的 kama checkpoint，选中后 reset --hard 回退。
+    # 仅空闲态可用（运行中的 run 与 rewind 并发未加锁）；bash 外部副作用不在回退范围
+    async def action_rewind(self) -> None:
+        if self._client is None or self._session_id is None:
+            self._append(Static("[yellow]未连接会话，无法回退[/yellow]", classes="log-line"))
+            return
+        if self._busy:
+            self._append(
+                Static("[yellow]run 进行中，等待结束后再回退[/yellow]", classes="log-line")
+            )
+            return
+        try:
+            listed = await self._client.send_command(
+                "workspace.checkpoints", {"session_id": self._session_id, "limit": 20}
+            )
+        except (IpcError, RuntimeError, OSError) as exc:
+            self._append(
+                Static(f"[yellow]读取 checkpoint 失败：{exc}[/yellow]", classes="log-line")
+            )
+            return
+        checkpoints = listed.get("checkpoints") or []
+        if not checkpoints:
+            self._append(
+                Static(
+                    "[dim]没有可用的 checkpoint（需要 [agent] auto_commit_checkpoints）[/dim]",
+                    classes="log-line",
+                )
+            )
+            return
+
+        picker = CheckpointPicker(list(checkpoints))
+        self._checkpoint_pick_future = asyncio.get_running_loop().create_future()
+        self.mount(picker, before="#prompt")
+        try:
+            sha = await self._checkpoint_pick_future
+        finally:
+            self._checkpoint_pick_future = None
+            try:
+                picker.remove()
+            except Exception:  # noqa: BLE001 — 控件可能已随关屏被一并移除
+                log.debug("checkpoint picker already detached", exc_info=True)
+        if sha is None:
+            return
+        try:
+            result = await self._client.send_command(
+                "workspace.rewind", {"session_id": self._session_id, "sha": sha}
+            )
+        except (IpcError, RuntimeError, OSError) as exc:
+            self._append(Static(f"[yellow]回退失败：{exc}[/yellow]", classes="log-line"))
+            return
+        if result.get("rewound"):
+            short = result.get("short")
+            self._append(
+                Static(
+                    f"[green]已回退到 checkpoint {short}[/green]"
+                    f" [dim]({result.get('message')})[/dim]",
+                    classes="log-line",
+                )
+            )
+        else:
+            error = result.get("error")
+            self._append(
+                Static(f"[yellow]回退被拒绝：{error}[/yellow]", classes="log-line")
+            )
 
     # 把恢复会话的历史消息回放到日志视图，让用户能接续之前的上下文
     async def _replay_history(self, client: SocketClient, session_id: str) -> None:

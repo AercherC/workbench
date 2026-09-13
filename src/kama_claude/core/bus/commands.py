@@ -174,6 +174,46 @@ class SessionCloseResult(BaseModel):
     status: SessionStatus
 
 
+class CheckpointEntry(BaseModel):
+    """一个 kama: checkpoint commit 的展示条目。"""
+
+    sha: str
+    short: str
+    message: str
+
+
+class WorkspaceCheckpointsCommand(BaseModel):
+    """列出会话绑定工作区内的 kama checkpoint（D3 /rewind 的数据面）。"""
+
+    type: Literal["workspace.checkpoints"] = "workspace.checkpoints"
+    session_id: str
+    limit: int = 20
+
+
+class WorkspaceCheckpointsResult(BaseModel):
+    """workspace.checkpoints 的响应：检查点列表（最新在前）。"""
+
+    workspace: str
+    checkpoints: list[CheckpointEntry]
+
+
+class WorkspaceRewindCommand(BaseModel):
+    """把会话绑定工作区回退到指定 checkpoint（reset --hard，仅文件产物）。"""
+
+    type: Literal["workspace.rewind"] = "workspace.rewind"
+    session_id: str
+    sha: str
+
+
+class WorkspaceRewindResult(BaseModel):
+    """workspace.rewind 的响应：rewound=false 时 error 携带原因。"""
+
+    rewound: bool
+    short: str = ""
+    message: str = ""
+    error: str = ""
+
+
 class PermissionRespondCommand(BaseModel):
     """客户端上报工具调用的权限审批决策，core 据此放行或拒绝对应工具。"""
 
@@ -232,6 +272,8 @@ Command = Annotated[
     | SessionSendMessageCommand
     | SessionGetHistoryCommand
     | SessionCloseCommand
+    | WorkspaceCheckpointsCommand
+    | WorkspaceRewindCommand
     | PermissionRespondCommand
     | SessionCompactCommand
     | ConfigGetCommand,
