@@ -188,3 +188,47 @@ regression **6/6 pass**——与 4c25a90 批测锚点完全对齐，M1 全部开
 
 **M2 遗留（等环境）**：本机无 WSL2/Docker——sandbox 真跑冒烟与 `diag_permission`
 sandbox 档用例待载体安装后补齐；M3（D5 LSP 诊断回填 + D6 子代理描述工程）不受影响。
+
+### 8.1 M2 遗留推进：载体调研与安装（2026-09-13）
+
+**业界沙箱架构三系调研**（OpenHands 文档/issues、Codex CLI 沙箱分析、Claude Code
+sandboxing 文档）：
+
+| 路线 | 代表 | 机制 | 隔离强度 |
+|---|---|---|---|
+| VM/容器系 | OpenHands（全 runtime 进 Docker 容器 + workspace 卷挂载）、SWE-bench | 独立内核/namespace | 最强 |
+| 内核沙箱系 | Codex CLI（macOS Seatbelt / Linux Landlock+seccomp / Windows 原生沙箱）、Claude Code（bubblewrap/Seatbelt，读全盘+写限工作区+网络域名代理白名单） | 宿主进程内核强制访问控制 | 中 |
+| 无隔离 | OpenHands CLI LocalWorkspace | 直接宿主执行（= 我们的 ask/auto 档） | 无 |
+
+**Windows 选型结论（已拍板）**：Landlock/bubblewrap 在 Windows 不可用；Docker Desktop
+本身依赖 WSL2 后端——**WSL2 是 Windows 上 agent 沙箱的地基**（无论直用还是给 Docker
+用），M2.1 的载体选型经调研确认正确。隔离强度排序 VM ≥ 容器 > 内核沙箱 > 无。
+决策语义对齐：我们 sandbox 档"限制相同、区别只在是否自动批准"与 CC sandbox 两模式
+一致；CC 的"读全盘、写限工作区"口径是未来细化方向。
+
+**三个问题的业界实践映射**：
+
+1. 子代理结果同步：CC 前台阻塞/后台完成通知——与我们的 task-notification 注入同构
+   （v1.234 对齐已在 M1 前落地）；失败作为信息回报（非结果文本）+ 部分工作保留。
+   Anthropic 多智能体工程文的增量建议：子代理应把**完整输出写文件、只传轻量引用**
+   回主进程，防多级转述的保真损失（"game of telephone"）——直接支持我们 note_save/
+   文件交接路线，M3 D6 描述工程可把此写进 spawn_agent 用法指引。CC 已支持 Ctrl+B
+   把运行中任务转后台 + agent_id 恢复续聊，我们 v0 无取消/续聊——列为 M3+ 候选。
+2. 任务分派不合理：Anthropic 的委派提示四要素（目标/输出格式/工具指引/任务边界，
+   模糊指令导致重复工作）+ 按复杂度的规模律（简单 1、比较 2-4、复杂 10+ 子代理）+
+   防滥用护栏；主要纠错手段=父进程重派（lead creates replacement subagents）。
+   印证 M3 D6（把"何时派/怎么派"写进工具描述）与我们的配额=1（比业界更保守，
+   放宽与否由 diag_swe 数据决定）。
+3. 沙箱-宿主同步：业界（OpenHands #9029 workspace 挂载 bug）证实卷挂载路径同样有
+   边角案例；我们"同一物理目录"模式无同步层，残余风险=跨 OS 元数据 Quirk（9P mtime
+   精度等），与 FileStateRegistry 指纹过期强制重读机制互补（bash/沙箱副作用不更新
+   指纹 → edit 强制重读确认，已实现）。
+
+**WSL2 安装进展**（本机实测）：当前 shell 非管理员 → winget/MSIX 直装被拒；
+UAC 提权脚本安装成功（`wsl --version`/`--status` exit 0，DISM 启用 VMP 功能）；
+`HypervisorPresent=True` 证明 BIOS 虚拟化已开无需动。**待办：重启激活 VMP** →
+`wsl --install -d Ubuntu`（首次用户创建用 `ubuntu install --root` 免交互）→
+sandbox 真跑冒烟。发行版注册在 VMP 激活前静默不生效（实测两次复现）。
+**新实现注意点**：`wsl --status` 在"包已装但 VMP 未激活"窗口也 exit 0——现有
+fail-fast 探测在此窗口会误判可用（实际执行报错，fail-closed at tool level，可接受
+但应改进）；WSL 真跑冒烟时把探测加深为有发行版后 `wsl --exec true` 验证。
