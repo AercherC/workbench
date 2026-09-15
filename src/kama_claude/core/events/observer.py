@@ -32,6 +32,7 @@ from kama_claude.core.bus.events import (
     ToolCallStartedEvent,
 )
 from kama_claude.core.events.bus import EventBus
+from kama_claude.core.tools.errors import is_control_outcome
 
 # 连续失败达到该次数时判定为 repeated_failure；再按该值的整数倍继续上报（见 Observer._on_failure）
 DEFAULT_REPEAT_THRESHOLD: int = 3
@@ -172,6 +173,11 @@ class Observer:
     # 重复失败检测：同工具 + 同错误类型 + 连续 >= threshold 次（按调用去重，见下方说明）
     def _on_failure(self, event: ToolCallFailedEvent) -> list[AgentObserverEvent]:
         state = self._state(event.run_id)
+        if is_control_outcome(event.error_class):
+            # 控制面拒绝不是执行失败；清掉连续链，但不制造 recovery_success。
+            state.fail_key = None
+            state.streak_ids = []
+            return []
         key = (event.tool_name, event.error_class)
         # 换了工具或换了错误类型，连续失败链即中断，重新计数
         if key != state.fail_key:

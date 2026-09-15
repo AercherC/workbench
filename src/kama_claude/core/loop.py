@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from kama_claude.core.actions.semantics import (
@@ -26,13 +28,15 @@ from kama_claude.core.context import ExecutionContext
 from kama_claude.core.events.bus import EventBus
 from kama_claude.core.llm.base import LLMProvider
 from kama_claude.core.llm.types import ToolCallBlock
+from kama_claude.core.run_state import ExecutionPhase, write_run_checkpoint
+from kama_claude.core.test_faults import crash_if
 from kama_claude.core.tools.base import ToolResult
+from kama_claude.core.tools.errors import is_control_outcome
 from kama_claude.core.tools.invocation import invoke_tool
 from kama_claude.core.tools.registry import ToolRegistry
 
 if TYPE_CHECKING:
     from kama_claude.core.actions.tracker import ActionSemanticsTracker
-    from kama_claude.core.checkpoints import CheckpointCommitter
     from kama_claude.core.compact.compactor import Compactor
     from kama_claude.core.loop_guard import RepetitionGuard
     from kama_claude.core.permissions.manager import PermissionManager
@@ -78,6 +82,8 @@ _SESSION_END_RITUAL = (
     "</system-reminder>"
 )
 
+_MAX_FACTS_PER_KIND = 16
+
 
 # 判定能否并入相邻并行段：只有语义层画像为 READ+NONE 的纯读调用满足；
 # bash 黑盒（POSSIBLE）、结构化写（DEFINITE）、规划/未知工具一律保持串行
@@ -109,7 +115,9 @@ class AgentLoop:
         task_registry: BackgroundTaskRegistry | None = None,
         loop_guard: RepetitionGuard | None = None,
         session_end_ritual: bool = False,
-        checkpoint_committer: CheckpointCommitter | None = None,
+        workspace: Path | None = None,
+        checkpoint_path: Path | None = None,
+        tool_whitelist: list[str] | None = None,
     ) -> None:
         self._provider = provider
         self._registry = registry
@@ -136,14 +144,28 @@ class AgentLoop:
         # 与 A2 同一 end_turn 分支、同一 run 最多一次、同样受剩余步数护栏约束
         self._session_end_ritual = session_end_ritual
         self._end_ritual_fired = False
-        # git checkpoints（D3）：写后验证通过的步骤上触发里程碑 commit；
-        # None（开关关闭/子代理）时零开销零行为差异
-        self._checkpoint_committer = checkpoint_committer
+        # workspace 传给权限层，避免把会话 workspace 内的绝对路径误判为越界。
+        self._workspace = workspace
+        # run_state.json 在审批前和每个工具结果后落盘，支持 Core 重启接管。
+        self._checkpoint_path = checkpoint_path
+        # skill 的工具白名单随检查点保存，恢复时不能意外扩大能力边界。
+        self._tool_whitelist = list(tool_whitelist) if tool_whitelist is not None else None
+        # 仅在本 run 内保留有限事实，供最后几轮回答核对真实工具结果。
+        self._finalization_facts: dict[str, list[str]] = {
+            "successful_mutations": [],
+            "failed_actions": [],
+            "denied_actions": [],
+            "verification": [],
+        }
+        self._facts_revision = 0
+        self._facts_injected_revision = -1
 
     # 驱动 plan→act→observe 循环直到上下文终止；CancelledError 向上传播
     async def run(self, context: ExecutionContext) -> None:
         while not context.is_done():
             context.step += 1
+            # 保留最后一个 step 作为纯文本收尾；前一轮仍可完成最后一个必要工具动作。
+            final_turn = context.step >= context.max_steps
             await self._bus.publish(
                 StepStartedEvent(run_id=context.run_id, step=context.step, ts=_now())
             )
@@ -156,7 +178,8 @@ class AgentLoop:
             try:
                 response = await self._provider.chat(
                     messages=context.messages,
-                    tool_schemas=self._registry.tool_schemas(),
+                    # Provider 未统一暴露 tool_choice 时，空 registry 是等价的最后一轮禁用工具。
+                    tool_schemas=[] if final_turn else self._registry.tool_schemas(),
                     bus=self._bus,
                     run_id=context.run_id,
                     step=context.step,
@@ -185,16 +208,34 @@ class AgentLoop:
 
             # [act] execute each requested tool; errors become tool results so loop continues
             if response.stop_reason == "tool_use":
-                write_ok, verified_after, doom_note = await self._execute_tool_calls(
-                    context, response.tool_calls
-                )
-                # 写后验证提醒（act/verify 闭环）：本步有成功的结构化写且其后没有成功验证时，
-                # 向 tool_result 消息尾部注入一次提醒；验证口径复用语义层 is_verification
-                if self._verify_reminder and write_ok and not verified_after:
-                    context.append_step_note(_VERIFY_REMINDER)
-                # doom-loop L1 提醒：与写后提醒同路径注入（所有工具结果回填完毕后落尾）
-                if doom_note is not None:
-                    context.append_step_note(doom_note)
+                if final_turn:
+                    # 最后一轮不执行模型仍生成的工具请求，先补齐消息结构再直接收尾。
+                    for tc in response.tool_calls:
+                        context.add_tool_result(
+                            tc.id,
+                            "Tool call skipped because this is the final turn; summarize instead.",
+                            is_error=True,
+                        )
+                else:
+                    self._persist_checkpoint(
+                        context,
+                        response.tool_calls,
+                        phase="tool_calls",
+                        execution_phase=ExecutionPhase.WAITING_PERMISSION,
+                    )
+                    crash_if("after_waiting_permission_saved")
+                    write_ok, verified_after, doom_note = await self._execute_tool_calls(
+                        context, response.tool_calls
+                    )
+                    # 写后验证提醒（act/verify 闭环）：本步有成功的结构化写且其后没有成功验证时，
+                    # 向 tool_result 消息尾部注入一次提醒；验证口径复用语义层 is_verification
+                    if self._verify_reminder and write_ok and not verified_after:
+                        context.append_step_note(_VERIFY_REMINDER)
+                    # 最后几轮才注入事实清单，避免把运行记录变成每步都重复的上下文噪音。
+                    self._inject_finalization_facts(context)
+                    # doom-loop L1 提醒：与写后提醒同路径注入（所有工具结果回填完毕后落尾）
+                    if doom_note is not None:
+                        context.append_step_note(doom_note)
             elif response.stop_reason == "max_tokens" and response.tool_calls:
                 # Output token limit hit mid-tool-call; input is incomplete.
                 # Add synthetic error results so the conversation stays balanced.
@@ -207,8 +248,15 @@ class AgentLoop:
                         is_error=True,
                     )
 
+            # 最后一轮无论模型 stop_reason 如何都只生成文本收尾，不再进入工具循环。
+            if final_turn:
+                context.result = response.text or (
+                    "Final turn reached. No further tool calls were executed; "
+                    "summarize verified work and state any remaining work."
+                )
+                context.mark_success()
             # Termination check — end_turn wins over max_steps if both hit on same step
-            if response.stop_reason == "end_turn":
+            elif response.stop_reason == "end_turn":
                 # 终止分支语义记录调用点（Recovery 未来在此消费 mutated_without_verify 做
                 # A2 实时判定；Phase 3 仅记录触达事实，不产生任何行为差异）。
                 if self._semantics_tracker is not None:
@@ -287,6 +335,59 @@ class AgentLoop:
                 StepFinishedEvent(run_id=context.run_id, step=context.step, ts=_now())
             )
 
+            self._persist_checkpoint(context, [], phase="step_finished")
+
+    # 从持久化的同一步 tool_use 继续执行，不重新调用 LLM 重建请求
+    async def resume_pending(
+        self,
+        context: ExecutionContext,
+        pending_tool_calls: list[ToolCallBlock],
+    ) -> None:
+        """先执行 checkpoint 中未完成的工具，再进入正常模型循环。"""
+        if pending_tool_calls:
+            write_ok, verified_after, doom_note = await self._execute_tool_calls(
+                context, pending_tool_calls
+            )
+            if self._verify_reminder and write_ok and not verified_after:
+                context.append_step_note(_VERIFY_REMINDER)
+            if doom_note is not None:
+                context.append_step_note(doom_note)
+            if context.is_done():
+                return
+            await self._bus.publish(
+                StepFinishedEvent(run_id=context.run_id, step=context.step, ts=_now())
+            )
+            self._persist_checkpoint(context, [], phase="step_finished")
+        await self.run(context)
+
+    # 把 run 上下文和未完成工具写入检查点；未启用持久化时完全跳过
+    def _persist_checkpoint(
+        self,
+        context: ExecutionContext,
+        pending_tool_calls: list[ToolCallBlock],
+        *,
+        phase: str,
+        execution_phase: ExecutionPhase | str | None = None,
+        execution_result: dict[str, object] | None = None,
+        permission_decision: str | None = None,
+    ) -> None:
+        """原子保存恢复所需状态，写盘失败不改变当前 run 的内存行为。"""
+        if self._checkpoint_path is None:
+            return
+        try:
+            write_run_checkpoint(
+                self._checkpoint_path,
+                context,
+                pending_tool_calls,
+                phase=phase,
+                execution_phase=execution_phase,
+                execution_result=execution_result,
+                permission_decision=permission_decision,
+                tool_whitelist=self._tool_whitelist,
+            )
+        except OSError:
+            log.exception("cannot persist run checkpoint path=%s", self._checkpoint_path)
+
     # 把已完成未消费的后台子代理任务渲染为 <task-notification> 注入消息尾部；
     # drain 一次性语义保证同任务只通知一次，结果文本与 tool_result 同口径截断
     def _drain_subagent_notifications(self, context: ExecutionContext) -> None:
@@ -308,9 +409,77 @@ class AgentLoop:
             "<system-reminder>\n" + "\n".join(blocks) + "\n</system-reminder>"
         )
 
+    # 生成不含完整参数的事实目标，避免最终提示泄露大段内容或敏感载荷
+    @staticmethod
+    def _fact_target(tc: ToolCallBlock) -> str:
+        raw = tc.input.get("path") or tc.input.get("command") or ""
+        target = " ".join(str(raw).split())
+        if len(target) > 120:
+            target = target[:117] + "..."
+        return f"{tc.name}{(': ' + target) if target else ''}"
+
+    # 在本 run 的有限事实清单中追加去重条目并递增注入版本
+    def _append_fact(self, kind: str, value: str) -> None:
+        facts = self._finalization_facts[kind]
+        if value in facts or len(facts) >= _MAX_FACTS_PER_KIND:
+            return
+        facts.append(value)
+        self._facts_revision += 1
+
+    # 根据真实工具结果记录成功写入、失败、控制拒绝和验证事实
+    def _record_finalization_fact(self, tc: ToolCallBlock, result: ToolResult) -> None:
+        target = self._fact_target(tc)
+        if result.is_error:
+            if is_control_outcome(result.error_type):
+                self._append_fact(
+                    "denied_actions", f"{target}: {result.error_type or 'control_denied'}"
+                )
+            else:
+                self._append_fact(
+                    "failed_actions", f"{target}: {result.error_type or 'runtime_error'}"
+                )
+            return
+        profile = profile_action(tc.name, dict(tc.input))
+        if profile.workspace_effect is WorkspaceEffect.DEFINITE:
+            self._append_fact("successful_mutations", target)
+        elif profile.is_verification:
+            self._append_fact("verification", target)
+
+    # 在预算接近耗尽时把本 run 事实注入上下文，要求最终回答与真实结果一致
+    def _inject_finalization_facts(self, context: ExecutionContext) -> None:
+        remaining = max(0, context.max_steps - context.step)
+        if remaining > 3 or self._facts_revision == self._facts_injected_revision:
+            return
+        labels = (
+            ("Successful mutations", "successful_mutations"),
+            ("Denied/failed actions", "denied_actions"),
+            ("Execution failures", "failed_actions"),
+            ("Verification", "verification"),
+        )
+        lines = ["Runtime facts you must reconcile before answering:"]
+        has_facts = False
+        for title, key in labels:
+            values = self._finalization_facts[key]
+            if not values:
+                continue
+            has_facts = True
+            lines.append(f"{title}:")
+            lines.extend(f"- {value}" for value in values)
+        if not has_facts:
+            return
+        lines.append("Do not claim denied or failed actions occurred successfully.")
+        context.append_step_note("\n".join(lines))
+        self._facts_injected_revision = self._facts_revision
+
     # 单次工具调用：语义记录 started/finished（A1 挂载点）后执行并返回结果；
     # 不回填上下文、不抛异常（invoke_tool 已保证），取消信号除外
-    async def _run_call(self, context: ExecutionContext, tc: ToolCallBlock) -> ToolResult:
+    async def _run_call(
+        self,
+        context: ExecutionContext,
+        tc: ToolCallBlock,
+        *,
+        execution_phase_callback: Callable[[ExecutionPhase], Awaitable[None]] | None = None,
+    ) -> ToolResult:
         # tracker 为 None 时完全跳过语义记录
         if self._semantics_tracker is not None:
             self._semantics_tracker.on_tool_started(tc.name, dict(tc.input), tc.id)
@@ -318,6 +487,9 @@ class AgentLoop:
             self._registry, tc, self._bus, context.run_id,
             permission_manager=self._permission_manager,
             session_id=self._session_id,
+            workspace=self._workspace,
+            checkpoint_path=self._checkpoint_path,
+            execution_phase_callback=execution_phase_callback,
         )
         if self._semantics_tracker is not None:
             self._semantics_tracker.on_tool_finished(
@@ -327,6 +499,7 @@ class AgentLoop:
                     (result.error_type or "runtime_error") if result.is_error else None
                 ),
             )
+        self._record_finalization_fact(tc, result)
         return result
 
     # 执行本步全部工具调用：相邻只读段（语义层 READ+NONE）gather 并行、其余严格串行，
@@ -355,7 +528,11 @@ class AgentLoop:
         results: list[ToolResult] = []
         i = 0
         while i < len(tool_calls):
-            if self._parallel_reads and _parallel_safe(profiles[i]):
+            if (
+                self._parallel_reads
+                and self._checkpoint_path is None
+                and _parallel_safe(profiles[i])
+            ):
                 # 只并行"连续"的纯读段：段内无写/黑盒调用，任意完成次序都安全；
                 # 段外的写与读之间保持模型给定的先后，避免读写竞态
                 j = i + 1
@@ -368,7 +545,50 @@ class AgentLoop:
                 )
                 i = j
             else:
-                results.append(await self._run_call(context, tool_calls[i]))
+                current_calls = tool_calls[i:]
+
+                async def _save_phase(phase: ExecutionPhase) -> None:
+                    self._persist_checkpoint(
+                        context,
+                        current_calls,
+                        phase="tool_calls",
+                        execution_phase=phase,
+                    )
+
+                if self._checkpoint_path is not None:
+                    await _save_phase(ExecutionPhase.WAITING_PERMISSION)
+                result = await self._run_call(
+                    context,
+                    tool_calls[i],
+                    execution_phase_callback=(
+                        _save_phase if self._checkpoint_path is not None else None
+                    ),
+                )
+                results.append(result)
+                if self._checkpoint_path is not None:
+                    # 先保存结果再缩短 pending 列表，崩溃恢复可跳过已完成调用。
+                    context.add_tool_result(
+                        tool_calls[i].id,
+                        truncate_tool_output(result.content),
+                        is_error=result.is_error,
+                    )
+                    self._persist_checkpoint(
+                        context,
+                        current_calls,
+                        phase="tool_calls",
+                        execution_phase=ExecutionPhase.RESULT_SAVED,
+                        execution_result={
+                            "content": truncate_tool_output(result.content),
+                            "is_error": result.is_error,
+                            "error_type": result.error_type,
+                        },
+                    )
+                    crash_if("after_tool_result_saved")
+                    self._persist_checkpoint(
+                        context,
+                        tool_calls[i + 1 :],
+                        phase="tool_calls" if i + 1 < len(tool_calls) else "step_finished",
+                    )
                 i += 1
 
         write_ok = False
@@ -385,15 +605,11 @@ class AgentLoop:
         for tc, result in zip(tool_calls, results):
             # 超长工具输出在进入 messages 前按预算截断（8k 触发/4k 保留），
             # 与 session 读历史时的 truncate_tool_results 同口径
-            context.add_tool_result(
-                tc.id,
-                truncate_tool_output(result.content),
-                is_error=result.is_error,
-            )
-        # git checkpoints（D3）：本步出现"结构化写之后验证成功"（act/verify 闭环
-        # 收口点，即 A2 链路上的验证通过时刻）时触发里程碑 commit；纯验证步骤
-        # 也会触发，但工作树无变更时 checkpoint 内部静默跳过，无副作用
-        if verified_after and self._checkpoint_committer is not None:
-            await self._checkpoint_committer.commit_milestone(context.run_id, context.step)
+            if self._checkpoint_path is None:
+                context.add_tool_result(
+                    tc.id,
+                    truncate_tool_output(result.content),
+                    is_error=result.is_error,
+                )
         return write_ok, verified_after, doom_note
 

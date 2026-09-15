@@ -1,16 +1,15 @@
 """
-bash 沙箱执行载体（D1 sandbox 档）。
+bash 沙箱执行载体（实验性，暂未接入正式 runtime）。
 
 职责：为 bash 工具提供"执行落点在隔离环境"的载体抽象——v0 载体优先级：
 WSL2 发行版（Windows 宿主）→ Docker 容器。文件工具仍在宿主进程内跑，
 workspace 通过 WSL 自动挂载（/mnt/<盘>/...）或 Docker 卷挂载保持一致。
-架构位置：位于工具能力层，由 runner 装配注入 BashTool，daemon 启动时可用性校验。
+架构位置：位于工具能力层，仅供显式构造 BashTool 的实验和后续评估使用；正式
+AgentRunner 不再从 permission 配置装配该载体。
 
 安全边界（与设计文档一致）：
-- sandbox 档的权限决策与 auto 档相同（ASK 自动放行、deny 全档硬生效）；
-  沙箱改变的是 bash 的执行落点，不是权限判定；
-- 载体不可用时 fail-fast（daemon 启动即退出）——安全档位静默降级为
-  非沙箱执行是安全谎言，绝不允许；
+- 显式构造的 sandbox BashTool 仍在载体不可用时 fail-fast，禁止静默降级；
+- 当前不提供 sandbox 权限模式承诺；文件工具与工具组合的完整边界待后续 E2E 评估；
 - 沙箱是独立 OS 环境，不是完备 jail：v0 边界与 CC 口径一致——降低风险，
   不承诺绝对隔离。
 """
@@ -29,29 +28,42 @@ _CHILD_CREATION_FLAGS = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" e
 
 @dataclass
 class SandboxSpec:
-    """沙箱载体配置（来自 [permission] 段）。"""
+    """实验性沙箱载体配置，不属于正式 [permission] 配置。"""
 
     carrier: str = "auto"          # "auto" | "wsl" | "docker"
     wsl_distro: str | None = None  # WSL 发行版名；None 用默认发行版
     docker_image: str | None = None  # Docker 镜像；None 用内置默认
 
 
-# 生成 WSL2 载体的执行 argv：wsl.exe [-d <distro>] --cd <workspace> bash -c <command>
-# --cd 接受 Windows 路径，WSL 自动映射到 /mnt/...，模型看到的相对路径语义不变
-def wsl_command_args(command: str, workspace: Path | None, distro: str | None) -> list[str]:
+# 生成 WSL2 载体的执行 argv：wsl.exe [-d <distro>] --cd <cwd> bash -c <command>
+# --cd 接受 Windows 路径，WSL 自动映射到 /mnt/...，模型看到的相对路径语义不变。
+def wsl_command_args(
+    command: str,
+    workspace: Path | None,
+    distro: str | None,
+    *,
+    cwd: Path | None = None,
+) -> list[str]:
+    """生成 WSL 命令；cwd 缺省时保持原有 workspace 根目录语义。"""
     args = ["wsl.exe"]
     if distro:
         args += ["-d", distro]
-    if workspace is not None:
-        args += ["--cd", str(workspace)]
+    execution_cwd = cwd or workspace
+    if execution_cwd is not None:
+        args += ["--cd", str(execution_cwd)]
     args += ["bash", "-c", command]
     return args
 
 
-# 生成 Docker 载体的执行 argv：docker run --rm -v <ws>:<mount> -w <mount> <image> bash -c <cmd>
+# 生成 Docker 载体的执行 argv：docker run --rm -v <ws>:<mount> -w <cwd> <image> bash -c <cmd>
 def docker_command_args(
-    command: str, workspace: Path | None, image: str
+    command: str,
+    workspace: Path | None,
+    image: str,
+    *,
+    cwd: Path | None = None,
 ) -> list[str]:
+    """生成 Docker 命令；cwd 位于 workspace 内时映射为容器内相对路径。"""
     mount = "/workspace"
     args = ["docker", "run", "--rm"]
     if workspace is not None:
@@ -60,6 +72,13 @@ def docker_command_args(
         if len(win) >= 2 and win[1] == ":":
             win = "//" + win[0].lower() + win[2:].replace("\\", "/")
         args += ["-v", f"{win}:{mount}", "-w", mount]
+        if cwd is not None:
+            try:
+                relative = cwd.resolve().relative_to(workspace.resolve())
+            except (OSError, ValueError):
+                relative = Path()
+            if relative != Path():
+                args[-1] = f"{mount}/{relative.as_posix()}"
     args += [image, "bash", "-c", command]
     return args
 
@@ -141,11 +160,17 @@ def ensure_sandbox_available(spec: SandboxSpec) -> str:
 
 # 用解析出的载体执行 bash 命令：返回完整 argv 列表
 def sandbox_command_args(
-    carrier: str, spec: SandboxSpec, command: str, workspace: Path | None
+    carrier: str,
+    spec: SandboxSpec,
+    command: str,
+    workspace: Path | None,
+    *,
+    cwd: Path | None = None,
 ) -> list[str]:
+    """把宿主 workspace 与结构化 cwd 映射到选定的 sandbox 载体。"""
     if carrier == "wsl":
-        return wsl_command_args(command, workspace, spec.wsl_distro)
+        return wsl_command_args(command, workspace, spec.wsl_distro, cwd=cwd)
     if carrier == "docker":
         image = spec.docker_image or "debian:stable-slim"
-        return docker_command_args(command, workspace, image)
+        return docker_command_args(command, workspace, image, cwd=cwd)
     raise ValueError(f"unknown sandbox carrier: {carrier!r}")

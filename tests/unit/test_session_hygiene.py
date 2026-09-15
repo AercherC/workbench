@@ -15,9 +15,10 @@ from typing import Any
 import pytest
 
 from kama_claude.cli.commands.sessions import cmd_sessions_list, cmd_sessions_prune
+from kama_claude.core.bus.envelope import HandlerError
 from kama_claude.core.config import KamaConfig
 from kama_claude.core.events.bus import EventBus
-from kama_claude.core.session.manager import SessionManager
+from kama_claude.core.session.manager import SESSION_BUSY, SessionManager
 from kama_claude.core.session.model import Session
 from kama_claude.core.session.store import SessionStore
 
@@ -55,8 +56,43 @@ class _FakeRunner:
         return None
 
 
-def _manager(store: SessionStore) -> SessionManager:
-    return SessionManager(store, lambda: _FakeRunner(), EventBus())  # type: ignore[arg-type]
+def _manager(
+    store: SessionStore,
+    pending_permission_checker: Any = None,
+) -> SessionManager:
+    return SessionManager(
+        store,
+        lambda: _FakeRunner(),
+        EventBus(),
+        pending_permission_checker=pending_permission_checker,
+    )  # type: ignore[arg-type]
+
+
+# 功能：Core 重启后仍有 pending permission 时，恢复的 session 不接受新的用户消息
+# 设计：checker 模拟从磁盘重载的审批快照，分别验证 IPC 前置检查和 manager 内部检查都不改写 thread
+@pytest.mark.asyncio
+async def test_resumed_session_is_busy_while_permission_recovery_is_pending(
+    tmp_path: Path,
+) -> None:
+    store = SessionStore(tmp_path)
+    session = _session("sess-pending")
+    store.write_meta(session)
+    _write_thread(tmp_path, session.id, [_msg("user", "原始请求")])
+    manager = _manager(
+        store,
+        pending_permission_checker=lambda sid: sid == session.id,
+    )
+
+    await manager.resume(session.id)
+
+    with pytest.raises(HandlerError) as preflight:
+        manager.ensure_message_available(session.id)
+    assert preflight.value.code == SESSION_BUSY
+
+    with pytest.raises(HandlerError) as send_error:
+        await manager.send_message(session.id, "不应插入的新消息")
+    assert send_error.value.code == SESSION_BUSY
+    assert store.read_messages(session.id) == [{"role": "user", "content": "原始请求"}]
 
 
 # --- 1. 历史列表只看"有没有真的聊过" ---------------------------------------

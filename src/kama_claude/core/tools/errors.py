@@ -12,3 +12,22 @@ from __future__ import annotations
 class RateLimitedError(Exception):
     """Raised by a tool when the upstream service is rate-limiting the request."""
 
+
+# 权限和策略控制结果不属于工具执行失败，不应进入恢复失败链
+CONTROL_OUTCOME_ERROR_CLASSES = frozenset(
+    {
+        "permission_denied",
+        "permission_timeout",
+        "permission_cancelled",
+        "permission_interrupted",
+        "policy_denied",
+        "user_cancelled",
+        "workspace_boundary",
+    }
+)
+
+
+# 判断错误是否表示控制面拒绝而非执行面失败
+def is_control_outcome(error_type: str | None) -> bool:
+    return error_type in CONTROL_OUTCOME_ERROR_CLASSES
+

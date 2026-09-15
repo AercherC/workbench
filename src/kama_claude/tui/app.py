@@ -20,6 +20,7 @@ from textual.widget import Widget
 from textual.widgets import Label, Static, TextArea
 
 from kama_claude.core.config import KamaConfig
+from kama_claude.core.permissions.policy import PermissionMode
 from kama_claude.core.skills.loader import SkillLoader
 from kama_claude.core.transport.socket_client import IpcError, SocketClient
 
@@ -184,16 +185,12 @@ class PermissionSelect(Static):
     """
 
     _CHOICES: tuple[tuple[str, str, str], ...] = (
-        ("allow_once",   "Allow once",   "y / 1"),
-        ("always_allow", "Always allow", "a / 2"),
-        ("deny_once",    "Deny",         "n / 3"),
-        ("always_deny",  "Always deny",  "d / 4"),
+        ("allow_once", "允许本次", "y / 1"),
+        ("deny_once",  "拒绝本次", "n / 2"),
     )
     _KEY_MAP: dict[str, str] = {
         "y": "allow_once",  "1": "allow_once",
-        "a": "always_allow","2": "always_allow",
-        "n": "deny_once",   "3": "deny_once",
-        "d": "always_deny", "4": "always_deny",
+        "n": "deny_once",   "2": "deny_once",
     }
 
     # 用户作出权限决策时发布，携带工具 ID 和决策字符串
@@ -280,7 +277,7 @@ def _extract_text(content: Any) -> str:
 
 
 class SessionPicker(Static):
-    """历史会话选择器：↑↓ 移动高亮，Enter 恢复，r 续跑（Context Reset），Esc/n 新建。"""
+    """历史会话选择器：↑↓ 移动高亮，Enter 恢复，Esc/n 新建。"""
 
     can_focus = True
 
@@ -296,15 +293,13 @@ class SessionPicker(Static):
     _NEW = "\x00new"
     _MAX_ITEMS = 20
 
-    # 用户做出选择时发布；session_id 为 None 表示新建会话；
-    # reset=True 表示对该会话发起 Context Reset 续跑（agent.resume）而非普通恢复
+    # 用户做出选择时发布；session_id 为 None 表示新建会话
     class Selected(Message):
         def __init__(
-            self, picker: SessionPicker, session_id: str | None, *, reset: bool = False
+            self, picker: SessionPicker, session_id: str | None
         ) -> None:
             self.picker = picker
             self.session_id = session_id
-            self.reset = reset
             super().__init__()
 
     # 初始化：选项首项为"新建会话"，其余为最近更新的历史会话
@@ -339,7 +334,7 @@ class SessionPicker(Static):
                 lines.append(f"    {title}{ts_part}")
         return "\n".join(lines)
 
-    # 方向键移动、Enter 确认、r 续跑、Esc/n 新建
+    # 方向键移动、Enter 确认、Esc/n 新建
     def on_key(self, event: events.Key) -> None:
         key = event.key
         if key in ("up", "k"):
@@ -351,9 +346,6 @@ class SessionPicker(Static):
         elif key == "enter":
             event.stop()
             self.confirm()
-        elif key == "r":
-            event.stop()
-            self.resume_reset()
         elif key in ("escape", "n"):
             event.stop()
             self.choose_new()
@@ -371,15 +363,6 @@ class SessionPicker(Static):
             return
         sid = self._options[self._cursor][0]
         self.post_message(self.Selected(self, None if sid == self._NEW else sid))
-
-    # 对当前高亮会话发起 Context Reset 续跑；"新建会话"项上无效
-    def resume_reset(self) -> None:
-        if not self._options:
-            return
-        sid = self._options[self._cursor][0]
-        if sid == self._NEW:
-            return
-        self.post_message(self.Selected(self, sid, reset=True))
 
     # 放弃恢复，直接开新会话
     def choose_new(self) -> None:
@@ -468,10 +451,11 @@ class PermissionBlock(Static):
 
     _LABEL_MAP: dict[str, str] = {
         "allow_once":   "allowed (once)",
-        "always_allow": "always allowed",
         "deny_once":    "denied",
-        "always_deny":  "always denied",
         "timeout":      "⏱ timed out",
+        "policy":       "blocked by policy",
+        "cancelled":    "cancelled",
+        "interrupted":  "interrupted",
     }
     LABEL_MAP = _LABEL_MAP
 
@@ -499,7 +483,7 @@ class PermissionBlock(Static):
         if self._resolved:
             return
         self._resolved = True
-        allowed = decision in ("allow_once", "always_allow")
+        allowed = decision == "allow_once"
         icon = "[bold green]✓[/bold green]" if allowed else "[bold red]✗[/bold red]"
         label = self._LABEL_MAP.get(decision, decision)
         preview = f"  [dim]{self._param_preview}[/dim]" if self._param_preview else ""
@@ -689,6 +673,7 @@ class KamaTuiApp(App[None]):
         Binding("ctrl+c", "quit", "quit", priority=True),
         Binding("ctrl+q", "quit", "quit", priority=True),
         Binding("ctrl+r", "rewind", "rewind", priority=True),
+        Binding("f2", "toggle_permission_mode", "permission mode", priority=True),
     ]
     CSS = """
     Screen { background: $background; }
@@ -739,9 +724,13 @@ class KamaTuiApp(App[None]):
         self._current_llm: LLMStreamBlock | None = None
         self._pending_tool_blocks: dict[str, ToolCallBlock] = {}
         self._pending_permission_blocks: dict[str, PermissionBlock] = {}
+        self._permission_selects: dict[str, PermissionSelect] = {}
+        self._permission_responding: set[str] = set()
         self._session_id: str | None = None
+        self._permission_mode = PermissionMode.ASK
+        self._full_access_notice_shown = False
         self._session_picker: SessionPicker | None = None
-        self._session_pick_future: asyncio.Future[tuple[str | None, bool]] | None = None
+        self._session_pick_future: asyncio.Future[str | None] | None = None
         self._checkpoint_pick_future: asyncio.Future[str | None] | None = None
         self._busy = False
         self._activity: tuple[str, str] | None = None  # 当前 Agent 活动状态 (kind, message)
@@ -877,10 +866,55 @@ class KamaTuiApp(App[None]):
                 log.warning("failed to close session on quit", exc_info=True)
         self.exit()
 
+    # F2 在当前 session 中循环切换 Ask 与 Full Access，不受 run/pending 输入锁影响
+    async def action_toggle_permission_mode(self) -> None:
+        """切换当前 session 的权限模式并让 Core 返回实际值。"""
+        if self._client is None or self._session_id is None:
+            self._append(
+                Static("[yellow]未连接会话，无法切换权限模式[/yellow]", classes="log-line")
+            )
+            return
+        target = (
+            PermissionMode.FULL_ACCESS
+            if self._permission_mode == PermissionMode.ASK
+            else PermissionMode.ASK
+        )
+        await self._set_permission_mode(target)
+
     # 将输入框提交内容发送给当前 chat session；用 worker 发送，避免 await 阻塞 App 消息泵
     async def on_chat_text_area_submitted(self, event: ChatTextArea.Submitted) -> None:
         content = event.value.strip()
         if not content:
+            return
+        if content == "/mode" or content.startswith("/mode "):
+            event.text_area.text = ""
+            parts = content.split()
+            if len(parts) == 1:
+                if self._client is not None and self._session_id is not None:
+                    await self._refresh_permission_mode(self._client, announce=True)
+                else:
+                    self._append(Static("当前权限模式：ASK · 询问模式", classes="log-line"))
+                return
+            aliases = {
+                "ask": PermissionMode.ASK,
+                "full": PermissionMode.FULL_ACCESS,
+                "full-access": PermissionMode.FULL_ACCESS,
+                "full_access": PermissionMode.FULL_ACCESS,
+            }
+            mode = aliases.get(parts[1].lower())
+            if mode is None:
+                self._append(
+                    Static(
+                        "[yellow]用法：/mode、/mode ask 或 /mode full[/yellow]",
+                        classes="log-line",
+                    )
+                )
+            elif self._client is None or self._session_id is None:
+                self._append(
+                    Static("[yellow]未连接会话，无法切换权限模式[/yellow]", classes="log-line")
+                )
+            else:
+                await self._set_permission_mode(mode)
             return
         # 检测 /compact 指令
         if content == "/compact":
@@ -900,6 +934,63 @@ class KamaTuiApp(App[None]):
         self._append(Static(f"[bold]>[/bold] {content}", classes="user-turn"))
         self._update_header("running")
         self.run_worker(self._do_send_message(content), name="send_message", exclusive=False)
+
+    # 向 Core 读取当前 session 模式，重连和切换会话不依赖 TUI 本地缓存
+    async def _refresh_permission_mode(
+        self, client: SocketClient, *, announce: bool = False
+    ) -> None:
+        """同步模式徽标；读取失败时保留上一次显示并记录日志。"""
+        if self._session_id is None:
+            return
+        try:
+            result = await client.send_command(
+                "permission.mode.get", {"session_id": self._session_id}
+            )
+            self._permission_mode = PermissionMode(str(result.get("mode", PermissionMode.ASK)))
+            self._update_header(self._state)
+            if announce:
+                self._append(
+                    Static(
+                        f"当前权限模式：{self._permission_mode_label()}",
+                        classes="log-line",
+                    )
+                )
+        except (IpcError, RuntimeError, OSError, ValueError) as exc:
+            log.warning("permission.mode.get failed session_id=%s: %s", self._session_id, exc)
+
+    # 向 Core 设置 session 模式并显示行为提示；不会触碰已有审批 Future
+    async def _set_permission_mode(self, mode: PermissionMode) -> None:
+        """设置模式后立即刷新标题栏，Full Access 首次启用时给出一次提示。"""
+        assert self._client is not None
+        assert self._session_id is not None
+        try:
+            result = await self._client.send_command(
+                "permission.mode.set",
+                {"session_id": self._session_id, "mode": mode.value},
+            )
+            self._permission_mode = PermissionMode(str(result.get("mode", mode.value)))
+        except (IpcError, RuntimeError, OSError, ValueError) as exc:
+            self._append(Static(f"[yellow]权限模式切换失败：{exc}[/yellow]", classes="log-line"))
+            return
+        self._update_header(self._state)
+        if self._permission_mode == PermissionMode.FULL_ACCESS:
+            if self._full_access_notice_shown:
+                return
+            self._append(
+                Static(
+                    "[bold yellow]完全访问已启用[/bold yellow]。普通工具调用将不再询问；"
+                    "基线危险操作仍会被拒绝。",
+                    classes="log-line",
+                )
+            )
+            self._full_access_notice_shown = True
+        else:
+            self._append(
+                Static(
+                    "权限模式已切换为 ASK · 询问模式。需要审批的工具调用将等待你的确认。",
+                    classes="log-line",
+                )
+            )
 
     # 在 worker 中执行手动压缩命令，完成后显示结果横幅
     async def _do_compact(self) -> None:
@@ -941,33 +1032,89 @@ class KamaTuiApp(App[None]):
             self._update_header("ready")
             self._append(Static(f"[red]send error: {e}[/red]", classes="log-line"))
 
-    # 处理内联审批控件的用户决策：发送 IPC 响应并恢复输入框
+    # 处理内联审批控件的用户决策：先等 Core ack，再收起同一请求控件
     async def on_permission_select_decided(self, msg: PermissionSelect.Decided) -> None:
         tool_use_id = msg.tool_use_id
         decision = msg.decision
         log.info("permission decided tool_use_id=%s decision=%s", tool_use_id, decision)
+        if tool_use_id in self._permission_responding:
+            return
+        self._permission_responding.add(tool_use_id)
         try:
-            msg.widget.remove()
-            perm_block = self._pending_permission_blocks.pop(tool_use_id, None)
-            if perm_block is not None:
-                perm_block._resolve(decision)
-            if self._client is not None:
-                try:
-                    await self._client.send_command(
-                        "permission.respond",
-                        {"tool_use_id": tool_use_id, "decision": decision},
+            if self._client is None:
+                self._append(
+                    Static(
+                        "[yellow]permission reply queued: disconnected[/yellow]",
+                        classes="log-line",
                     )
-                except (IpcError, RuntimeError, OSError):
-                    pass
-            if not self._pending_permission_blocks:
-                p = self._prompt()
-                if p is not None:
-                    p.disabled = False
-                    p.read_only = False
-                    p.border_title = "type a message — enter to send, ⌘/⇧/⌥+enter for newline"
-                    p.focus()
+                )
+                return
+            ack = await self._client.send_command(
+                "permission.respond",
+                {"tool_use_id": tool_use_id, "decision": decision},
+            )
+            status = str(ack.get("status", ""))
+            if status in ("accepted", "duplicate"):
+                self._finish_permission_control(
+                    tool_use_id,
+                    str(ack.get("decision") or decision),
+                )
+            elif status == "expired":
+                self._finish_permission_control(tool_use_id, "timeout")
+                self._append(
+                    Static("[yellow]permission reply expired[/yellow]", classes="log-line")
+                )
+            else:
+                self._append(
+                    Static(
+                        "[yellow]permission reply not accepted: "
+                        f"{ack.get('message', status)}[/yellow]",
+                        classes="log-line",
+                    )
+                )
+        except (IpcError, RuntimeError, OSError) as exc:
+            self._append(
+                Static(f"[yellow]permission reply failed: {exc}[/yellow]", classes="log-line")
+            )
         except Exception:
             log.exception("on_permission_select_decided failed tool_use_id=%s", tool_use_id)
+        finally:
+            self._permission_responding.discard(tool_use_id)
+
+    # Core ack 成功后收起对应控件；事件晚到或重复到达时保持幂等
+    def _finish_permission_control(self, tool_use_id: str, decision: str) -> None:
+        """移除指定审批选择框并把日志摘要改成明确终态。"""
+        select = self._permission_selects.pop(tool_use_id, None)
+        if select is not None:
+            try:
+                select.remove()
+            except Exception:
+                log.debug("permission select already detached id=%s", tool_use_id, exc_info=True)
+        perm_block = self._pending_permission_blocks.pop(tool_use_id, None)
+        if perm_block is not None:
+            perm_block._resolve(decision)
+        self._set_prompt_for_permission_state()
+
+    # 根据审批控件数量更新输入框；pending 时禁止发送新用户消息
+    def _set_prompt_for_permission_state(self) -> None:
+        """保持 busy 与审批 pending 的 UI 状态一致。"""
+        prompt = self._prompt()
+        if prompt is None:
+            return
+        if self._pending_permission_blocks:
+            prompt.disabled = True
+            prompt.read_only = False
+            prompt.border_title = "permission required"
+            return
+        if self._busy:
+            prompt.disabled = True
+            prompt.read_only = False
+            prompt.border_title = "agent is working..."
+            return
+        prompt.disabled = False
+        prompt.read_only = False
+        prompt.border_title = "type a message — enter to send, ⌘/⇧/⌥+enter for newline"
+        prompt.focus()
 
     # 向日志视图追加一个 widget 并滚动到底部
     def _append(self, widget: Widget) -> None:
@@ -1005,6 +1152,13 @@ class KamaTuiApp(App[None]):
             color = "dim"
         return f"[{color}]{label} {bar}[/{color}]"
 
+    # 生成标题栏中的高可见权限模式名称
+    def _permission_mode_label(self) -> str:
+        """返回用户能直接理解的 Ask/Full Access 双档名称。"""
+        if self._permission_mode == PermissionMode.FULL_ACCESS:
+            return "FULL ACCESS · 完全访问"
+        return "ASK · 询问模式"
+
     # 根据连接和运行状态刷新顶部标题（含忙碌 spinner 与常驻上下文余量条）
     def _update_header(self, state: str) -> None:
         self._state = state
@@ -1033,7 +1187,9 @@ class KamaTuiApp(App[None]):
             activity = f"  [cyan]{escape(message)}[/cyan] [dim]({escape(kind)})[/dim]"
         header.update(
             f"[bold]KamaClaude[/bold]  [dim]{self._host}:{self._port}[/dim]"
-            f"{session}  [{color}]{spinner}{state}[/{color}]{activity}{ctx}"
+            f"{session}  [{color}]{spinner}{state}[/{color}]  "
+            f"[bold magenta]{self._permission_mode_label()}[/bold magenta]"
+            f"{activity}{ctx}"
         )
 
     # 记录当前 Agent 活动状态并刷新标题；status=idle 时清空，避免留下过期阶段
@@ -1093,12 +1249,9 @@ class KamaTuiApp(App[None]):
                     params["replay_from_run"] = self._replay_run_id
                 await client.send_command("event.subscribe", params)
                 await self._attach_session(client)
-                prompt = self._prompt()
-                if prompt is not None:
-                    prompt.disabled = False
-                    prompt.read_only = False
-                    prompt.border_title = "type a message — enter to send, ⌘/⇧/⌥+enter for newline"
-                    prompt.focus()
+                await self._refresh_permission_mode(client)
+                await self._restore_pending_permissions(client)
+                self._set_prompt_for_permission_state()
                 self._update_header("ready")
                 await loop_task
             except IpcError as e:
@@ -1121,48 +1274,44 @@ class KamaTuiApp(App[None]):
             await asyncio.sleep(2)
 
     # 连接建立后确定本次使用的会话：首次连接让用户在历史会话里选，重连则沿用当前会话
+    async def _restore_pending_permissions(self, client: SocketClient) -> None:
+        """重连后查询 Core 快照，恢复尚未终结的同一批审批控件。"""
+        if self._session_id is None:
+            return
+        try:
+            result = await client.send_command(
+                "permission.pending", {"session_id": self._session_id}
+            )
+        except (IpcError, RuntimeError, OSError) as exc:
+            log.warning("permission.pending failed session_id=%s: %s", self._session_id, exc)
+            return
+        for raw in result.get("pending") or []:
+            if not isinstance(raw, dict):
+                continue
+            self._show_permission_request(raw)
+
+    # 将 permission.requested 事件或 pending 快照渲染为唯一的日志块和选择框
+    def _show_permission_request(self, event: dict[str, Any]) -> None:
+        """按 tool_use_id 去重，避免事件重放与查询恢复产生两个选择框。"""
+        tool_use_id = str(event.get("tool_use_id", ""))
+        if not tool_use_id or tool_use_id in self._pending_permission_blocks:
+            return
+        tool_name = str(event.get("tool_name", ""))
+        param_preview = str(event.get("param_preview", ""))
+        perm_block = PermissionBlock(tool_use_id, tool_name, param_preview)
+        self._pending_permission_blocks[tool_use_id] = perm_block
+        self._append(perm_block)
+        select = PermissionSelect(tool_use_id)
+        self._permission_selects[tool_use_id] = select
+        self._mount_permission_select(select)
+        self._set_prompt_for_permission_state()
+
     async def _attach_session(self, client: SocketClient) -> None:
         target: str | None = self._session_id
-        reset = False
         if target is None:
-            target, reset = await self._ask_session(client)
+            target = await self._ask_session(client)
 
         if target is not None:
-            # Context Reset 续跑（agent.resume）：harness 生成交接文档开新 run，
-            # 不回放全量旧消息；无可续跑 run 或 IPC 失败时回退到普通恢复
-            if reset:
-                try:
-                    result = await client.send_command(
-                        "agent.resume",
-                        {"session_id": target, "mode": "chat"},
-                    )
-                    if result.get("resumed"):
-                        new_sid = str(result.get("new_session_id") or "")
-                        self._session_id = new_sid
-                        log.info(
-                            "context-reset resume session_id=%s -> %s", target, new_sid
-                        )
-                        self._append(
-                            Static(
-                                f"[dim]Context Reset 续跑：新会话 {new_sid}[/dim]",
-                                classes="log-line",
-                            )
-                        )
-                        return
-                    self._append(
-                        Static(
-                            "[yellow]该会话没有可续跑的中断 run，已改为普通恢复[/yellow]",
-                            classes="log-line",
-                        )
-                    )
-                except IpcError as exc:
-                    log.warning("agent.resume failed session_id=%s: %s", target, exc)
-                    self._append(
-                        Static(
-                            f"[yellow]续跑失败，已改为普通恢复：{exc}[/yellow]",
-                            classes="log-line",
-                        )
-                    )
             try:
                 resumed = await client.send_command("session.resume", {"session_id": target})
                 self._session_id = str(resumed.get("session_id") or target)
@@ -1187,17 +1336,17 @@ class KamaTuiApp(App[None]):
         log.info("session created session_id=%s", self._session_id)
         self._append(Static(f"[dim]新会话 {self._session_id}[/dim]", classes="log-line"))
 
-    # 拉取历史会话并弹出选择器；无历史或用户选择新建时返回 (None, False)
-    async def _ask_session(self, client: SocketClient) -> tuple[str | None, bool]:
+    # 拉取历史会话并弹出选择器；无历史或用户选择新建时返回 None
+    async def _ask_session(self, client: SocketClient) -> str | None:
         try:
             listed = await client.send_command("session.list", {})
         except (IpcError, RuntimeError, OSError) as exc:
             log.warning("session.list failed: %s", exc)
-            return None, False
+            return None
 
         sessions = listed.get("sessions") or []
         if not sessions:
-            return None, False
+            return None
 
         picker = SessionPicker(list(sessions))
         self._session_picker = picker
@@ -1216,12 +1365,12 @@ class KamaTuiApp(App[None]):
     # SessionPicker 做出选择后，唤醒 _ask_session 中挂起的 Future
     def on_session_picker_selected(self, event: SessionPicker.Selected) -> None:
         log.info(
-            "session picker selected session_id=%s reset=%s",
-            event.session_id, event.reset,
+            "session picker selected session_id=%s",
+            event.session_id,
         )
         fut = self._session_pick_future
         if fut is not None and not fut.done():
-            fut.set_result((event.session_id, event.reset))
+            fut.set_result(event.session_id)
 
     def on_checkpoint_picker_selected(self, event: CheckpointPicker.Selected) -> None:
         log.info("checkpoint picker selected sha=%s", event.sha)
@@ -1253,7 +1402,7 @@ class KamaTuiApp(App[None]):
         if not checkpoints:
             self._append(
                 Static(
-                    "[dim]没有可用的 checkpoint（需要 [agent] auto_commit_checkpoints）[/dim]",
+                    "[dim]没有可用的 checkpoint（需先存在 kama checkpoint commit）[/dim]",
                     classes="log-line",
                 )
             )
@@ -1489,51 +1638,35 @@ class KamaTuiApp(App[None]):
             ))
 
         elif t == "permission.requested":
-            tool_use_id = str(event.get("tool_use_id", ""))
-            tool_name = str(event.get("tool_name", ""))
-            param_preview = str(event.get("param_preview", ""))
             try:
                 _focused_repr = repr(self.focused)
             except Exception:
                 _focused_repr = "?"
             log.info(
-                "permission.requested tool=%s id=%s  app.focused=%s",
-                tool_name, tool_use_id, _focused_repr,
+                "permission.requested tool=%s id=%s app.focused=%s",
+                event.get("tool_name", ""),
+                event.get("tool_use_id", ""),
+                _focused_repr,
             )
-            perm_block = PermissionBlock(tool_use_id, tool_name, param_preview)
-            self._pending_permission_blocks[tool_use_id] = perm_block
-            prompt = self._prompt()
-            if prompt is not None:
-                prompt.disabled = True
-                prompt.border_title = "permission required"
-            self._append(perm_block)
-            select = PermissionSelect(tool_use_id)
-            self._mount_permission_select(select)
-            log.debug(
-                "PermissionSelect mounted before #prompt  pending=%d",
-                len(self._pending_permission_blocks),
-            )
+            self._show_permission_request(event)
+
+        elif t == "permission.granted":
+            # 正常响应路径通常已由 permission.respond ack 收起；事件用于重连/迟到事件兜底。
+            tool_use_id = str(event.get("tool_use_id", ""))
+            if tool_use_id in self._pending_permission_blocks:
+                self._finish_permission_control(
+                    tool_use_id, str(event.get("decision", "allow_once"))
+                )
 
         elif t == "permission.denied":
-            # 处理超时或断连等非用户交互触发的 deny
-            # （用户主动 deny 已由 on_permission_select_decided 处理）
+            # 处理策略拒绝、超时、取消和断连等终态；用户 deny 的事件也保持幂等。
             tool_use_id = str(event.get("tool_use_id", ""))
             decision = str(event.get("decision", "denied"))
-            if tool_use_id in self._pending_permission_blocks:
-                perm_block = self._pending_permission_blocks.pop(tool_use_id)
-                perm_block._resolve(decision)
-                try:
-                    select = self.query_one(PermissionSelect)
-                    select.remove()
-                except Exception:
-                    pass
-                if not self._pending_permission_blocks:
-                    p = self._prompt()
-                    if p is not None:
-                        p.disabled = False
-                        p.read_only = False
-                        p.border_title = "type a message — enter to send, ⌘/⇧/⌥+enter for newline"
-                        p.focus()
+            reason = str(event.get("reason", ""))
+            self._finish_permission_control(
+                tool_use_id,
+                decision if reason in ("", "explicit") else reason,
+            )
 
         elif t == "log.line":
             level = event.get("level", "INFO")
@@ -1549,4 +1682,3 @@ class KamaTuiApp(App[None]):
 def run(config: KamaConfig, replay_run_id: str | None = None) -> None:
     app = KamaTuiApp(config.host, config.port, replay_run_id=replay_run_id)
     app.run()
-

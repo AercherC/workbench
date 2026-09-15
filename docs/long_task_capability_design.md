@@ -38,23 +38,20 @@ while-loop scaffold 不是护城河，KamaClaude 的 loop 侧已建成（act/ver
 
 ### D1 无人值守权限三档（最小改动、最高杠杆）
 
-`PermissionManager` 增加 **run 级模式**（经 ExecutionContext 或构造参数传入）：
+`PermissionManager` 提供 **run 级模式**（经构造参数传入）：
 
 ```
-[permission] mode = "ask" | "auto" | "sandbox"   # 默认 ask（现状零差异）
+[permission] mode = "ask" | "auto"   # 默认 ask（现状零差异）
 ```
 
 - **ask**：现状。交互场景用。
 - **auto**：evaluate 命中 ASK 的调用自动放行，**deny 规则仍然生效**（安全网保留）；
   session/persistent always 缓存逻辑不变。用于"人偶尔瞄一眼"的半托管。
-- **sandbox**：auto + bash 执行落沙箱。v0 载体按优先级：WSL2 发行版（bash.py 已有
-  `_resolve_bash`，WSL 被显式排除——放开并作为 sandbox 载体）→ Docker 容器
-  （workspace 挂载）。文件工具仍在宿主进程内跑（workspace 挂载点一致即可）。
 - deny 正则/always-deny 在所有档位下都硬生效——这是与"跳过权限"的本质区别
-  （Claude Code 文档口径：auto 降低打断但不保证安全，沙箱才替代审批）。
+  （Claude Code 文档口径：auto 降低打断但不保证安全；完整沙箱另行评估）。
 
-**验收**：`diag_permission` 增补 sandbox 档用例；危险命令（rm -rf、curl|sh）在 auto/sandbox
-档必须仍被 deny 规则拦截（护栏测试）。
+**验收**：`diag_permission` 覆盖 ask/auto 两档；危险命令（rm -rf、curl|sh）在 auto
+档必须仍被 deny 规则拦截（护栏测试）。WSL2/Docker 代码暂作为实验性载体，不接入正式 mode。
 
 ### D2 会话恢复（context reset + handoff）
 
@@ -71,8 +68,8 @@ while-loop scaffold 不是护城河，KamaClaude 的 loop 侧已建成（act/ver
 
 ### D3 git checkpoints / rewind
 
-- **里程碑自动 commit**（`[agent] auto_commit_checkpoints` 默认 off）：A2 链路上
-  "验证通过后"的步骤触发 `git add -A && git commit -m "kama: checkpoint <run_id> <step>"`
+- **里程碑 checkpoint**：不再由 AgentLoop 自动 commit；如需人工创建，可使用固定
+  `kama: checkpoint <run_id> <step>` 前缀，供后续 `workspace.rewind` 白名单识别。
   （仅 git 仓库内；无仓库则静默跳过）。长任务由此获得免费回退点。
 - **/rewind**（TUI，P2）：列出 checkpoint，`git reset --hard` 回退 + 在 thread 注入
   回退说明。对齐 Claude Code 2.0 checkpoints 语义（仅文件产物，不含 bash 外部副作用——
@@ -110,7 +107,7 @@ A2 管"跑没跑验证"，D5 管"写完立刻知道错"。Windows 上 v0 载体�
 | 阶段 | 内容 | 验收（eval 动作） |
 |---|---|---|
 | **M1** 无人值守最小集 | D1 ask/auto 两档 + D2 resume + D4 纪律 | 新增 `diag_longhorizon` 套件（3-5 个 30+ 步真实仓库任务，Terminal-Bench 式 outcome-first grader）；auto 档无人干预 pass^k；kill -9 daemon 后 resume 完成率 |
-| **M2** 安全网 | D1 sandbox 档（WSL2/Docker）+ D3 checkpoints | 危险命令 deny 护栏测试；人为注入错误路径后 /rewind 恢复实验；`diag_permission` 增补 |
+| **M2** 安全网 | D1 auto deny 护栏 + D3 checkpoints | 危险命令 deny 护栏测试；人为注入错误路径后 /rewind 恢复实验；`diag_permission` 增补 |
 | **M3** 验证加速 | D5 LSP 回填 + D6 子代理隔离 | `diag_swe`（真实 bug 修复）steps/tokens 对照；edit→诊断延迟 < 5s |
 
 `diag_longhorizon` 设计要点（借 Terminal-Bench 口径）：容器化隔离、resolution rate
@@ -121,11 +118,11 @@ A2 管"跑没跑验证"，D5 管"写完立刻知道错"。Windows 上 v0 载体�
 
 | # | 风险 | 缓解 |
 |---|---|---|
-| R1 | auto 档放行危险命令 | deny 规则全档硬生效 + sandbox 档才允许真无人值守；auto 档文档声明"信任方向不保证安全"（CC 同款口径） |
-| R2 | checkpoint commit 污染用户 git 历史 | 默认 off；commit 隔离到 `kama/checkpoints` 分支或 `--no-verify` 前缀消息可过滤 |
+| R1 | auto 档放行危险命令 | deny 规则全档硬生效；auto 档文档声明"信任方向不保证安全"（CC 同款口径） |
+| R2 | checkpoint commit 污染用户 git 历史 | Agent 不再自动 commit；显式 checkpoint 使用固定前缀，供人工 rewind 过滤 |
 | R3 | 长任务提示纪律被模型忽略 | A2/收尾仪式是运行时兜底（机制不靠提示）；plan 每 step 重渲染保证计划可见性 |
 | R4 | resume 后目标漂移（旧上下文误导） | Context Reset：新 run 只带 plan/notes/尾部摘要，不带全量旧消息 |
-| R5 | 关闭开关时行为变化污染 baseline | 全部开关默认值 = 现状（mode=ask、ritual off 或 ask 等价、checkpoints off）；逐字节等价测试沿用 Recovery 设计 §6 的方法 |
+| R5 | 关闭开关时行为变化污染 baseline | 默认 mode=ask、ritual off；checkpoint 不再接入 Agent 自动路径；逐字节等价测试沿用 Recovery 设计 §6 的方法 |
 
 ## 6. 与既有路线的关系
 
@@ -172,10 +169,14 @@ regression **6/6 pass**——与 4c25a90 批测锚点完全对齐，M1 全部开
 
 ## 8. M2 落地数据回填（2026-09-13）
 
+> 当前实现说明（Phase 6，2026-09-14）：下文的 WSL2/Docker 内容是载体调研与历史实验记录，
+> 不代表当前正式 runtime 提供 `sandbox` 权限模式。正式配置只接受 `ask` / `auto`；载体代码
+> 保留为实验性实现，待补齐所有工具边界和真实 E2E 后再重新评估。
+
 | 任务 | 落点 | 冒烟证据 |
 |---|---|---|
-| M2.1 sandbox 档 | `core/tools/sandbox.py` 载体抽象（WSL2 优先/Docker 兜底）；BashTool 经 `wsl.exe --cd <workspace>` / docker 卷挂载落隔离环境，描述动态声明执行落点；决策面与 auto 完全一致、deny 全档硬生效；启动期+装配期双 fail-fast | 无载体机器上 sandbox daemon 拒绝启动并给出 `wsl --install` 指引（真实 fail-fast 冒烟）；实施中真实踩中并修正一个陷阱：wsl.exe 常驻 System32（未装 WSL 也有 stub，`--status` 退出码 50），PATH 探测必然误判可用，必须真实跑进程探测 |
-| M2.2 git checkpoints | `core/checkpoints.py`（commit/list/rewind + Committer 协作者）；AgentLoop 在写后验证通过步骤触发 `kama: checkpoint <run_id> <step>`；非仓库/干净树/git 失败一律静默跳过 | 临时 git workspace 冒烟：验证步骤后自动产生 `kama: checkpoint <run_id> 3` 提交 |
+| M2.1 sandbox 载体（暂缓接入） | `core/tools/sandbox.py` 保留 WSL2/Docker 纯载体实现和显式 BashTool 构造测试；正式配置不暴露 sandbox mode，待补齐全工具边界与真实 E2E 后再评估 | 当前仅验证载体 fail-fast 和 argv 映射，不作为正式 runtime 安全承诺 |
+| M2.2 git checkpoints | `core/checkpoints.py` 保留 commit/list/rewind；AgentLoop 不再自动触发 commit，run recovery 与 Git 状态解耦 | checkpoint 由显式人工流程创建/筛选，workspace.rewind 继续提供白名单回退 |
 | M2.3 /rewind | IPC `workspace.checkpoints`/`workspace.rewind` + TUI ctrl+r 选择器；rewind 只接受 checkpoint 白名单内的 sha；成功后向 thread 注入 `[kama rewind]` 说明 | **恢复实验通过**：真实任务产生 checkpoint → 人为注入错误路径（add 变减法）→ IPC rewind → 文件恢复、thread 说明就位、任意 sha 被拒 |
 
 修复的伴生 bug：SessionManager.create 只存内存不写 meta.json，`_session_workspace`
@@ -252,22 +253,22 @@ KamaUbuntu True / 不存在 False）。
 |---|---|---|
 | Claude Code | default(逐次审批) / acceptEdits / **plan(只读)** / auto(分类器后台安检) / dontAsk(自动拒) / bypassPermissions(文档明示"只在容器/VM 等隔离环境用") | 用户 settings.defaultMode；**模型不能自切** |
 | Codex CLI | 沙箱 read-only / workspace-write / danger-full-access × 审批 untrusted / on-request / on-failure / never | 用户 config；**模型不能自切**（越界走 escalation 请求审批） |
-| KamaClaude | ask / auto / sandbox（deny 全档硬生效） | 用户 config/env；模型不能自切 |
+| KamaClaude | ask / auto（deny 全档硬生效） | 用户 config/env；模型不能自切 |
 
 **模型角色的定位（设计决策，回答"沙箱是否由 LLM 决定"）**：两家一致——**沙箱是用户
 设定的策略包络，模型在包络内工作、不能自选隔离级别**。安全依据：会话内容可被注入
 （LLM 不能给自己松绑）；危险时刻恰是模型"决定不用沙箱"的时刻。模型的正确角色是
 **知情与适应**：工具描述声明执行落点（已实现），命令失败时换路（模型自适应）。CC 的
 增量体验：沙箱内命令免审批（包络内的流畅性）+ 越界时请求审批升级（escalation）；
-前者我们已有（sandbox 档 ASK 自动放行），后者 v0 不需要（工作区共享，越界需求少），
-列为未来项。plan/只读档是两家共有的第三种形态，列为 M3+ 候选（依赖语义层 READ 画像，
+前者我们已有（auto 档 ASK 自动放行），后者 v0 不需要（工作区共享，越界需求少），
+列为未来项。完整 sandbox 载体暂不接入正式权限模式。plan/只读档是两家共有的第三种形态，列为 M3+ 候选（依赖语义层 READ 画像，
 已有基础）。
 
 **完全访问模式（auto 档=宿主直跑）的安全边界——基线危险命令黑名单**：
 发现真实缺口——auto 档下 DEFAULT_POLICIES 的 bash deny_patterns 为空，无人值守时
 模型可执行任意未审批命令且无兜底黑名单。对齐 CC "显式 deny 永远生效（deny-first，
 连 hook 的 allow 都不能覆盖）"：新增 `BASELINE_DENY_PATTERNS`（policy.py Tier 0，
-全档硬生效、自定义策略/always-allow 缓存/auto|sandbox 档均不可绕过），只收系统级
+全档硬生效、自定义策略/always-allow 缓存/auto 档均不可绕过），只收系统级
 破坏形态：rm 递归强删 ~/$HOME//（含通配尾）、curl|wget 管道进 shell、mkfs、dd 直写
 块设备、fork bomb、关机重启。~/subdir 与 /tmp/x 等工作区外普通路径不拦（交给
 outside-cwd 闸门）。实现教训："-rf" 是单个 flag token，lookahead 必须匹配

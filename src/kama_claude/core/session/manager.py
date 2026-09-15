@@ -54,6 +54,7 @@ class SessionManager:
         runner_factory: Callable[[], AgentRunner],
         bus: EventBus,
         provider: LLMProvider | None = None,
+        pending_permission_checker: Callable[[str], bool] | None = None,
     ) -> None:
         self._store = store
         self._runner_factory = runner_factory
@@ -62,6 +63,7 @@ class SessionManager:
         self._sessions: dict[str, Session] = {}
         self._locks: dict[str, asyncio.Lock] = {}
         self._skill_loader = SkillLoader()
+        self._pending_permission_checker = pending_permission_checker
 
     # 创建内存 session；首次收到消息后才写盘，避免空白会话出现在历史记录中。
     # workspace_path 可选，绑定到该会话（属于 Session，不修改 daemon 全局 cwd）。
@@ -116,12 +118,13 @@ class SessionManager:
     async def send_message(self, sid: str, content: str, *, run_id: str | None = None) -> str:
         session = self._get_session(sid)
         lock = self._locks[sid]
-        if lock.locked():
-            raise HandlerError(SESSION_BUSY, "session busy")
+        self.ensure_message_available(sid)
 
         async with lock:
             if session.status == "closed":
                 raise HandlerError(SESSION_CLOSED, "session already closed")
+            if self._has_pending_permission(sid):
+                raise HandlerError(SESSION_BUSY, "session has a pending permission request")
 
             if session.status == "waiting_for_input":
                 await self._bus.publish(SessionResumedEvent(session_id=sid, ts=_now()))
@@ -187,8 +190,61 @@ class SessionManager:
             self._store.write_meta(session)
             return run_id
 
+    # 在 IPC 创建后台 run 前同步检查 session 是否能接收新消息
+    def ensure_message_available(self, sid: str) -> None:
+        """及时拒绝锁定或等待权限恢复的 session，避免先返回无效 run_id。"""
+        session = self._get_session(sid)
+        if session.status == "closed":
+            raise HandlerError(SESSION_CLOSED, "session already closed")
+        if self._locks[sid].locked():
+            raise HandlerError(SESSION_BUSY, "session busy")
+        if self._has_pending_permission(sid):
+            raise HandlerError(SESSION_BUSY, "session has a pending permission request")
+
+    # 查询待审批状态；没有接入权限管理器的独立测试/调用方保持原有行为
+    def _has_pending_permission(self, sid: str) -> bool:
+        """调用 Core 注入的权限快照检查器判断 session 是否处于恢复交接。"""
+        return (
+            self._pending_permission_checker is not None
+            and self._pending_permission_checker(sid)
+        )
+
+    # Core 重启后接管已获批的 pending tool_use，不追加用户消息也不重新请求模型
+    async def resume_pending_permission(self, request: dict[str, Any]) -> None:
+        """加载原 session/run checkpoint，执行一次原工具并恢复后续 loop。"""
+        sid = str(request.get("session_id", ""))
+        session = self._sessions.get(sid)
+        if session is None:
+            try:
+                session = self._store.read_meta(sid)
+            except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError):
+                raise HandlerError(SESSION_NOT_FOUND, "session not found") from None
+            self._sessions[sid] = session
+            self._locks[sid] = asyncio.Lock()
+        lock = self._locks[sid]
+        if lock.locked():
+            raise HandlerError(SESSION_BUSY, "session busy")
+        async with lock:
+            runner = self._runner_factory()
+            await runner.resume_pending_permission(request, session=session, store=self._store)
+            session.updated_at = _now()
+            if session.mode == "one_shot":
+                session.status = "closed"
+                await self._bus.publish(SessionClosedEvent(session_id=sid, ts=session.updated_at))
+            else:
+                session.status = "waiting_for_input"
+                await self._bus.publish(
+                    SessionWaitingForInputEvent(
+                        session_id=sid,
+                        last_run_id=str(request.get("run_id", "")),
+                        ts=session.updated_at,
+                    )
+                )
+            self._store.write_meta(session)
+
     # 关闭指定 session；从未产生消息的空会话直接删除，不进入历史记录。
-    async def close(self, sid: str) -> None:
+    async def close(self, sid: str) -> bool:
+        """关闭 session，并返回是否执行了永久删除。"""
         session = self._get_session(sid)
         lock = self._locks[sid]
         if lock.locked():
@@ -196,11 +252,13 @@ class SessionManager:
         async with lock:
             session.status = "closed"
             session.updated_at = _now()
-            if session.run_ids or self._store.has_conversation(sid):
+            deleted = not (session.run_ids or self._store.has_conversation(sid))
+            if not deleted:
                 self._store.write_meta(session)
             else:
                 self._store.delete_session(sid)
             await self._bus.publish(SessionClosedEvent(session_id=sid, ts=session.updated_at))
+            return deleted
 
     # 手动压缩指定 session 的 thread，将摘要持久化写入 thread.jsonl
     async def compact(self, sid: str, focus: str = "") -> Any:

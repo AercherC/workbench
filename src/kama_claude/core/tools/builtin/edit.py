@@ -23,9 +23,9 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
-from kama_claude.core.tools.base import BaseTool, ToolResult
+from kama_claude.core.tools.base import BaseTool, ToolPreflightResult, ToolResult
 from kama_claude.core.tools.file_state import NEVER_READ, STALE, FileStateRegistry
-from kama_claude.core.tools.workspace import resolve_tool_path
+from kama_claude.core.tools.workspace import resolve_structured_write_path
 
 _MAX_BYTES = 256 * 1024  # 256 KB，与 read_file 同口径
 _MAX_EDITABLE = 512 * 1024  # 512 KB：edit 允许略大于 read 上限的既有文件
@@ -85,10 +85,57 @@ class EditTool(BaseTool):
         self._workspace = workspace
         self._file_state = file_state
 
+    # 在权限审批前检查目标边界、文件存在性和本 run 的 read-before-edit 前置条件
+    def preflight(self, params: dict[str, object]) -> ToolPreflightResult:
+        p = EditParams.model_validate(params)
+        path = resolve_structured_write_path(p.path, self._workspace)
+        if path is None:
+            return ToolPreflightResult(
+                ok=False,
+                content="structured writes must stay inside the session workspace",
+                error_type="workspace_boundary",
+            )
+        if not path.exists():
+            return ToolPreflightResult(
+                ok=False,
+                content=f"file not found: {path}",
+                error_type="precondition",
+            )
+        if path.is_dir():
+            return ToolPreflightResult(
+                ok=False,
+                content=f"not a file (directory): {path}",
+                error_type="precondition",
+            )
+        if self._file_state is not None:
+            state = self._file_state.state(path)
+            if state == NEVER_READ:
+                return ToolPreflightResult(
+                    ok=False,
+                    content="File has not been read yet. Read it first before editing it.",
+                    error_type="precondition",
+                )
+            if state == STALE:
+                return ToolPreflightResult(
+                    ok=False,
+                    content=(
+                        "File has been modified since read, either by the user or by a "
+                        "process. Read it again before attempting to edit it."
+                    ),
+                    error_type="precondition",
+                )
+        return ToolPreflightResult()
+
     # 精确匹配替换并原样写回；路径/读状态/匹配性各类失败返回结构化错误
     async def invoke(self, params: dict[str, object]) -> ToolResult:
         p = EditParams.model_validate(params)
-        path = resolve_tool_path(p.path, self._workspace)
+        path = resolve_structured_write_path(p.path, self._workspace)
+        if path is None:
+            return ToolResult(
+                content="structured writes must stay inside the session workspace",
+                is_error=True,
+                error_type="workspace_boundary",
+            )
 
         if not path.exists():
             return ToolResult(
@@ -126,7 +173,7 @@ class EditTool(BaseTool):
                 return ToolResult(
                     content="File has not been read yet. Read it first before editing it.",
                     is_error=True,
-                    error_type="runtime_error",
+                    error_type="precondition",
                 )
             if state == STALE:
                 count_now = self._match_count(text, p.old_string)
@@ -144,7 +191,7 @@ class EditTool(BaseTool):
                             "process. Read it again before attempting to edit it."
                         ),
                         is_error=True,
-                        error_type="runtime_error",
+                        error_type="precondition",
                     )
 
         if p.old_string == p.new_string:

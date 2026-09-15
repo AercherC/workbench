@@ -11,12 +11,14 @@ from kama_claude.core.permissions.manager import PermissionManager
 from kama_claude.core.permissions.policy import (
     DEFAULT_POLICIES,
     PermissionDecision,
+    PermissionMode,
     ToolPolicy,
 )
 
 __all__ = [
     "DEFAULT_POLICIES",
     "PermissionDecision",
+    "PermissionMode",
     "PermissionDeniedError",
     "PermissionManager",
     "ToolPolicy",

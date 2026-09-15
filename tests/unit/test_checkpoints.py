@@ -18,7 +18,6 @@ import pytest
 
 from kama_claude.core.checkpoints import (
     CHECKPOINT_PREFIX,
-    CheckpointCommitter,
     commit_checkpoint,
     list_checkpoints,
     rewind_to_checkpoint,
@@ -135,91 +134,3 @@ async def test_rewind_rejects_non_checkpoint_target(tmp_path: Path) -> None:
         await rewind_to_checkpoint(repo, "deadbeef")
     with pytest.raises(ValueError):
         await rewind_to_checkpoint(repo, "")
-
-
-# 功能：Committer 协作者提交成功时发布 log.line 事件，跳过时不发布
-# 设计：checkpoint 的可观测面走既有 log.line 族（TUI/eval 可见），不新增事件类型；
-#       None 结果（非仓库/干净树）必须静默
-async def test_committer_publishes_log_event(tmp_path: Path) -> None:
-    from kama_claude.core.bus.events import LogLineEvent
-    from kama_claude.core.events.bus import EventBus
-
-    repo = _init_repo(tmp_path, "repo5")
-    _write(repo, "x.txt", "v")
-    bus = EventBus()
-    seen: list[LogLineEvent] = []
-
-    async def _collect(e: object) -> None:
-        if isinstance(e, LogLineEvent) and e.source == "checkpoint":
-            seen.append(e)
-
-    bus.subscribe(_collect)
-    committer = CheckpointCommitter(repo, bus=bus)
-    await committer.commit_milestone("r1", 3)
-    assert len(seen) == 1
-    assert "checkpoint" in seen[0].message
-
-    # 干净树：无事件
-    await committer.commit_milestone("r1", 4)
-    assert len(seen) == 1
-
-
-# 功能：loop 在"写后验证通过"的步骤上触发 committer，写后未验证不触发
-# 设计：mock LLM 驱动真实 AgentLoop + 桩 committer——锁定 D3 与 act/verify
-#       闭环的接线点（verified_after 语义），与生产装配（runner 注入）解耦
-async def test_loop_triggers_committer_on_verified_step() -> None:
-    from kama_claude.core.actions.tracker import ActionSemanticsTracker
-    from kama_claude.core.context import ExecutionContext
-    from kama_claude.core.events.bus import EventBus
-    from kama_claude.core.llm.types import LlmResponse, ToolCallBlock
-    from kama_claude.core.loop import AgentLoop
-    from kama_claude.core.tools.base import BaseTool, ToolResult
-    from kama_claude.core.tools.registry import ToolRegistry
-
-    class _Provider:
-        def __init__(self, responses: list[LlmResponse]) -> None:
-            self._responses = iter(responses)
-
-        async def chat(self, messages, tool_schemas, bus, run_id, *, step=0, system=None):
-            return next(self._responses)
-
-    class _Probe(BaseTool):
-        description = "probe"
-        input_schema: dict[str, object] = {"type": "object", "properties": {}, "required": []}
-
-        def __init__(self, name: str) -> None:
-            self.name = name
-
-        async def invoke(self, params):
-            return ToolResult(content="ok")
-
-    class _SpyCommitter:
-        def __init__(self) -> None:
-            self.calls: list[tuple[str, int]] = []
-
-        async def commit_milestone(self, run_id: str, step: int) -> None:
-            self.calls.append((run_id, step))
-
-    def _tc(name: str, uid: str, inp: dict[str, object] | None = None) -> ToolCallBlock:
-        return ToolCallBlock(id=uid, name=name, input=inp or {})
-
-    registry = ToolRegistry()
-    for name in ("write_file", "bash", "read_file"):
-        registry.register(_Probe(name))
-    spy = _SpyCommitter()
-    loop = AgentLoop(
-        _Provider([
-            LlmResponse(stop_reason="tool_use", tool_calls=[_tc("write_file", "t1")]),
-            LlmResponse(stop_reason="tool_use", tool_calls=[_tc("bash", "t2", {"command": "pytest -q"})]),
-            LlmResponse(stop_reason="end_turn", text="done"),
-        ]),
-        registry, EventBus(),
-        semantics_tracker=ActionSemanticsTracker(),
-        checkpoint_committer=spy,  # type: ignore[arg-type]
-    )
-    ctx = ExecutionContext(run_id="r1", goal="g", max_steps=5)
-    await loop.run(ctx)
-
-    assert ctx.status == "success"
-    # 步骤 1 只有写（未验证）不触发；步骤 2 验证成功触发一次
-    assert spy.calls == [("r1", 2)]

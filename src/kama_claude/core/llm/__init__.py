@@ -26,7 +26,11 @@ __all__ = [
 
 # 根据 KAMA_LLM_PROVIDER 环境变量选择 LLM 提供商实现，默认 Anthropic
 def make_provider(model: str) -> LLMProvider:
+    # 仅测试环境启用确定性 Provider，支持真实 daemon 恢复 E2E 而不依赖外部 API。
+    if os.environ.get("KAMA_TEST_LLM") == "recovery":
+        from kama_claude.core.llm.test_provider import RecoveryTestProvider
+
+        return RecoveryTestProvider()
     if os.environ.get("KAMA_LLM_PROVIDER", "anthropic").lower() == "openai":
         return OpenAIProvider(model)
     return AnthropicProvider(model)
-

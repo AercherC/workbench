@@ -12,9 +12,9 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
-from kama_claude.core.tools.base import BaseTool, ToolResult
+from kama_claude.core.tools.base import BaseTool, ToolPreflightResult, ToolResult
 from kama_claude.core.tools.file_state import NEVER_READ, STALE, FileStateRegistry
-from kama_claude.core.tools.workspace import resolve_tool_path
+from kama_claude.core.tools.workspace import resolve_structured_write_path
 
 
 class WriteFileParams(BaseModel):
@@ -59,10 +59,27 @@ class WriteFileTool(BaseTool):
         self._workspace = workspace
         self._file_state = file_state
 
+    # 在权限审批前拒绝绑定 workspace 外的结构化写入目标
+    def preflight(self, params: dict[str, object]) -> ToolPreflightResult:
+        p = WriteFileParams.model_validate(params)
+        if resolve_structured_write_path(p.path, self._workspace) is None:
+            return ToolPreflightResult(
+                ok=False,
+                content="structured writes must stay inside the session workspace",
+                error_type="workspace_boundary",
+            )
+        return ToolPreflightResult()
+
     # 覆写目标文件；目录、读状态过期、权限或编码异常时返回结构化错误
     async def invoke(self, params: dict[str, object]) -> ToolResult:
         p = WriteFileParams.model_validate(params)
-        path = resolve_tool_path(p.path, self._workspace)
+        path = resolve_structured_write_path(p.path, self._workspace)
+        if path is None:
+            return ToolResult(
+                content="structured writes must stay inside the session workspace",
+                is_error=True,
+                error_type="workspace_boundary",
+            )
 
         if path.is_dir():
             return ToolResult(

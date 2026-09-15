@@ -25,6 +25,15 @@ class ToolResult:
     error_type: str | None = None
 
 
+@dataclass(frozen=True)
+class ToolPreflightResult:
+    """表示工具执行前的无副作用校验结果。"""
+
+    ok: bool = True
+    content: str = ""
+    error_type: str = "precondition"
+
+
 class BaseTool(ABC):
     """规定所有 Agent 工具必须实现的定义和异步调用接口。"""
 
@@ -32,6 +41,10 @@ class BaseTool(ABC):
     description: str
     input_schema: dict[str, object]
     params_model: ClassVar[type[BaseModel] | None] = None
+
+    # 在权限审批前执行无副作用的确定性前置检查
+    def preflight(self, params: dict[str, object]) -> ToolPreflightResult:
+        return ToolPreflightResult()
 
     # 执行工具调用，返回结果或错误
     @abstractmethod

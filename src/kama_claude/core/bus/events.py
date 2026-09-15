@@ -100,6 +100,7 @@ class ToolCallFailedEvent(BaseModel):
     error_message: str
     elapsed_ms: int
     attempt: int = 1  # 1=first attempt, 2=first retry, 3=second retry
+    permission_reason: str | None = None  # explicit|policy|timeout|cancelled|interrupted
     ts: str
 
 
@@ -200,6 +201,8 @@ class PermissionRequestedEvent(BaseModel):
     params: dict[str, Any]
     param_preview: str
     session_id: str
+    cwd: str | None = None
+    workspace_path: str | None = None
     ts: str
 
 
@@ -209,8 +212,9 @@ class PermissionGrantedEvent(BaseModel):
     type: Literal["permission.granted"] = "permission.granted"
     run_id: str
     tool_use_id: str
-    # "allow_once" | "always_allow" | "auto_allow" | "auto_mode"（auto 档放行）
+    # "allow_once" | "full_access"（完全访问模式直通）
     decision: str
+    reason: str = "explicit"  # explicit|auto|recovered
     ts: str
 
 
@@ -220,8 +224,9 @@ class PermissionDeniedEvent(BaseModel):
     type: Literal["permission.denied"] = "permission.denied"
     run_id: str
     tool_use_id: str
-    # "deny_once" | "always_deny" | "auto_deny"
+    # "deny_once" | "policy"
     decision: str
+    reason: str = "explicit"  # explicit|policy|timeout|cancelled|interrupted
     ts: str
 
 

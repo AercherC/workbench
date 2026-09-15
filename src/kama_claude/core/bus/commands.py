@@ -12,6 +12,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Discriminator
 
+from kama_claude.core.permissions.policy import PermissionMode
 from kama_claude.core.session.model import SessionMode, SessionStatus
 
 
@@ -41,26 +42,6 @@ class AgentRunResult(BaseModel):
     """agent.run 的响应，只携带 run_id，供客户端后续跟踪该任务。"""
 
     run_id: str
-
-
-class AgentResumeCommand(BaseModel):
-    """一键续跑（Context Reset）：对指定 session 的最新可续跑 run 开新 run 继续。
-
-    新 run 的 goal 由 harness 生成的交接文档构成（计划/笔记/线程尾部），
-    不回放全量旧消息；无可续跑 run 时 resumed=false 返回。
-    """
-
-    type: Literal["agent.resume"] = "agent.resume"
-    session_id: str
-    mode: SessionMode = "one_shot"  # 新会话模式；TUI 续跑传 "chat" 以便继续对话
-
-
-class AgentResumeResult(BaseModel):
-    """agent.resume 的响应：resumed=false 表示该会话没有可续跑的中断 run。"""
-
-    resumed: bool
-    run_id: str = ""
-    new_session_id: str = ""
 
 
 class EventSubscribeCommand(BaseModel):
@@ -219,14 +200,82 @@ class PermissionRespondCommand(BaseModel):
 
     type: Literal["permission.respond"] = "permission.respond"
     tool_use_id: str
-    # "allow_once" | "always_allow" | "deny_once" | "always_deny"
+    # 只允许对当前工具调用做一次性裁决。
     decision: str
 
 
 class PermissionRespondResult(BaseModel):
-    """permission.respond 的响应：确认 core 已收到该决策。"""
+    """permission.respond 的响应：区分已接受、重复、过期和未知回复。"""
 
     ok: bool = True
+    status: str = "accepted"  # accepted|duplicate|expired|unknown|invalid
+    message: str = "permission response accepted"
+    decision: str = ""
+
+
+class PermissionModeGetCommand(BaseModel):
+    """读取指定 session 的当前权限模式，不依赖普通 Agent 消息。"""
+
+    type: Literal["permission.mode.get"] = "permission.mode.get"
+    session_id: str
+
+
+class PermissionModeGetResult(BaseModel):
+    """permission.mode.get 的响应：返回 session 当前模式。"""
+
+    session_id: str
+    mode: PermissionMode
+
+
+class PermissionModeSetCommand(BaseModel):
+    """设置指定 session 的权限模式，只影响后续工具调用。"""
+
+    type: Literal["permission.mode.set"] = "permission.mode.set"
+    session_id: str
+    mode: PermissionMode
+
+
+class PermissionModeSetResult(BaseModel):
+    """permission.mode.set 的响应：返回实际生效的 session 模式。"""
+
+    session_id: str
+    mode: PermissionMode
+
+
+class PendingPermission(BaseModel):
+    """TUI 重连时恢复的待审批请求快照，不包含进程内 Future。"""
+
+    tool_use_id: str
+    run_id: str
+    session_id: str
+    tool_name: str
+    params: dict[str, Any]
+    param_preview: str
+    created_at: str
+    expires_at: str | None = None
+    status: str = "pending"
+    decision: str = ""
+    reason: str = ""
+
+
+class PermissionPendingCommand(BaseModel):
+    """查询当前 Core 中仍等待用户处理的权限请求。"""
+
+    type: Literal["permission.pending"] = "permission.pending"
+    session_id: str = ""
+
+
+class PermissionPendingResult(BaseModel):
+    """permission.pending 响应：按创建时间返回同一批 pending 请求。"""
+
+    pending: list[PendingPermission]
+
+
+class PermissionListCommand(BaseModel):
+    """permission.list 是 permission.pending 的兼容别名。"""
+
+    type: Literal["permission.list"] = "permission.list"
+    session_id: str = ""
 
 
 class SessionCompactCommand(BaseModel):
@@ -264,7 +313,6 @@ class ConfigGetResult(BaseModel):
 Command = Annotated[
     PingCommand
     | AgentRunCommand
-    | AgentResumeCommand
     | EventSubscribeCommand
     | SessionCreateCommand
     | SessionListCommand
@@ -275,6 +323,10 @@ Command = Annotated[
     | WorkspaceCheckpointsCommand
     | WorkspaceRewindCommand
     | PermissionRespondCommand
+    | PermissionModeGetCommand
+    | PermissionModeSetCommand
+    | PermissionPendingCommand
+    | PermissionListCommand
     | SessionCompactCommand
     | ConfigGetCommand,
     Discriminator("type"),

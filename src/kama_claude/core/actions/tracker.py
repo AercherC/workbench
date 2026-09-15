@@ -26,6 +26,7 @@ from kama_claude.core.actions.semantics import (
     profile_action,
 )
 from kama_claude.core.actions.snapshot import FailureSignature, SemanticsSnapshot
+from kama_claude.core.tools.errors import is_control_outcome
 
 # signature 滑窗默认大小：覆盖"最近一段动作"而非全程，防止长 run 无界增长
 _DEFAULT_SIGNATURE_WINDOW = 50
@@ -47,6 +48,7 @@ class ActionSemanticsTracker:
         self._max_same_tool = 0
         self._signatures: deque[tuple[str, str]] = deque(maxlen=self._window)
         self._total_failures = 0
+        self._control_denials = 0
         # --- mutate→verify 状态机（口径：只有结构化写算改动） ---
         self._dirty = False
         self._verified_since_mutation = False
@@ -96,6 +98,11 @@ class ActionSemanticsTracker:
                     self._structured_mutations += 1
             return
 
+        # 权限/策略拒绝是控制面成功，单独计数但不污染执行失败链和恢复指标。
+        if is_control_outcome(error_class):
+            self._control_denials += 1
+            return
+
         # --- 失败：严格链（任何工具）+ 同工具链 + signature 滑窗 ---
         error = error_class or "unknown"
         self._strict_streak += 1
@@ -119,6 +126,10 @@ class ActionSemanticsTracker:
     def strict_failure_streak(self) -> int:
         return self._strict_streak
 
+    # 返回本 run 内控制面拒绝次数，供快照和评估区分安全拦截与执行失败
+    def control_denials(self) -> int:
+        return self._control_denials
+
     # 最近一段动作中的 failure signature 历史：键 (tool_name, error_class)，不要求连续
     def signature_history(self) -> Mapping[tuple[str, str], int]:
         return Counter(self._signatures)
@@ -141,6 +152,7 @@ class ActionSemanticsTracker:
             max_strict_failure_streak=self._max_strict,
             max_same_tool_failure_streak=self._max_same_tool,
             total_failures=self._total_failures,
+            control_denials=self._control_denials,
             signatures=[
                 FailureSignature(tool=t, error_class=e, count=c) for (t, e), c in ranked
             ],

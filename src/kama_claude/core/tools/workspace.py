@@ -16,9 +16,25 @@ workspace 路径解析辅助。
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
+
+# 在 Windows 上把 Git Bash 的 /d/path 受限映射为 D:/path；其他 POSIX 根路径保持原义
+def _normalize_git_bash_path(value: str | Path) -> Path:
+    """只识别 /<单字母盘符>/...，避免把 /tmp 等普通根路径误当成盘符。"""
+    raw = os.fspath(value)
+    if (
+        os.name == "nt"
+        and len(raw) >= 2
+        and raw[0] == "/"
+        and raw[1].isalpha()
+        and (len(raw) == 2 or raw[2] == "/")
+    ):
+        return Path(f"{raw[1].upper()}:{raw[2:] or '/'}")
+    return Path(raw)
 
 
 # 把会话里的 workspace 字符串规范化为存在的目录；无效时返回 None 并告警
@@ -26,7 +42,7 @@ def resolve_workspace(value: str | Path | None) -> Path | None:
     """校验并规范化 workspace；不是存在的目录时返回 None（回退 daemon cwd 语义）。"""
     if value is None:
         return None
-    path = Path(value).expanduser()
+    path = _normalize_git_bash_path(value).expanduser()
     if not path.is_dir():
         logger.warning(
             "session workspace_path is not an existing directory; "
@@ -34,14 +50,46 @@ def resolve_workspace(value: str | Path | None) -> Path | None:
             path,
         )
         return None
-    return path
+    # 统一解析根目录，后续权限边界判断才能正确处理符号链接与相对路径。
+    return path.resolve()
+
+
+# 解析 workspace 约束下的路径；符号链接最终落到 workspace 外时返回 None
+def resolve_workspace_path(
+    raw: str | Path,
+    workspace: Path,
+    *,
+    base: Path | None = None,
+) -> Path | None:
+    """把路径解析到真实目标，并只返回 workspace 内的最终路径。"""
+    root = workspace.resolve()
+    candidate = _normalize_git_bash_path(raw).expanduser()
+    if not candidate.is_absolute() and not candidate.drive and not candidate.root:
+        candidate = (base or root) / candidate
+    try:
+        resolved = candidate.resolve(strict=False)
+        if resolved == root or resolved.is_relative_to(root):
+            return resolved
+    except (OSError, RuntimeError, ValueError):
+        return None
+    return None
 
 
 # 把工具入参解析成最终路径：绝对路径原样保留，相对路径以 workspace 为根
 def resolve_tool_path(raw: str, workspace: Path | None) -> Path:
     """解析工具的路径参数；workspace 为 None 时保持 daemon cwd 的既有语义。"""
-    path = Path(raw).expanduser()
+    path = _normalize_git_bash_path(raw).expanduser()
     # 纯根形式（如 Windows 的 "/tmp"）不是 is_absolute 但也不该被拼进 workspace
     if workspace is None or path.is_absolute() or path.drive or path.root:
         return path
-    return workspace / path
+    # 相对路径在 workspace 内时返回 canonical 结果，保证读状态与写工具使用同一键；
+    # 越界相对路径仍保留原目标，读取工具的宽松语义由调用方决定。
+    return resolve_workspace_path(path, workspace, base=workspace) or (workspace / path)
+
+
+# 解析结构化写入目标；绑定 workspace 时只返回 canonical workspace 内路径
+def resolve_structured_write_path(raw: str, workspace: Path | None) -> Path | None:
+    """复用统一解析逻辑，拒绝符号链接或路径穿越后落到 workspace 外的目标。"""
+    if workspace is None:
+        return resolve_tool_path(raw, None)
+    return resolve_workspace_path(raw, workspace, base=workspace)

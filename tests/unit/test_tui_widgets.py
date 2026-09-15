@@ -64,6 +64,7 @@ def test_quit_bindings_are_priority() -> None:
     bindings = {b.key: (b.action, b.priority) for b in KamaTuiApp.BINDINGS}
     assert bindings["ctrl+c"] == ("quit", True)
     assert bindings["ctrl+q"] == ("quit", True)
+    assert bindings["f2"] == ("toggle_permission_mode", True)
 
 
 # 会话列表首项固定为"新建会话"，↑↓ 移动高亮，Enter 选中当前项。
@@ -106,11 +107,11 @@ async def test_permission_select_arrow_navigation() -> None:
         assert select.has_focus
 
         await pilot.press("down")
-        assert select._cursor == 1  # 第 2 项为 always_allow
+        assert select._cursor == 1  # 第 2 项为拒绝本次
         await pilot.press("enter")
         await pilot.pause()
 
-    assert host.decision == "always_allow"
+    assert host.decision == "deny_once"
 
 
 # --- 活动状态指示（Agent Activity State Layer 的 TUI 侧）-----------------------

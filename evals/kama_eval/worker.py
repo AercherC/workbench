@@ -29,6 +29,7 @@ from kama_claude.core.config_loader import load_runtime_environment
 from kama_claude.core.events.bus import EventBus
 from kama_claude.core.llm import make_provider
 from kama_claude.core.permissions.manager import PermissionManager
+from kama_claude.core.permissions.policy import PermissionMode
 from kama_claude.core.runner import AgentRunner
 from kama_claude.core.runs import new_run_id
 from kama_claude.core.session.model import Session
@@ -143,12 +144,9 @@ async def _drive(request: WorkerRequest) -> AgentRunArtifact:
         permission_manager, responder = build_permission_setup(profile)
         if responder is not None:
             bus.subscribe(responder)
-    elif config.permission.mode in ("auto", "sandbox"):
-        # M1.1/M2.1 run 级模式：无人值守跑法（KAMA_PERMISSION_MODE=auto|sandbox）下挂
-        # 真实 manager，默认策略 + ASK 自动放行；权限轨迹仍可观测（permission.granted
-        # decision=auto_mode），deny 规则照常硬生效。mode=ask（默认）时保持 None，
-        # 既有用例零差异。sandbox 档下 bash 同时经 WSL2/Docker 载体执行（runner 装配）。
-        permission_manager = PermissionManager(mode=config.permission.mode)
+    elif config.permission.mode is PermissionMode.FULL_ACCESS:
+        # 评测无人值守时稍后绑定 session 级 Full Access；默认 Ask 保持旧用例零差异。
+        permission_manager = PermissionManager()
 
     sid = f"sess-{uuid.uuid4().hex[:12]}"
     session = Session(
@@ -160,6 +158,8 @@ async def _drive(request: WorkerRequest) -> AgentRunArtifact:
         updated_at=_now(),
     )
     store.write_meta(session)
+    if permission_manager is not None and config.permission.mode is PermissionMode.FULL_ACCESS:
+        permission_manager.set_mode(session.id, PermissionMode.FULL_ACCESS)
 
     # payload trace（T3 评测基建）：开关打开时挂 LLM 载荷 trace——记录每次 chat 的完整请求
     # 消息，是 system-reminder 注入（写后/A2/doom）唯一的载荷证据；单文件跨 run 追加，

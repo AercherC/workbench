@@ -26,6 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from kama_claude.core.tools.base import BaseTool, ToolResult
 from kama_claude.core.tools.sandbox import SandboxSpec, sandbox_command_args
+from kama_claude.core.tools.workspace import resolve_workspace_path
 
 _MAX_OUTPUT_BYTES = 64 * 1024  # 64 KB
 _DEFAULT_TIMEOUT = 60
@@ -91,6 +92,12 @@ class BashParams(BaseModel):
     model_config = ConfigDict(extra="ignore")
     command: str
     timeout: int = Field(default=_DEFAULT_TIMEOUT, ge=1, le=120)
+    cwd: str | None = Field(
+        default=None,
+        description=(
+            "Optional working directory; when a workspace is bound it must remain inside it."
+        ),
+    )
 
 
 class BashTool(BaseTool):
@@ -103,6 +110,8 @@ class BashTool(BaseTool):
         "Runs under POSIX bash when available (including Git Bash on Windows), "
         "so pipes, $((...)), heredocs and coreutils like tail/pwd work; "
         "falls back to cmd.exe on Windows or /bin/sh elsewhere. "
+        "The command starts in the session workspace; use the structured cwd parameter "
+        "for a different directory inside that workspace. "
         "Non-interactive only — commands requiring user input will hang and time out. "
         "Prefer short, focused commands. Output is truncated at 64 KB."
     )
@@ -116,6 +125,13 @@ class BashTool(BaseTool):
             "timeout": {
                 "type": "integer",
                 "description": f"Maximum seconds to wait (default {_DEFAULT_TIMEOUT}, max 120).",
+            },
+            "cwd": {
+                "type": ["string", "null"],
+                "description": (
+                    "Optional working directory. With a bound workspace, the resolved "
+                    "directory must stay inside it (including symlink resolution)."
+                ),
             },
         },
         "required": ["command"],
@@ -155,7 +171,8 @@ class BashTool(BaseTool):
             self.description = (
                 f"Execute a shell command and return its output (stdout + stderr combined). "
                 f"{carrier_note}; the working directory is the workspace and relative "
-                f"paths work as usual. Non-interactive only — commands requiring user "
+                f"paths work as usual; use structured cwd for another directory inside it. "
+                f"Non-interactive only — commands requiring user "
                 f"input will hang and time out. Prefer short, focused commands. "
                 f"Output is truncated at 64 KB."
             )
@@ -165,6 +182,22 @@ class BashTool(BaseTool):
         p = BashParams.model_validate(params)
         command = p.command
         timeout = p.timeout
+        execution_cwd = self._workspace
+        if p.cwd is not None:
+            if self._workspace is None:
+                execution_cwd = Path(p.cwd).expanduser()
+            else:
+                execution_cwd = resolve_workspace_path(
+                    p.cwd, self._workspace, base=self._workspace
+                )
+                if execution_cwd is None or not execution_cwd.is_dir():
+                    return ToolResult(
+                        content=(
+                            "cwd must resolve to an existing directory inside the session workspace"
+                        ),
+                        is_error=True,
+                        error_type="permission_denied",
+                    )
 
         try:
             if self._sandbox_carrier is not None:
@@ -172,7 +205,11 @@ class BashTool(BaseTool):
                 # 文件工具仍在宿主进程内跑，workspace 靠 --cd / 卷挂载保持一致
                 assert self._sandbox_spec is not None  # 载体非空时 spec 必已落定
                 argv = sandbox_command_args(
-                    self._sandbox_carrier, self._sandbox_spec, command, self._workspace
+                    self._sandbox_carrier,
+                    self._sandbox_spec,
+                    command,
+                    self._workspace,
+                    cwd=execution_cwd,
                 )
                 proc = await asyncio.create_subprocess_exec(
                     *argv,
@@ -190,7 +227,7 @@ class BashTool(BaseTool):
                     command,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.STDOUT,
-                    cwd=self._workspace,
+                    cwd=execution_cwd,
                     env={**os.environ, "PYTHONUTF8": "1"},
                     creationflags=_CHILD_CREATION_FLAGS,
                 )
@@ -199,7 +236,7 @@ class BashTool(BaseTool):
                     command,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.STDOUT,
-                    cwd=self._workspace,
+                    cwd=execution_cwd,
                     creationflags=_CHILD_CREATION_FLAGS,
                 )
             try:

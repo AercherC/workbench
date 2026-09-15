@@ -62,6 +62,30 @@ class StdoutPrinter:
                 file=sys.stderr,
             )
 
+        elif t == "permission.requested":
+            self._ensure_newline()
+            tool = event.get("tool_name", "")
+            tool_use_id = event.get("tool_use_id", "")
+            print(
+                f"[permission] pending  tool={tool}  id={tool_use_id}; "
+                "waiting for an explicit permission.respond"
+            )
+
+        elif t == "permission.granted":
+            self._ensure_newline()
+            print(
+                f"[permission] granted  id={event.get('tool_use_id', '')} "
+                f"decision={event.get('decision', '')}"
+            )
+
+        elif t == "permission.denied":
+            self._ensure_newline()
+            print(
+                f"[permission] denied  id={event.get('tool_use_id', '')} "
+                f"reason={event.get('reason', 'explicit')}",
+                file=sys.stderr,
+            )
+
         elif t == "step.finished":
             self._ensure_newline()
             print(f"[step {event.get('step')}] done")
@@ -106,7 +130,7 @@ async def _run_async(goal: str, config: KamaConfig) -> int:
         await client.send_command(
             "event.subscribe",
             {
-                "topics": ["run.*", "step.*", "tool.*", "llm.*"],
+                "topics": ["run.*", "step.*", "tool.*", "llm.*", "permission.*"],
                 "scope": "global",
             },
         )

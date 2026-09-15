@@ -45,7 +45,7 @@ ipc_broadcaster/runner/config 里的全部接线、`[trace]` 配置节与 `KAMA_
 | spawn_agent（一次 dispatch / 两层嵌套上限） | Claude Code Agent、OpenCode task，同样限制递归 | 保留 |
 | checkpoints/rewind（git 快照回退） | Claude Code /rewind、OpenCode `git write-tree`——连实现方式都相同 | 保留 |
 | auto-compact（阈值 0.8） | Claude Code ~0.92、OpenCode 0.9 | 保留（阈值可上调对齐 0.9，可选） |
-| permissions 三档 + sandbox 载体 | Claude Code 权限模式 + sandboxed bash | 保留 |
+| permissions ask/auto + workspace 边界 | Claude Code 权限模式；完整 sandbox 另行评估 | 保留；sandbox 载体暂不接入 |
 | MCP client / session resume / act-verify 注入 / RepetitionGuard | 均有同类物（system-reminder、hooks、doom-loop） | 保留 |
 
 ## 三、后续清理候选（本轮不动，建议下个里程碑评估）
@@ -66,7 +66,8 @@ ipc_broadcaster/runner/config 里的全部接线、`[trace]` 配置节与 `KAMA_
 
 - ruff（src/tests/scripts）/ mypy：0 issue
 - 单测 368 + 集成 7 + KamaEval 自测 336：全绿
-- 真跑冒烟（DeepSeek，sandbox 档，WSL2 载体）：7 步 success，token 行逐项相加与汇总吻合
+- 真跑冒烟（DeepSeek，sandbox 载体，历史记录）：7 步 success，token 行逐项相加与汇总吻合；
+  该载体已在 Phase 6 撤出正式 runtime 权限模式，当前不作为正式安全能力验收
 
 ## 来源（调研要点）
 

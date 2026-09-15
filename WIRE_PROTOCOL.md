@@ -130,81 +130,6 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 }
 ```
 
-### AgentResumeCommand
-
-| Field | Type | Required |
-|---|---|---|
-| `type` | `string` | no |
-| `session_id` | `string` | yes |
-| `mode` | `string` | no |
-
-```json
-{
-  "description": "\u4e00\u952e\u7eed\u8dd1\uff08Context Reset\uff09\uff1a\u5bf9\u6307\u5b9a session \u7684\u6700\u65b0\u53ef\u7eed\u8dd1 run \u5f00\u65b0 run \u7ee7\u7eed\u3002\n\n\u65b0 run \u7684 goal \u7531 harness \u751f\u6210\u7684\u4ea4\u63a5\u6587\u6863\u6784\u6210\uff08\u8ba1\u5212/\u7b14\u8bb0/\u7ebf\u7a0b\u5c3e\u90e8\uff09\uff0c\n\u4e0d\u56de\u653e\u5168\u91cf\u65e7\u6d88\u606f\uff1b\u65e0\u53ef\u7eed\u8dd1 run \u65f6 resumed=false \u8fd4\u56de\u3002",
-  "properties": {
-    "type": {
-      "const": "agent.resume",
-      "default": "agent.resume",
-      "title": "Type",
-      "type": "string"
-    },
-    "session_id": {
-      "title": "Session Id",
-      "type": "string"
-    },
-    "mode": {
-      "default": "one_shot",
-      "enum": [
-        "one_shot",
-        "chat"
-      ],
-      "title": "Mode",
-      "type": "string"
-    }
-  },
-  "required": [
-    "session_id"
-  ],
-  "title": "AgentResumeCommand",
-  "type": "object"
-}
-```
-
-### AgentResumeResult
-
-| Field | Type | Required |
-|---|---|---|
-| `resumed` | `boolean` | yes |
-| `run_id` | `string` | no |
-| `new_session_id` | `string` | no |
-
-```json
-{
-  "description": "agent.resume \u7684\u54cd\u5e94\uff1aresumed=false \u8868\u793a\u8be5\u4f1a\u8bdd\u6ca1\u6709\u53ef\u7eed\u8dd1\u7684\u4e2d\u65ad run\u3002",
-  "properties": {
-    "resumed": {
-      "title": "Resumed",
-      "type": "boolean"
-    },
-    "run_id": {
-      "default": "",
-      "title": "Run Id",
-      "type": "string"
-    },
-    "new_session_id": {
-      "default": "",
-      "title": "New Session Id",
-      "type": "string"
-    }
-  },
-  "required": [
-    "resumed"
-  ],
-  "title": "AgentResumeResult",
-  "type": "object"
-}
-```
-
 ### EventSubscribeCommand
 
 | Field | Type | Required |
@@ -986,18 +911,437 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 | Field | Type | Required |
 |---|---|---|
 | `ok` | `boolean` | no |
+| `status` | `string` | no |
+| `message` | `string` | no |
+| `decision` | `string` | no |
 
 ```json
 {
-  "description": "permission.respond \u7684\u54cd\u5e94\uff1a\u786e\u8ba4 core \u5df2\u6536\u5230\u8be5\u51b3\u7b56\u3002",
+  "description": "permission.respond \u7684\u54cd\u5e94\uff1a\u533a\u5206\u5df2\u63a5\u53d7\u3001\u91cd\u590d\u3001\u8fc7\u671f\u548c\u672a\u77e5\u56de\u590d\u3002",
   "properties": {
     "ok": {
       "default": true,
       "title": "Ok",
       "type": "boolean"
+    },
+    "status": {
+      "default": "accepted",
+      "title": "Status",
+      "type": "string"
+    },
+    "message": {
+      "default": "permission response accepted",
+      "title": "Message",
+      "type": "string"
+    },
+    "decision": {
+      "default": "",
+      "title": "Decision",
+      "type": "string"
     }
   },
   "title": "PermissionRespondResult",
+  "type": "object"
+}
+```
+
+### PermissionModeGetCommand
+
+| Field | Type | Required |
+|---|---|---|
+| `type` | `string` | no |
+| `session_id` | `string` | yes |
+
+```json
+{
+  "description": "\u8bfb\u53d6\u6307\u5b9a session \u7684\u5f53\u524d\u6743\u9650\u6a21\u5f0f\uff0c\u4e0d\u4f9d\u8d56\u666e\u901a Agent \u6d88\u606f\u3002",
+  "properties": {
+    "type": {
+      "const": "permission.mode.get",
+      "default": "permission.mode.get",
+      "title": "Type",
+      "type": "string"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "session_id"
+  ],
+  "title": "PermissionModeGetCommand",
+  "type": "object"
+}
+```
+
+### PermissionModeGetResult
+
+| Field | Type | Required |
+|---|---|---|
+| `session_id` | `string` | yes |
+| `mode` | `object` | yes |
+
+```json
+{
+  "$defs": {
+    "PermissionMode": {
+      "description": "\u6743\u9650\u8fd0\u884c\u6a21\u5f0f\uff1a\u8be2\u95ee\u6a21\u5f0f\u6216\u5f53\u524d\u4f1a\u8bdd\u7684\u5b8c\u5168\u8bbf\u95ee\u6a21\u5f0f\u3002",
+      "enum": [
+        "ask",
+        "full_access"
+      ],
+      "title": "PermissionMode",
+      "type": "string"
+    }
+  },
+  "description": "permission.mode.get \u7684\u54cd\u5e94\uff1a\u8fd4\u56de session \u5f53\u524d\u6a21\u5f0f\u3002",
+  "properties": {
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "mode": {
+      "$ref": "#/$defs/PermissionMode"
+    }
+  },
+  "required": [
+    "session_id",
+    "mode"
+  ],
+  "title": "PermissionModeGetResult",
+  "type": "object"
+}
+```
+
+### PermissionModeSetCommand
+
+| Field | Type | Required |
+|---|---|---|
+| `type` | `string` | no |
+| `session_id` | `string` | yes |
+| `mode` | `object` | yes |
+
+```json
+{
+  "$defs": {
+    "PermissionMode": {
+      "description": "\u6743\u9650\u8fd0\u884c\u6a21\u5f0f\uff1a\u8be2\u95ee\u6a21\u5f0f\u6216\u5f53\u524d\u4f1a\u8bdd\u7684\u5b8c\u5168\u8bbf\u95ee\u6a21\u5f0f\u3002",
+      "enum": [
+        "ask",
+        "full_access"
+      ],
+      "title": "PermissionMode",
+      "type": "string"
+    }
+  },
+  "description": "\u8bbe\u7f6e\u6307\u5b9a session \u7684\u6743\u9650\u6a21\u5f0f\uff0c\u53ea\u5f71\u54cd\u540e\u7eed\u5de5\u5177\u8c03\u7528\u3002",
+  "properties": {
+    "type": {
+      "const": "permission.mode.set",
+      "default": "permission.mode.set",
+      "title": "Type",
+      "type": "string"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "mode": {
+      "$ref": "#/$defs/PermissionMode"
+    }
+  },
+  "required": [
+    "session_id",
+    "mode"
+  ],
+  "title": "PermissionModeSetCommand",
+  "type": "object"
+}
+```
+
+### PermissionModeSetResult
+
+| Field | Type | Required |
+|---|---|---|
+| `session_id` | `string` | yes |
+| `mode` | `object` | yes |
+
+```json
+{
+  "$defs": {
+    "PermissionMode": {
+      "description": "\u6743\u9650\u8fd0\u884c\u6a21\u5f0f\uff1a\u8be2\u95ee\u6a21\u5f0f\u6216\u5f53\u524d\u4f1a\u8bdd\u7684\u5b8c\u5168\u8bbf\u95ee\u6a21\u5f0f\u3002",
+      "enum": [
+        "ask",
+        "full_access"
+      ],
+      "title": "PermissionMode",
+      "type": "string"
+    }
+  },
+  "description": "permission.mode.set \u7684\u54cd\u5e94\uff1a\u8fd4\u56de\u5b9e\u9645\u751f\u6548\u7684 session \u6a21\u5f0f\u3002",
+  "properties": {
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "mode": {
+      "$ref": "#/$defs/PermissionMode"
+    }
+  },
+  "required": [
+    "session_id",
+    "mode"
+  ],
+  "title": "PermissionModeSetResult",
+  "type": "object"
+}
+```
+
+### PendingPermission
+
+| Field | Type | Required |
+|---|---|---|
+| `tool_use_id` | `string` | yes |
+| `run_id` | `string` | yes |
+| `session_id` | `string` | yes |
+| `tool_name` | `string` | yes |
+| `params` | `object` | yes |
+| `param_preview` | `string` | yes |
+| `created_at` | `string` | yes |
+| `expires_at` | `string | null` | no |
+| `status` | `string` | no |
+| `decision` | `string` | no |
+| `reason` | `string` | no |
+
+```json
+{
+  "description": "TUI \u91cd\u8fde\u65f6\u6062\u590d\u7684\u5f85\u5ba1\u6279\u8bf7\u6c42\u5feb\u7167\uff0c\u4e0d\u5305\u542b\u8fdb\u7a0b\u5185 Future\u3002",
+  "properties": {
+    "tool_use_id": {
+      "title": "Tool Use Id",
+      "type": "string"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "tool_name": {
+      "title": "Tool Name",
+      "type": "string"
+    },
+    "params": {
+      "additionalProperties": true,
+      "title": "Params",
+      "type": "object"
+    },
+    "param_preview": {
+      "title": "Param Preview",
+      "type": "string"
+    },
+    "created_at": {
+      "title": "Created At",
+      "type": "string"
+    },
+    "expires_at": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expires At"
+    },
+    "status": {
+      "default": "pending",
+      "title": "Status",
+      "type": "string"
+    },
+    "decision": {
+      "default": "",
+      "title": "Decision",
+      "type": "string"
+    },
+    "reason": {
+      "default": "",
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "tool_use_id",
+    "run_id",
+    "session_id",
+    "tool_name",
+    "params",
+    "param_preview",
+    "created_at"
+  ],
+  "title": "PendingPermission",
+  "type": "object"
+}
+```
+
+### PermissionPendingCommand
+
+| Field | Type | Required |
+|---|---|---|
+| `type` | `string` | no |
+| `session_id` | `string` | no |
+
+```json
+{
+  "description": "\u67e5\u8be2\u5f53\u524d Core \u4e2d\u4ecd\u7b49\u5f85\u7528\u6237\u5904\u7406\u7684\u6743\u9650\u8bf7\u6c42\u3002",
+  "properties": {
+    "type": {
+      "const": "permission.pending",
+      "default": "permission.pending",
+      "title": "Type",
+      "type": "string"
+    },
+    "session_id": {
+      "default": "",
+      "title": "Session Id",
+      "type": "string"
+    }
+  },
+  "title": "PermissionPendingCommand",
+  "type": "object"
+}
+```
+
+### PermissionPendingResult
+
+| Field | Type | Required |
+|---|---|---|
+| `pending` | `array` | yes |
+
+```json
+{
+  "$defs": {
+    "PendingPermission": {
+      "description": "TUI \u91cd\u8fde\u65f6\u6062\u590d\u7684\u5f85\u5ba1\u6279\u8bf7\u6c42\u5feb\u7167\uff0c\u4e0d\u5305\u542b\u8fdb\u7a0b\u5185 Future\u3002",
+      "properties": {
+        "tool_use_id": {
+          "title": "Tool Use Id",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "tool_name": {
+          "title": "Tool Name",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": true,
+          "title": "Params",
+          "type": "object"
+        },
+        "param_preview": {
+          "title": "Param Preview",
+          "type": "string"
+        },
+        "created_at": {
+          "title": "Created At",
+          "type": "string"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires At"
+        },
+        "status": {
+          "default": "pending",
+          "title": "Status",
+          "type": "string"
+        },
+        "decision": {
+          "default": "",
+          "title": "Decision",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool_use_id",
+        "run_id",
+        "session_id",
+        "tool_name",
+        "params",
+        "param_preview",
+        "created_at"
+      ],
+      "title": "PendingPermission",
+      "type": "object"
+    }
+  },
+  "description": "permission.pending \u54cd\u5e94\uff1a\u6309\u521b\u5efa\u65f6\u95f4\u8fd4\u56de\u540c\u4e00\u6279 pending \u8bf7\u6c42\u3002",
+  "properties": {
+    "pending": {
+      "items": {
+        "$ref": "#/$defs/PendingPermission"
+      },
+      "title": "Pending",
+      "type": "array"
+    }
+  },
+  "required": [
+    "pending"
+  ],
+  "title": "PermissionPendingResult",
+  "type": "object"
+}
+```
+
+### PermissionListCommand
+
+| Field | Type | Required |
+|---|---|---|
+| `type` | `string` | no |
+| `session_id` | `string` | no |
+
+```json
+{
+  "description": "permission.list \u662f permission.pending \u7684\u517c\u5bb9\u522b\u540d\u3002",
+  "properties": {
+    "type": {
+      "const": "permission.list",
+      "default": "permission.list",
+      "title": "Type",
+      "type": "string"
+    },
+    "session_id": {
+      "default": "",
+      "title": "Session Id",
+      "type": "string"
+    }
+  },
+  "title": "PermissionListCommand",
   "type": "object"
 }
 ```
@@ -1517,6 +1861,7 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 | `error_message` | `string` | yes |
 | `elapsed_ms` | `integer` | yes |
 | `attempt` | `integer` | no |
+| `permission_reason` | `string | null` | no |
 | `ts` | `string` | yes |
 
 ```json
@@ -1557,6 +1902,18 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
       "default": 1,
       "title": "Attempt",
       "type": "integer"
+    },
+    "permission_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Permission Reason"
     },
     "ts": {
       "title": "Ts",
@@ -1750,6 +2107,8 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 | `params` | `object` | yes |
 | `param_preview` | `string` | yes |
 | `session_id` | `string` | yes |
+| `cwd` | `string | null` | no |
+| `workspace_path` | `string | null` | no |
 | `ts` | `string` | yes |
 
 ```json
@@ -1787,6 +2146,30 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
       "title": "Session Id",
       "type": "string"
     },
+    "cwd": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cwd"
+    },
+    "workspace_path": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Workspace Path"
+    },
     "ts": {
       "title": "Ts",
       "type": "string"
@@ -1814,6 +2197,7 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 | `run_id` | `string` | yes |
 | `tool_use_id` | `string` | yes |
 | `decision` | `string` | yes |
+| `reason` | `string` | no |
 | `ts` | `string` | yes |
 
 ```json
@@ -1836,6 +2220,11 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
     },
     "decision": {
       "title": "Decision",
+      "type": "string"
+    },
+    "reason": {
+      "default": "explicit",
+      "title": "Reason",
       "type": "string"
     },
     "ts": {
@@ -1862,6 +2251,7 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 | `run_id` | `string` | yes |
 | `tool_use_id` | `string` | yes |
 | `decision` | `string` | yes |
+| `reason` | `string` | no |
 | `ts` | `string` | yes |
 
 ```json
@@ -1884,6 +2274,11 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
     },
     "decision": {
       "title": "Decision",
+      "type": "string"
+    },
+    "reason": {
+      "default": "explicit",
+      "title": "Reason",
       "type": "string"
     },
     "ts": {

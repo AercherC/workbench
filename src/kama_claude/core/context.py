@@ -23,7 +23,25 @@ DEFAULT_AGENT_SYSTEM_PROMPT = (
     "If a tool fails, use the error result to decide whether to retry, choose another approach, "
     "or explain the limitation. "
     "When the user's goal is fully completed, provide a concise final answer "
-    "and stop calling tools."
+    "and stop calling tools. "
+    "Verification-only scratch files should be removed before completion unless they are "
+    "intentionally useful regression tests; if retained, explain why."
+)
+
+_BUDGET_REMINDER = (
+    "## Execution Budget\n"
+    "- current step: {step}\n"
+    "- max steps: {max_steps}\n"
+    "- remaining agentic steps: {remaining}\n\n"
+    "If the requested work is already verified, stop using tools and provide the final "
+    "answer now. Do not rebuild plans, repeat successful checks, or perform optional "
+    "bookkeeping solely to consume remaining steps."
+)
+
+_FINAL_TURN_REMINDER = (
+    "## Final Turn\n"
+    "This is the final turn. Do not call tools. Summarize verified completed work and "
+    "clearly state any remaining work."
 )
 
 # 长任务纪律（D4，提示层零新机制）：goal 较长/显式开启时追加进 system prompt 的工作约定。
@@ -142,6 +160,16 @@ class ExecutionContext:
             )
         if self.long_task_discipline:
             parts.append("\n\n" + LONG_TASK_DISCIPLINE_PROMPT)
+        remaining = max(0, self.max_steps - self.step)
+        if remaining <= 3:
+            budget_prompt = (
+                _FINAL_TURN_REMINDER
+                if remaining <= 1
+                else _BUDGET_REMINDER.format(
+                    step=self.step, max_steps=self.max_steps, remaining=remaining
+                )
+            )
+            parts.append("\n\n" + budget_prompt)
         if self.plan_renderer is not None:
             plan_section = self.plan_renderer()
             if plan_section.strip():

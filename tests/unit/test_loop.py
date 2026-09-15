@@ -120,17 +120,18 @@ async def test_end_turn_marks_success() -> None:
     assert ctx.step == 1
 
 
-# 功能：验证达到 max_steps 时 loop 以 exceeded_max_steps 原因将 context 标记为 failed
-# 设计：设置 max_steps=2 + 无限 tool_use provider，同时验证 step 数量和失败原因，确认计数器与终止逻辑联动正确
-async def test_max_steps_marks_failed() -> None:
+# 功能：验证达到最后一步时 loop 强制文本收尾而不是直接 exceeded_max_steps
+# 设计：设置 max_steps=2 + 无限 tool_use provider，断言 run 成功、工具只在前一轮执行且步数封顶。
+async def test_final_budget_turn_marks_success() -> None:
     tc = _tc("unknown", {})
     provider = _MockProvider([LlmResponse(stop_reason="tool_use", tool_calls=[tc])] * 10)
     loop, _ = _make_loop(provider)
     ctx = _ctx(max_steps=2)
     await loop.run(ctx)
-    assert ctx.status == "failed"
-    assert ctx.reason == "exceeded_max_steps"
+    assert ctx.status == "success"
+    assert ctx.reason is None
     assert ctx.step == 2
+    assert "Final turn reached" in ctx.result
 
 
 # 功能：验证"调工具 → end_turn"的两步路径最终标记为 success
@@ -268,4 +269,3 @@ async def test_assistant_message_blocks_added_to_context() -> None:
     blocks = assistant_msg["content"]
     assert blocks[0]["type"] == "text"  # type: ignore[index]
     assert blocks[0]["text"] == "answer"  # type: ignore[index]
-

@@ -13,7 +13,6 @@ import sys
 
 from kama_claude.cli.commands.core import cmd_core_start, cmd_core_status, cmd_core_stop
 from kama_claude.cli.commands.ping import cmd_ping
-from kama_claude.cli.commands.resume import cmd_resume
 from kama_claude.cli.commands.run import cmd_run
 from kama_claude.cli.commands.sessions import cmd_sessions_list, cmd_sessions_prune
 from kama_claude.cli.commands.version import cmd_version
@@ -30,11 +29,6 @@ def main() -> None:
     subparsers.add_parser("ping", help="Ping the core daemon")
     run_parser = subparsers.add_parser("run", help="Run an agent task")
     run_parser.add_argument("--goal", required=True, help="Goal for the agent to accomplish")
-
-    resume_parser = subparsers.add_parser(
-        "resume", help="Resume an interrupted session (Context Reset handoff)"
-    )
-    resume_parser.add_argument("session_id", help="Session id to resume (see: kama sessions list)")
 
     core_parser = subparsers.add_parser("core", help="Manage the core daemon")
     core_sub = core_parser.add_subparsers(dest="core_command")
@@ -65,8 +59,6 @@ def main() -> None:
         cmd_ping(config)
     elif args.command == "run":
         cmd_run(args.goal, config)
-    elif args.command == "resume":
-        cmd_resume(args.session_id, config)
     elif args.command == "core":
         if args.core_command == "start":
             cmd_core_start(config)
@@ -88,4 +80,3 @@ def main() -> None:
     else:
         parser.print_help()
         sys.exit(1)
-

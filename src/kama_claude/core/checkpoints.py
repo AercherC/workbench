@@ -2,15 +2,14 @@
 git checkpoints / rewind（D3，设计文档）。
 
 职责：在 git 仓库工作区内创建里程碑检查点（kama: checkpoint 前缀 commit）、
-列出检查点、把工作区回退到指定检查点；并提供 CheckpointCommitter 协作者——
-由 AgentLoop 在"结构化写之后验证通过"的步骤上触发，为长任务提供免费回退点。
-架构位置：位于 Core 核心运行层；Committer 由 runner 装配注入 AgentLoop，
-rewind 由 IPC workspace.rewind 处理器调用。
+列出检查点、把工作区回退到指定检查点；检查点不再由 AgentLoop 自动创建。
+架构位置：位于 Core 核心运行层；workspace.checkpoints / workspace.rewind
+由 IPC 处理器调用，run recovery 不依赖工作区 checkpoint。
 
 设计边界：
 - 仅文件产物可回退（git reset --hard），bash 的外部副作用不追踪——与
   Claude Code 2.0 checkpoints 语义一致的显式边界；
-- 污染控制（R2）：开关默认 off；commit 固定 kama: 前缀消息，用户可按前缀过滤；
+- 污染控制（R2）：Agent 不再自动 commit；显式创建的 commit 使用固定 kama: 前缀，用户可按前缀过滤；
 - 非 git 仓库 / git 不可用 / 无变更 / git 报错一律静默跳过——checkpoint
   永不阻断 run 主流程；
 - 回退目标只允许本模块创建的 checkpoint commit（防止任意 sha 注入）。
@@ -26,15 +25,12 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from kama_claude.core.bus.events import LogLineEvent
-from kama_claude.core.events.bus import EventBus
-
 logger = logging.getLogger(__name__)
 
 # checkpoint commit 的固定消息前缀（rewind 只认这个前缀的 commit；用户按此过滤历史）
 CHECKPOINT_PREFIX = "kama: checkpoint"
 
-# git 子进程时限：checkpoint 落在 act 步内，必须 bounded
+# git 子进程时限：显式 checkpoint 操作必须 bounded
 _GIT_TIMEOUT_S = 30
 
 _CHILD_CREATION_FLAGS = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
@@ -47,12 +43,6 @@ class CheckpointInfo:
     sha: str        # 完整 sha（rewind 目标）
     short: str      # 短 sha（展示用）
     message: str    # 完整 commit message（kama: checkpoint <run_id> <step>）
-
-
-def _now_iso() -> str:
-    import datetime
-
-    return datetime.datetime.now(datetime.UTC).isoformat()
 
 
 # 定位 git 可执行文件；缺失返回 None（所有操作静默跳过）
@@ -155,29 +145,3 @@ async def rewind_to_checkpoint(workspace: Path | None, target_sha: str) -> Check
         raise RuntimeError(f"git reset --hard failed (exit {code})")
     logger.info("checkpoint: rewound to %s", target.short)
     return target
-
-
-# 里程碑检查点协作者：AgentLoop 在"写后验证通过"的步骤上触发；
-# 非 git 仓库 / 开关关闭（未注入）时零开销。提交成功时旁路发布 log.line 事件。
-class CheckpointCommitter:
-    """把验证里程碑固化为 git checkpoint（详见模块 docstring 的设计边界）。"""
-
-    def __init__(self, workspace: Path | None, *, bus: EventBus | None = None) -> None:
-        self._workspace = workspace
-        self._bus = bus
-
-    # 在当前步骤上创建检查点；失败静默（含非仓库）
-    async def commit_milestone(self, run_id: str, step: int) -> None:
-        info = await commit_checkpoint(self._workspace, run_id, step)
-        if info is None:
-            return
-        if self._bus is not None:
-            await self._bus.publish(
-                LogLineEvent(
-                    run_id=run_id,
-                    level="INFO",
-                    source="checkpoint",
-                    message=f"checkpoint {info.short} created at step {step}",
-                    ts=_now_iso(),
-                )
-            )

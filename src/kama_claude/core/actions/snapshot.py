@@ -36,6 +36,7 @@ class SemanticsSnapshot(BaseModel):
     # 同工具连续失败峰值（与离线 _consecutive_failures 同口径，供对账）
     max_same_tool_failure_streak: int = 0
     total_failures: int = 0                 # 按调用去重后的失败总数
+    control_denials: int = 0                # 权限/策略控制拒绝次数，不计入失败链
     signatures: list[FailureSignature] = Field(default_factory=list)  # 滑窗内计数（降序）
     signature_window: int = 50              # 滑窗大小（超出淘汰最旧）
 

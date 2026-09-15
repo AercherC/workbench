@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
@@ -25,6 +27,8 @@ from kama_claude.core.bus.events import (
 )
 from kama_claude.core.events.bus import EventBus
 from kama_claude.core.llm.types import ToolCallBlock
+from kama_claude.core.run_state import ExecutionPhase
+from kama_claude.core.test_faults import crash_if
 from kama_claude.core.tools.base import ToolResult
 from kama_claude.core.tools.errors import RateLimitedError
 from kama_claude.core.tools.registry import ToolRegistry
@@ -54,6 +58,7 @@ async def _fail(
     elapsed_ms: int,
     *,
     attempt: int = 1,
+    permission_reason: str | None = None,
 ) -> ToolResult:
     await bus.publish(
         ToolCallFailedEvent(
@@ -64,6 +69,7 @@ async def _fail(
             error_message=error_message,
             elapsed_ms=elapsed_ms,
             attempt=attempt,
+            permission_reason=permission_reason,
             ts=_now(),
         )
     )
@@ -80,6 +86,9 @@ async def invoke_tool(
     *,
     permission_manager: PermissionManager | None = None,
     session_id: str = "",
+    workspace: Path | None = None,
+    checkpoint_path: Path | None = None,
+    execution_phase_callback: Callable[[ExecutionPhase], Awaitable[None]] | None = None,
 ) -> ToolResult:
     t0 = time.monotonic()
 
@@ -113,9 +122,37 @@ async def invoke_tool(
                 "schema_error", str(exc), elapsed(),
             )
 
+    # 在创建权限等待项前完成工具自身的确定性前置检查。
+    try:
+        preflight = tool.preflight(dict(tool_call.input))
+    except ValidationError as exc:
+        return await _fail(
+            bus, run_id, tool_call, "schema_error", str(exc), elapsed()
+        )
+    if not preflight.ok:
+        return await _fail(
+            bus,
+            run_id,
+            tool_call,
+            preflight.error_type,
+            preflight.content,
+            elapsed(),
+        )
+
     if permission_manager is not None:
         async def _emit_permission(raw: dict[str, Any]) -> None:
-            await bus.publish(PermissionRequestedEvent(**raw, run_id=run_id))
+            await bus.publish(
+                PermissionRequestedEvent(
+                    **raw,
+                    run_id=run_id,
+                    cwd=(
+                        str(tool_call.input.get("cwd"))
+                        if tool_call.input.get("cwd") is not None
+                        else None
+                    ),
+                    workspace_path=str(workspace) if workspace is not None else None,
+                )
+            )
 
         allowed, decision = await permission_manager.check_and_wait(
             tool_use_id=tool_call.id,
@@ -123,40 +160,70 @@ async def invoke_tool(
             params=dict(tool_call.input),
             session_id=session_id,
             event_emitter=_emit_permission,
+            run_id=run_id,
+            workspace=workspace,
+            checkpoint_path=checkpoint_path,
         )
         if allowed:
-            if decision not in ("auto_allow",):
+            if execution_phase_callback is not None:
+                await execution_phase_callback(ExecutionPhase.APPROVED)
+            if decision not in ("auto_allow", "full_access"):
                 await bus.publish(
                     PermissionGrantedEvent(
                         run_id=run_id,
                         tool_use_id=tool_call.id,
                         decision=decision,
+                        reason=permission_manager.decision_reason(tool_call.id),
                         ts=_now(),
                     )
                 )
         else:
-            if decision != "auto_deny":
+            reason = {
+                "policy": "policy",
+                "timeout": "timeout",
+                "cancelled": "cancelled",
+                "interrupted": "interrupted",
+            }.get(decision, "explicit")
+            if decision != "policy":
                 await bus.publish(
                     PermissionDeniedEvent(
                         run_id=run_id,
                         tool_use_id=tool_call.id,
                         decision=decision,
+                        reason=reason,
                         ts=_now(),
                     )
                 )
+            permission_error_class = {
+                "timeout": "permission_timeout",
+                "cancelled": "permission_cancelled",
+                "interrupted": "permission_interrupted",
+            }.get(decision, "permission_denied")
+            message = {
+                "timeout": "Permission request expired before a user response.",
+                "cancelled": "Permission request was cancelled before execution.",
+                "interrupted": "Permission request was interrupted before execution.",
+                "policy": "Permission denied by policy.",
+            }.get(decision, "Permission denied by user.")
             return await _fail(
                 bus, run_id, tool_call,
-                "permission_denied",
-                "Permission denied by user. You may not execute this command. "
-                "Try an alternative approach or ask the user what to do.",
+                permission_error_class,
+                message + " You may not execute this command.",
                 elapsed(),
+                permission_reason=reason,
             )
+    elif execution_phase_callback is not None:
+        # 未接入权限管理器时工具默认视为已批准，仍须留下恢复阶段。
+        await execution_phase_callback(ExecutionPhase.APPROVED)
 
     for attempt in range(1, _MAX_RETRIES + 2):
         error_class: str | None = None
         error_message: str | None = None
 
         try:
+            if execution_phase_callback is not None:
+                await execution_phase_callback(ExecutionPhase.EXECUTING)
+                crash_if("after_execution_started_saved")
             result = await asyncio.wait_for(
                 tool.invoke(dict(tool_call.input)), timeout=timeout
             )

@@ -91,3 +91,68 @@ async def test_session_create_history_close_over_ipc(
     writer.close()
     await writer.wait_closed()
 
+
+# 功能：验证 permission.mode.get/set 是 session 级 IPC，且 Full Access 不污染另一个 session
+# 设计：同一连接创建两个会话，A 切 Full Access 后分别读取 A/B；不启动 agent，专注协议路由和内存作用域。
+async def test_permission_mode_is_session_scoped_over_ipc(
+    running_daemon: subprocess.Popen[bytes],
+    free_port: int,
+) -> None:
+    reader, writer = await asyncio.open_connection("127.0.0.1", free_port)
+
+    created_a = await _send_recv(
+        reader, writer, "session.create", {"mode": "chat"}, req_id="mode-create-a"
+    )
+    created_b = await _send_recv(
+        reader, writer, "session.create", {"mode": "chat"}, req_id="mode-create-b"
+    )
+    session_a = created_a["result"]["session_id"]
+    session_b = created_b["result"]["session_id"]
+
+    initial = await _send_recv(
+        reader,
+        writer,
+        "permission.mode.get",
+        {"session_id": session_a},
+        req_id="mode-get-initial",
+    )
+    assert initial["result"] == {"session_id": session_a, "mode": "ask"}
+
+    changed = await _send_recv(
+        reader,
+        writer,
+        "permission.mode.set",
+        {"session_id": session_a, "mode": "full_access"},
+        req_id="mode-set",
+    )
+    assert changed["result"] == {"session_id": session_a, "mode": "full_access"}
+
+    other = await _send_recv(
+        reader,
+        writer,
+        "permission.mode.get",
+        {"session_id": session_b},
+        req_id="mode-get-other",
+    )
+    assert other["result"] == {"session_id": session_b, "mode": "ask"}
+
+    closed = await _send_recv(
+        reader,
+        writer,
+        "session.close",
+        {"session_id": session_a},
+        req_id="mode-close-a",
+    )
+    assert closed["result"] == {"status": "closed"}
+
+    after_delete = await _send_recv(
+        reader,
+        writer,
+        "permission.mode.get",
+        {"session_id": session_a},
+        req_id="mode-get-after-delete",
+    )
+    assert after_delete["result"] == {"session_id": session_a, "mode": "ask"}
+
+    writer.close()
+    await writer.wait_closed()

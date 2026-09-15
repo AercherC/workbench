@@ -9,6 +9,7 @@ Agent 单次运行编排器。
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -23,7 +24,6 @@ from kama_claude.core.bus.events import (
     RunFinishedEvent,
     RunStartedEvent,
 )
-from kama_claude.core.checkpoints import CheckpointCommitter
 from kama_claude.core.compact.compactor import Compactor
 from kama_claude.core.config import KamaConfig
 from kama_claude.core.context import ExecutionContext, build_environment_context
@@ -36,6 +36,13 @@ from kama_claude.core.loop_guard import RepetitionGuard
 from kama_claude.core.mcp.server import McpServerManager
 from kama_claude.core.memory.loader import load_context_file
 from kama_claude.core.permissions.manager import PermissionManager
+from kama_claude.core.run_state import (
+    ExecutionPhase,
+    parse_pending_tool_calls,
+    read_execution_phase,
+    read_run_checkpoint,
+    write_run_checkpoint,
+)
 from kama_claude.core.runs import RUNS_DIR, new_run_id
 from kama_claude.core.session.model import Session
 from kama_claude.core.session.store import SessionStore
@@ -58,7 +65,6 @@ from kama_claude.core.tools.builtin import (
 )
 from kama_claude.core.tools.file_state import FileStateRegistry
 from kama_claude.core.tools.registry import ToolRegistry
-from kama_claude.core.tools.sandbox import SandboxSpec
 from kama_claude.core.tools.workspace import resolve_workspace
 
 
@@ -73,6 +79,21 @@ class RunOutcome:
     status: str
     result: str
     reason: str | None
+
+
+# 判断事件文件是否已经写入终态，避免恢复失败路径重复追加 run.finished。
+def _has_run_finished(path: Path) -> bool:
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(event, dict) and event.get("type") == "run.finished":
+                return True
+    except OSError:
+        return False
+    return False
 
 
 class AgentRunner:
@@ -100,6 +121,51 @@ class AgentRunner:
         # 跨 run 共享的后台 subagent 任务注册表
         self._task_registry = BackgroundTaskRegistry()
 
+    # 将恢复前置失败写入 run_state 并广播唯一 run.finished，供 CLI/TUI 看到明确原因。
+    async def _finish_recovery_failure(
+        self,
+        request: dict[str, object],
+        *,
+        session: Session,
+        store: SessionStore,
+        reason: str,
+        checkpoint_path: Path | None = None,
+        context: ExecutionContext | None = None,
+        tool_whitelist: list[str] | None = None,
+    ) -> RunOutcome:
+        run_id = str(request.get("run_id", ""))
+        if context is not None and checkpoint_path is not None:
+            context.mark_failed(reason)
+            try:
+                write_run_checkpoint(
+                    checkpoint_path,
+                    context,
+                    [],
+                    phase="run_failed",
+                    tool_whitelist=tool_whitelist,
+                )
+            except OSError:
+                logging.getLogger(__name__).exception(
+                    "cannot persist recovery failure path=%s", checkpoint_path
+                )
+
+        run_path = store.runs_dir(session.id) / run_id
+        events_path = run_path / "events.jsonl"
+        if not _has_run_finished(events_path):
+            bus = self._bus if self._bus is not None else EventBus()
+            async with EventWriter(events_path) as writer:
+                writer.subscribe(bus)
+                await bus.publish(
+                    RunFinishedEvent(
+                        run_id=run_id,
+                        status="failed",
+                        reason=reason,
+                        steps=context.step if context is not None else 0,
+                        ts=_now(),
+                    )
+                )
+        return RunOutcome(status="failed", result="", reason=reason)
+
     # 构建工具注册表，注入 PlanManager（任务工具共享同一实例）；可选注入 SpawnAgentTool
     def _build_registry(
         self,
@@ -114,7 +180,6 @@ class AgentRunner:
         session_id: str = "",
         tool_whitelist: list[str] | None = None,
         workspace: Path | None = None,
-        sandbox_spec: SandboxSpec | None = None,
     ) -> ToolRegistry:
         allowed: set[str] | None = set(tool_whitelist) if tool_whitelist else None
 
@@ -127,7 +192,7 @@ class AgentRunner:
         # 文件系统工具统一以会话 workspace 为相对路径根；None 时维持 daemon cwd 语义
         for t in [
             ReadFileTool(workspace, file_state),
-            BashTool(workspace, sandbox_spec=sandbox_spec),
+            BashTool(workspace),
             WriteFileTool(workspace, file_state),
             EditTool(workspace, file_state),
             ListDirTool(workspace),
@@ -164,7 +229,6 @@ class AgentRunner:
                         depth=0,
                         model=self._config.llm.default_model,
                         workspace=workspace,
-                        sandbox_spec=sandbox_spec,
                     )
                 )
             if _ok("agent_result"):
@@ -197,19 +261,6 @@ class AgentRunner:
             notes = ""
         run_path.mkdir(parents=True, exist_ok=True)
 
-        # D1 sandbox：sandbox 档在装配期 fail-fast——载体不可用直接抛错，
-        # 绝不允许静默降级为非沙箱执行（安全档位的硬边界）
-        sandbox_spec: SandboxSpec | None = None
-        if self._config.permission.mode == "sandbox":
-            from kama_claude.core.tools.sandbox import ensure_sandbox_available
-
-            sandbox_spec = SandboxSpec(
-                carrier=self._config.permission.sandbox_carrier,
-                wsl_distro=self._config.permission.sandbox_wsl_distro,
-                docker_image=self._config.permission.sandbox_docker_image,
-            )
-            ensure_sandbox_available(sandbox_spec)
-
         # 会话绑定的 workspace：文件系统工具与项目上下文都以它为根；None 保持 daemon cwd 语义
         workspace = (
             resolve_workspace(session.workspace_path) if session is not None else None
@@ -238,8 +289,11 @@ class AgentRunner:
 
         bus.subscribe(_accumulate_usage)
 
-        # Planning State：挂到 bus 上旁路发布 plan.*/task.* 事件，并渲染进 system prompt
-        plan_manager = PlanManager(run_path / ".tasks", bus=bus, run_id=run_id)
+        # Planning State：active plan 属于 session，跨 run 复用同一份状态并继续旁路发布事件。
+        plan_path = (
+            store.session_dir(session.id) if session is not None and store is not None else run_path
+        ) / ".tasks"
+        plan_manager = PlanManager(plan_path, bus=bus, run_id=run_id)
 
         # Action Semantics（Phase 3）：默认开启的纯记录协作者；关闭时 None（零开销零行为差异）。
         # 只记录：不设阈值、不干预，run 结束时经 semantics.snapshot 旁路事件落盘供 Eval 对账。
@@ -263,19 +317,12 @@ class AgentRunner:
         )
         prefill_len = len(history)
 
-        # git checkpoints（D3）：开关开启时装配里程碑提交协作者；
-        # 提交目标以会话 workspace 为根，None 保持 daemon cwd 语义（同文件工具）
-        checkpoint_committer = (
-            CheckpointCommitter(workspace, bus=bus)
-            if self._config.agent.auto_commit_checkpoints
-            else None
-        )
-
         async with EventWriter(run_path / "events.jsonl") as writer:
             writer.subscribe(bus)
             await bus.publish(RunStartedEvent(run_id=run_id, goal=goal, ts=_now()))
 
             cancelled = False
+            deferred_terminal = False
             try:
                 provider: LLMProvider = self._provider or make_provider(
                     self._config.llm.default_model
@@ -297,7 +344,6 @@ class AgentRunner:
                     session_id=session_id_str,
                     tool_whitelist=tool_whitelist,
                     workspace=workspace,
-                    sandbox_spec=sandbox_spec,
                 )
                 session_dir = (
                     store.session_dir(session.id)
@@ -326,12 +372,20 @@ class AgentRunner:
                         else None
                     ),
                     session_end_ritual=self._config.agent.session_end_ritual,
-                    checkpoint_committer=checkpoint_committer,
+                    workspace=workspace,
+                    checkpoint_path=run_path / "run_state.json",
+                    tool_whitelist=tool_whitelist,
                 )
                 await loop.run(context)
             except asyncio.CancelledError:
                 cancelled = True
-                if not context.is_done():
+                deferred_terminal = (
+                    self._permission_manager is not None
+                    and self._permission_manager.defer_run_terminal(run_id)
+                )
+                if not deferred_terminal and self._permission_manager is not None:
+                    self._permission_manager.cancel_run(run_id)
+                if not deferred_terminal and not context.is_done():
                     context.mark_failed("cancelled")
             except Exception:
                 logging.getLogger(__name__).exception(
@@ -344,7 +398,7 @@ class AgentRunner:
             # 刻意发布在 run.finished **之前**：既有测试锁定 run.finished 是事件流末尾，
             # snapshot 作为额外追加事件不得改变原始事件的相对次序。
             # 只观测不参与决策（用途边界见 core/actions/snapshot.py 模块 docstring）。
-            if semantics_tracker is not None:
+            if not deferred_terminal and semantics_tracker is not None:
                 await bus.publish(
                     SemanticsSnapshotEvent(
                         run_id=run_id,
@@ -353,22 +407,23 @@ class AgentRunner:
                     )
                 )
 
-            await bus.publish(
-                RunFinishedEvent(
-                    run_id=run_id,
-                    status=context.status,
-                    reason=context.reason,
-                    steps=context.step,
-                    input_tokens=usage_totals["input"],
-                    output_tokens=usage_totals["output"],
-                    cache_read_input_tokens=usage_totals["cache_read"],
-                    cache_creation_input_tokens=usage_totals["cache_create"],
-                    ts=_now(),
+            if not deferred_terminal:
+                await bus.publish(
+                    RunFinishedEvent(
+                        run_id=run_id,
+                        status=context.status,
+                        reason=context.reason,
+                        steps=context.step,
+                        input_tokens=usage_totals["input"],
+                        output_tokens=usage_totals["output"],
+                        cache_read_input_tokens=usage_totals["cache_read"],
+                        cache_creation_input_tokens=usage_totals["cache_create"],
+                        ts=_now(),
+                    )
                 )
-            )
             bus.unsubscribe(_accumulate_usage)
 
-        if session is not None and store is not None:
+        if not deferred_terminal and session is not None and store is not None:
             if context.compaction_count > 0:
                 # 自动压缩已整体替换消息列表：旧线程与新列表不再是"前缀"关系，
                 # 以压缩后状态重写会话线程（write_compacted 自动留 .bak 备份）
@@ -384,3 +439,240 @@ class AgentRunner:
             result=context.result,
             reason=context.reason,
         )
+
+    # 从 run_state.json 恢复同一步未完成的工具调用，再继续正常 loop；不重新请求模型
+    async def resume_pending_permission(
+        self,
+        request: dict[str, object],
+        *,
+        session: Session,
+        store: SessionStore,
+    ) -> RunOutcome:
+        """恢复 Core 重启前的上下文和 tool_use，保证已完成工具不重放。"""
+        checkpoint_raw = request.get("checkpoint_path")
+        checkpoint_path = Path(str(checkpoint_raw)) if checkpoint_raw else None
+        if checkpoint_path is None:
+            return await self._finish_recovery_failure(
+                request,
+                session=session,
+                store=store,
+                reason="recovery_state_corrupt",
+            )
+        checkpoint = read_run_checkpoint(checkpoint_path)
+        if checkpoint is None:
+            return await self._finish_recovery_failure(
+                request,
+                session=session,
+                store=store,
+                reason="recovery_state_corrupt",
+                checkpoint_path=checkpoint_path,
+            )
+
+        run_id = str(checkpoint["run_id"])
+        request_run_id = str(request.get("run_id", ""))
+        request_session_id = str(request.get("session_id", ""))
+        if request_run_id and request_run_id != run_id:
+            return await self._finish_recovery_failure(
+                request,
+                session=session,
+                store=store,
+                reason="recovery_state_corrupt",
+                checkpoint_path=checkpoint_path,
+            )
+        if request_session_id and request_session_id != session.id:
+            return await self._finish_recovery_failure(
+                request,
+                session=session,
+                store=store,
+                reason="recovery_state_corrupt",
+                checkpoint_path=checkpoint_path,
+            )
+        pending_tool_calls = parse_pending_tool_calls(checkpoint["pending_tool_calls"])
+        tool_use_id = str(request.get("tool_use_id", ""))
+        if not any(call.id == tool_use_id for call in pending_tool_calls):
+            return await self._finish_recovery_failure(
+                request,
+                session=session,
+                store=store,
+                reason="recovery_state_corrupt",
+                checkpoint_path=checkpoint_path,
+            )
+        run_path = store.runs_dir(session.id) / run_id
+        history = store.read_messages(session.id)
+        messages = [dict(message) for message in checkpoint["messages"]]
+        workspace = resolve_workspace(session.workspace_path)
+        # 恢复 run 时沿用 session 级 active plan，避免 task_update 找不到旧 task_id。
+        plan_manager = PlanManager(
+            store.session_dir(session.id) / ".tasks", bus=self._bus, run_id=run_id
+        )
+        context = ExecutionContext(
+            run_id=run_id,
+            goal=str(checkpoint.get("goal", "")),
+            max_steps=int(checkpoint.get("max_steps", self._config.agent.max_steps)),
+            model=str(checkpoint.get("model", self._config.llm.default_model)),
+            prefill_messages=messages,
+            session_notes=str(checkpoint.get("session_notes", "")),
+            global_context=str(checkpoint.get("global_context", "")),
+            project_context=str(checkpoint.get("project_context", "")),
+            environment_context=str(checkpoint.get("environment_context", "")),
+            system_prompt_override=checkpoint.get("system_prompt_override"),
+            long_task_discipline=bool(checkpoint.get("long_task_discipline", False)),
+            plan_renderer=plan_manager.render_plan,
+        )
+        if session.workspace_path is not None and workspace is None:
+            return await self._finish_recovery_failure(
+                request,
+                session=session,
+                store=store,
+                reason="recovery_workspace_missing",
+                checkpoint_path=checkpoint_path,
+                context=context,
+                tool_whitelist=(
+                    [str(name) for name in checkpoint.get("tool_whitelist", [])]
+                    if isinstance(checkpoint.get("tool_whitelist"), list)
+                    else None
+                ),
+            )
+        context.step = int(checkpoint.get("step", 0))
+        context.compaction_count = int(checkpoint.get("compaction_count", 0))
+        context.last_compaction_total = int(checkpoint.get("last_compaction_total", 0))
+        context.status = "running"
+        execution_phase = read_execution_phase(checkpoint)
+        if execution_phase == ExecutionPhase.EXECUTING:
+            # EXECUTING 之后无法证明副作用是否发生，恢复只能显式失败而不能重放。
+            context.mark_failed("execution_outcome_unknown")
+            pending_tool_calls = []
+            try:
+                write_run_checkpoint(
+                    checkpoint_path,
+                    context,
+                    [],
+                    phase="run_failed",
+                    tool_whitelist=(
+                        [str(name) for name in checkpoint.get("tool_whitelist", [])]
+                        if isinstance(checkpoint.get("tool_whitelist"), list)
+                        else None
+                    ),
+                )
+            except OSError:
+                logging.getLogger(__name__).exception(
+                    "cannot persist failed recovery state path=%s", checkpoint_path
+                )
+        elif execution_phase == ExecutionPhase.RESULT_SAVED:
+            # 结果已经进入 checkpoint messages，跳过当前调用后继续请求下一步。
+            pending_tool_calls = pending_tool_calls[1:]
+        elif execution_phase == ExecutionPhase.WAITING_PERMISSION:
+            # 等待审批的检查点由 PermissionManager 接管；误入执行恢复时只失败，不请求模型。
+            context.mark_failed("runtime_error")
+            pending_tool_calls = []
+
+        bus = self._bus if self._bus is not None else EventBus()
+        usage_totals = {"input": 0, "output": 0, "cache_read": 0, "cache_create": 0}
+
+        # 只统计恢复后的新模型调用，避免重启前的用量重复计入
+        async def _accumulate_usage(event: BaseModel) -> None:
+            if isinstance(event, LlmUsageEvent) and event.run_id == run_id:
+                usage_totals["input"] += event.input_tokens
+                usage_totals["output"] += event.output_tokens
+                usage_totals["cache_read"] += event.cache_read_input_tokens
+                usage_totals["cache_create"] += event.cache_creation_input_tokens
+
+        bus.subscribe(_accumulate_usage)
+        provider: LLMProvider = self._provider or make_provider(self._config.llm.default_model)
+        registry = self._build_registry(
+            plan_manager,
+            session=session,
+            store=store,
+            run_id=run_id,
+            provider=provider,
+            bus=bus,
+            child_runs_dir=store.runs_dir(session.id),
+            session_id=session.id,
+            tool_whitelist=(
+                [str(name) for name in checkpoint.get("tool_whitelist", [])]
+                if isinstance(checkpoint.get("tool_whitelist"), list)
+                else None
+            ),
+            workspace=workspace,
+        )
+        if any(registry.get(call.name) is None for call in pending_tool_calls):
+            return await self._finish_recovery_failure(
+                request,
+                session=session,
+                store=store,
+                reason="recovery_tool_unavailable",
+                checkpoint_path=checkpoint_path,
+                context=context,
+                tool_whitelist=(
+                    [str(name) for name in checkpoint.get("tool_whitelist", [])]
+                    if isinstance(checkpoint.get("tool_whitelist"), list)
+                    else None
+                ),
+            )
+        semantics_tracker = (
+            ActionSemanticsTracker() if self._config.actions.enabled else None
+        )
+        loop = AgentLoop(
+            provider,
+            registry,
+            bus,
+            permission_manager=self._permission_manager,
+            compactor=Compactor(bus, store.session_dir(session.id), session.id),
+            compact_threshold=self._config.compaction.auto_threshold,
+            session_id=session.id,
+            semantics_tracker=semantics_tracker,
+            parallel_reads=self._config.agent.parallel_reads,
+            verify_reminder=self._config.agent.verify_reminder,
+            verify_before_end=self._config.agent.verify_before_end,
+            task_registry=self._task_registry if self._config.agent.subagent_notify else None,
+            loop_guard=RepetitionGuard() if self._config.agent.doom_loop_reminder else None,
+            session_end_ritual=self._config.agent.session_end_ritual,
+            workspace=workspace,
+            checkpoint_path=checkpoint_path,
+            tool_whitelist=(
+                [str(name) for name in checkpoint.get("tool_whitelist", [])]
+                if isinstance(checkpoint.get("tool_whitelist"), list)
+                else None
+            ),
+        )
+
+        async with EventWriter(run_path / "events.jsonl") as writer:
+            writer.subscribe(bus)
+            try:
+                await loop.resume_pending(context, pending_tool_calls)
+            except asyncio.CancelledError:
+                context.mark_failed("cancelled")
+                raise
+            except Exception:
+                logging.getLogger(__name__).exception(
+                    "resumed agent run failed run_id=%s step=%d", run_id, context.step
+                )
+                if not context.is_done():
+                    context.mark_failed("runtime_error")
+            if semantics_tracker is not None:
+                await bus.publish(
+                    SemanticsSnapshotEvent(
+                        run_id=run_id,
+                        snapshot=semantics_tracker.snapshot(),
+                        ts=_now(),
+                    )
+                )
+            await bus.publish(
+                RunFinishedEvent(
+                    run_id=run_id,
+                    status=context.status,
+                    reason=context.reason,
+                    steps=context.step,
+                    input_tokens=usage_totals["input"],
+                    output_tokens=usage_totals["output"],
+                    cache_read_input_tokens=usage_totals["cache_read"],
+                    cache_creation_input_tokens=usage_totals["cache_create"],
+                    ts=_now(),
+                )
+            )
+        bus.unsubscribe(_accumulate_usage)
+        if context.compaction_count > 0:
+            store.write_compacted(session.id, context.messages)
+        else:
+            store.append_messages(session.id, context.messages[len(history):], run_id=run_id)
+        return RunOutcome(status=context.status, result=context.result, reason=context.reason)

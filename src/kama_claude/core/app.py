@@ -22,8 +22,6 @@ from typing import Any
 
 import kama_claude
 from kama_claude.core.bus.commands import (
-    AgentResumeCommand,
-    AgentResumeResult,
     AgentRunCommand,
     AgentRunResult,
     CheckpointEntry,
@@ -31,6 +29,13 @@ from kama_claude.core.bus.commands import (
     ConfigGetResult,
     EventSubscribeCommand,
     EventSubscribeResult,
+    PendingPermission,
+    PermissionModeGetCommand,
+    PermissionModeGetResult,
+    PermissionModeSetCommand,
+    PermissionModeSetResult,
+    PermissionPendingCommand,
+    PermissionPendingResult,
     PermissionRespondCommand,
     PermissionRespondResult,
     PongResult,
@@ -64,8 +69,7 @@ from kama_claude.core.llm import make_provider
 from kama_claude.core.logging_setup import setup_logging
 from kama_claude.core.mcp.server import McpServerManager
 from kama_claude.core.permissions.manager import PermissionManager
-from kama_claude.core.permissions.storage import load_policy_file
-from kama_claude.core.resume import build_resume_goal, scan_and_mark_interrupted_runs
+from kama_claude.core.permissions.policy import PermissionMode
 from kama_claude.core.runner import AgentRunner
 from kama_claude.core.runs import new_run_id
 from kama_claude.core.session import SessionManager, SessionStore
@@ -146,34 +150,6 @@ class CoreApp:
         run_task.add_done_callback(self._running_runs.discard)
         return AgentRunResult(run_id=run_id)
 
-    # 一键续跑（Context Reset）：以 harness 生成的交接文档开新 run，不回放全量旧消息；
-    # 无可续跑 run 时 resumed=false 返回，由客户端决定提示
-    async def _agent_resume_handler(self, params: dict[str, Any]) -> AgentResumeResult:
-        assert self._sessions is not None and self._store is not None
-        cmd = AgentResumeCommand.model_validate(params)
-        session = self._store.read_meta(cmd.session_id)
-        goal = build_resume_goal(self._store, cmd.session_id)
-        if goal is None:
-            logger.info("agent.resume: nothing to resume session_id=%s", cmd.session_id)
-            return AgentResumeResult(resumed=False)
-        # 新会话承接续跑：Context Reset 从磁盘状态重读，旧 session 原样保留在历史里
-        new_session = await self._sessions.create(
-            mode=cmd.mode,
-            title=f"resume: {session.title}"[:60],
-            workspace_path=session.workspace_path,
-        )
-        run_id = new_run_id()
-        run_task = asyncio.create_task(
-            self._sessions.send_message(new_session.id, goal, run_id=run_id)
-        )
-        self._running_runs.add(run_task)
-        run_task.add_done_callback(self._running_runs.discard)
-        logger.info(
-            "agent.resume: started run_id=%s old_session=%s new_session=%s",
-            run_id, cmd.session_id, new_session.id,
-        )
-        return AgentResumeResult(resumed=True, run_id=run_id, new_session_id=new_session.id)
-
     # 解析会话绑定的 workspace；无绑定或会话不可见时返回 None（daemon cwd 语义）
     def _session_workspace(self, session_id: str) -> Path | None:
         assert self._sessions is not None
@@ -249,6 +225,7 @@ class CoreApp:
     async def _session_send_handler(self, params: dict[str, Any]) -> SessionSendMessageResult:
         assert self._sessions is not None
         cmd = SessionSendMessageCommand.model_validate(params)
+        self._sessions.ensure_message_available(cmd.session_id)
         run_id = new_run_id()
         run_task = asyncio.create_task(
             self._sessions.send_message(cmd.session_id, cmd.content, run_id=run_id)
@@ -273,9 +250,69 @@ class CoreApp:
         )
         if self._permission_manager is None:
             logger.error("permission.respond: PermissionManager not initialized")
-            return PermissionRespondResult()
-        self._permission_manager.respond(cmd.tool_use_id, cmd.decision)
-        return PermissionRespondResult()
+            return PermissionRespondResult(
+                ok=False,
+                status="unknown",
+                message="permission manager is not initialized",
+            )
+        ack = self._permission_manager.respond(cmd.tool_use_id, cmd.decision)
+        return PermissionRespondResult(
+            ok=ack.ok,
+            status=ack.status,
+            message=ack.message,
+            decision=ack.decision,
+        )
+
+    # 读取 session 权限模式，供 TUI attach、重连和切换会话时同步显示
+    async def _permission_mode_get_handler(
+        self, params: dict[str, Any]
+    ) -> PermissionModeGetResult:
+        """返回指定 session 当前仍驻留在 Core 内存中的模式。"""
+        assert self._permission_manager is not None
+        cmd = PermissionModeGetCommand.model_validate(params)
+        return PermissionModeGetResult(
+            session_id=cmd.session_id,
+            mode=self._permission_manager.get_mode(cmd.session_id),
+        )
+
+    # 设置 session 权限模式，独立于 session 消息和运行锁，允许 pending/busy 时切换
+    async def _permission_mode_set_handler(
+        self, params: dict[str, Any]
+    ) -> PermissionModeSetResult:
+        """只修改后续工具调用的模式，不批准或取消已有 pending 请求。"""
+        assert self._permission_manager is not None
+        cmd = PermissionModeSetCommand.model_validate(params)
+        mode = self._permission_manager.set_mode(cmd.session_id, cmd.mode)
+        return PermissionModeSetResult(session_id=cmd.session_id, mode=mode)
+
+    # 返回当前 session 的审批 pending 快照，供 TUI 首次连接和断线重连恢复同一控件
+    async def _permission_pending_handler(
+        self, params: dict[str, Any]
+    ) -> PermissionPendingResult:
+        assert self._permission_manager is not None
+        pending_params = dict(params)
+        pending_params["type"] = "permission.pending"
+        cmd = PermissionPendingCommand.model_validate(pending_params)
+        return PermissionPendingResult(
+            pending=[
+                PendingPermission.model_validate(item)
+                for item in self._permission_manager.pending_requests(cmd.session_id)
+            ]
+        )
+
+    # 将 Core 重启后收到的审批终态交给 SessionManager 恢复原 run
+    async def _resume_pending_permission(self, request: dict[str, Any]) -> None:
+        """按持久化 checkpoint 继续原 tool_use；失败只记录日志并保留审计状态。"""
+        if self._sessions is None:
+            logger.error("permission recovery unavailable: session manager is not ready")
+            return
+        try:
+            await self._sessions.resume_pending_permission(request)
+        except Exception:
+            logger.exception(
+                "permission recovery failed tool_use_id=%s",
+                request.get("tool_use_id", ""),
+            )
 
     # 手动压缩 session thread，将摘要持久化写入 thread.jsonl
     async def _session_compact_handler(self, params: dict[str, Any]) -> SessionCompactResult:
@@ -288,7 +325,10 @@ class CoreApp:
     async def _session_close_handler(self, params: dict[str, Any]) -> SessionCloseResult:
         assert self._sessions is not None
         cmd = SessionCloseCommand.model_validate(params)
-        await self._sessions.close(cmd.session_id)
+        deleted = await self._sessions.close(cmd.session_id)
+        # 只有空 session 被真正从磁盘删除时才丢弃内存模式；普通 close 仍可 resume。
+        if deleted and self._permission_manager is not None:
+            self._permission_manager.clear_mode(cmd.session_id)
         return SessionCloseResult(status="closed")
 
     # 读取生效配置摘要（D4.1）：前端用以推断真实可用模型，绝不回传密钥明文
@@ -361,30 +401,21 @@ class CoreApp:
         self._config = get_config()
         setup_logging(self._config)
 
-        policy_file = Path("~/.kama/policy.toml").expanduser()
-        # D1 sandbox：启动期硬校验沙箱载体——不可用直接退出，绝不静默降级为非沙箱
-        if self._config.permission.mode == "sandbox":
-            from kama_claude.core.tools.sandbox import SandboxSpec, ensure_sandbox_available
-
-            try:
-                ensure_sandbox_available(SandboxSpec(
-                    carrier=self._config.permission.sandbox_carrier,
-                    wsl_distro=self._config.permission.sandbox_wsl_distro,
-                    docker_image=self._config.permission.sandbox_docker_image,
-                ))
-            except RuntimeError as exc:
-                raise SystemExit(str(exc)) from exc
+        sessions_root = _ensure_sessions_dir(Path(self._config.sessions_dir).expanduser())
+        self._sessions_root = sessions_root
+        logger.info("sessions root: %s", sessions_root)
         self._permission_manager = PermissionManager(
-            policy_file=policy_file,
             timeout_s=self._config.permission.timeout_s,
-            mode=self._config.permission.mode,
         )
         logger.info(
-            "permission manager: mode=%s timeout_s=%.1f  persistent=%d entries",
-            self._config.permission.mode,
+            "permission manager: default_mode=%s timeout_s=%.1f",
+            PermissionMode.ASK.value,
             self._config.permission.timeout_s,
-            len(load_policy_file(policy_file)),
         )
+        if self._config.permission.mode != PermissionMode.ASK:
+            logger.warning(
+                "permission.mode config is ignored; use permission.mode.set or TUI /mode full"
+            )
 
         # 事件流外化（S2 核心装配）：把进程内 EventBus 接到 IPC 广播器，
         # 让 CLI/TUI 等客户端能通过 event.subscribe 订阅到同一份实时事件流
@@ -398,16 +429,8 @@ class CoreApp:
         # 以 agent.observer 事件追加诊断。同样不改变既有事件协议与 Agent 执行逻辑；
         # 未挂载时（如 KamaEval 直接使用 AgentRunner 自带 bus）行为与改造前完全一致。
         Observer(self._bus).subscribe()
-        sessions_root = _ensure_sessions_dir(Path(self._config.sessions_dir).expanduser())
-        self._sessions_root = sessions_root
-        logger.info("sessions root: %s", sessions_root)
         store = SessionStore(sessions_root)
         self._store = store
-        # 崩溃恢复标记（D2）：启动时给上次 daemon 生命周期残留的"无 run.finished"事件流
-        # 补记 reason=interrupted（对账可查）；只标记不自动续跑，是否恢复由人决定
-        marked = scan_and_mark_interrupted_runs(sessions_root)
-        if marked:
-            logger.info("startup scan: marked %d interrupted run(s): %s", len(marked), marked)
         # 刻意不在启动时清理空会话目录：daemon 启动路径不得包含删除文件这类副作用。
         # 实测在某些带删除守卫的环境（沙箱 / 安全软件 / 终端管控）下，rmtree 会被进程级拦截，
         # 直接把 daemon 拖死在启动阶段。空会话不进历史由 SessionStore.list_sessions 的内容判定
@@ -420,6 +443,13 @@ class CoreApp:
             logger.info("mcp: starting %d server(s)", len(self._config.mcp.servers))
             await self._mcp_manager.start_all(self._config.mcp.servers)
 
+        assert self._permission_manager is not None
+        restored_permissions = self._permission_manager.restore_run_states(sessions_root)
+        if restored_permissions:
+            logger.info(
+                "run-state recovery: restored %d tool execution state(s)",
+                restored_permissions,
+            )
         self._sessions = SessionManager(
             store,
             runner_factory=lambda: AgentRunner(
@@ -430,7 +460,12 @@ class CoreApp:
             ),
             bus=self._bus,
             provider=compact_provider,
+            pending_permission_checker=self._permission_manager.has_pending_for_session,
         )
+        self._permission_manager.set_resume_callback(self._resume_pending_permission)
+        recovered_grants = self._permission_manager.resume_approved_requests()
+        if recovered_grants:
+            logger.info("permission recovery: resumed %d approved request(s)", recovered_grants)
 
         server = SocketServer(
             self._config.host,
@@ -439,7 +474,6 @@ class CoreApp:
         )
         server.register("core.ping", self._ping_handler)
         server.register("agent.run", self._agent_run_handler)
-        server.register("agent.resume", self._agent_resume_handler)
         server.register("workspace.checkpoints", self._workspace_checkpoints_handler)
         server.register("workspace.rewind", self._workspace_rewind_handler)
         server.register("event.subscribe", self._subscribe_handler)
@@ -450,6 +484,10 @@ class CoreApp:
         server.register("session.get_history", self._session_history_handler)
         server.register("session.close", self._session_close_handler)
         server.register("permission.respond", self._permission_respond_handler)
+        server.register("permission.mode.get", self._permission_mode_get_handler)
+        server.register("permission.mode.set", self._permission_mode_set_handler)
+        server.register("permission.pending", self._permission_pending_handler)
+        server.register("permission.list", self._permission_pending_handler)
         server.register("session.compact", self._session_compact_handler)
         server.register("config.get", self._config_get_handler)
 
@@ -468,6 +506,9 @@ class CoreApp:
         await shutdown.wait()
 
         logger.info("shutting down")
+        if self._permission_manager is not None:
+            # 先保留 pending 审批快照，再取消协程；重启后可由 permission.respond 接管。
+            self._permission_manager.suspend_all()
         for run_task in list(self._running_runs):
             run_task.cancel()
         if self._running_runs:

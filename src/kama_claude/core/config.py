@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from kama_claude.core.config_loader import load_runtime_environment
+from kama_claude.core.permissions.policy import PermissionMode, normalize_permission_mode
 
 _DEFAULT_HOST = "127.0.0.1"
 _DEFAULT_PORT = 7437
@@ -73,9 +74,6 @@ class AgentConfig:
     # 长任务纪律提示（D4）：system prompt 追加"先拆解/逐项推进/里程碑记笔记/随手验证"
     # 工作约定段；默认关闭=现状，diag_longhorizon 等长任务场景显式开启
     long_task_discipline: bool = False
-    # git checkpoints（D3）：结构化写后验证通过的步骤自动 git add -A + commit
-    # （kama: checkpoint 前缀）；默认关闭=现状（R2：避免污染用户 git 历史）
-    auto_commit_checkpoints: bool = False
 
 
 @dataclass
@@ -88,16 +86,11 @@ class LlmConfig:
 
 @dataclass
 class PermissionConfig:
-    """权限审批配置：run 级模式、沙箱载体与工具调用等待审批的超时秒数。"""
+    """权限兼容配置与审批超时；实际模式由每个 session 在内存中维护。"""
 
-    # "ask" 交互审批（现状默认）；"auto" ASK 自动放行；"sandbox" 决策同 auto
-    # 且 bash 执行落 WSL2/Docker 载体——deny 规则与 always-deny 仍硬生效
-    mode: str = "ask"
-    timeout_s: float = 60.0  # 审批超时秒数；0 表示不超时
-    # sandbox 档执行载体："auto"（wsl 优先，docker 兜底）| "wsl" | "docker"
-    sandbox_carrier: str = "auto"
-    sandbox_wsl_distro: str | None = None    # WSL 发行版名；None 用默认发行版
-    sandbox_docker_image: str | None = None  # Docker 镜像；None 用内置默认
+    # 仅兼容旧配置读取；Core 不把它作为新 session 的运行模式来源。
+    mode: PermissionMode = PermissionMode.ASK
+    timeout_s: float = 0.0  # 审批超时秒数；0 表示交互审批无限等待
 
 
 @dataclass
@@ -242,7 +235,7 @@ def _apply_toml(config: KamaConfig, data: dict[str, Any]) -> None:
         unknown_agent: set[str] = set(agent.keys()) - {
             "max_steps", "parallel_reads", "verify_reminder", "subagent_notify",
             "verify_before_end", "doom_loop_reminder", "session_end_ritual",
-            "long_task_discipline", "auto_commit_checkpoints",
+            "long_task_discipline",
         }
         if unknown_agent:
             raise SystemExit(f"Unknown [agent] keys: {', '.join(sorted(unknown_agent))}")
@@ -253,7 +246,7 @@ def _apply_toml(config: KamaConfig, data: dict[str, Any]) -> None:
             config.agent.max_steps = val
         for key in ("parallel_reads", "verify_reminder", "subagent_notify",
                     "verify_before_end", "doom_loop_reminder", "session_end_ritual",
-                    "long_task_discipline", "auto_commit_checkpoints"):
+                    "long_task_discipline"):
             if key in agent:
                 val = agent[key]
                 if not isinstance(val, bool):
@@ -282,33 +275,17 @@ def _apply_toml(config: KamaConfig, data: dict[str, Any]) -> None:
         perm = data["permission"]
         if not isinstance(perm, dict):
             raise SystemExit("Config error: [permission] must be a table")
-        unknown_perm: set[str] = set(perm.keys()) - {
-            "timeout_s", "mode", "sandbox_carrier",
-            "sandbox_wsl_distro", "sandbox_docker_image",
-        }
+        unknown_perm: set[str] = set(perm.keys()) - {"timeout_s", "mode"}
         if unknown_perm:
             raise SystemExit(f"Unknown [permission] keys: {', '.join(sorted(unknown_perm))}")
         if "mode" in perm:
             val = perm["mode"]
-            if not isinstance(val, str) or val not in ("ask", "auto", "sandbox"):
-                raise SystemExit(
-                    "Config error: permission.mode must be 'ask', 'auto' or 'sandbox'"
-                )
-            config.permission.mode = val
-        if "sandbox_carrier" in perm:
-            val = perm["sandbox_carrier"]
-            if not isinstance(val, str) or val not in ("auto", "wsl", "docker"):
-                raise SystemExit(
-                    "Config error: permission.sandbox_carrier must be "
-                    "'auto', 'wsl' or 'docker'"
-                )
-            config.permission.sandbox_carrier = val
-        for key in ("sandbox_wsl_distro", "sandbox_docker_image"):
-            if key in perm:
-                val = perm[key]
-                if not isinstance(val, str) or not val:
-                    raise SystemExit(f"Config error: permission.{key} must be a non-empty string")
-                setattr(config.permission, key, val)
+            if not isinstance(val, str):
+                raise SystemExit("Config error: permission.mode must be a string")
+            try:
+                config.permission.mode = normalize_permission_mode(val)
+            except ValueError as exc:
+                raise SystemExit(f"Config error: {exc}") from None
         if "timeout_s" in perm:
             val = perm["timeout_s"]
             if not isinstance(val, (int, float)) or val < 0:
@@ -483,29 +460,12 @@ def _apply_env(config: KamaConfig) -> None:
     if long_task_discipline is not None:
         config.agent.long_task_discipline = long_task_discipline.lower() not in ("0", "false", "no")
 
-    auto_commit_checkpoints = os.environ.get("KAMA_AUTO_COMMIT_CHECKPOINTS")
-    if auto_commit_checkpoints is not None:
-        config.agent.auto_commit_checkpoints = (
-            auto_commit_checkpoints.lower() not in ("0", "false", "no")
-        )
-
     perm_mode = os.environ.get("KAMA_PERMISSION_MODE")
     if perm_mode is not None:
-        if perm_mode not in ("ask", "auto", "sandbox"):
-            raise SystemExit(
-                f"Config error: KAMA_PERMISSION_MODE must be 'ask', 'auto' or "
-                f"'sandbox', got: {perm_mode!r}"
-            )
-        config.permission.mode = perm_mode
-
-    perm_carrier = os.environ.get("KAMA_SANDBOX_CARRIER")
-    if perm_carrier is not None:
-        if perm_carrier not in ("auto", "wsl", "docker"):
-            raise SystemExit(
-                f"Config error: KAMA_SANDBOX_CARRIER must be 'auto', 'wsl' or "
-                f"'docker', got: {perm_carrier!r}"
-            )
-        config.permission.sandbox_carrier = perm_carrier
+        try:
+            config.permission.mode = normalize_permission_mode(perm_mode)
+        except ValueError as exc:
+            raise SystemExit(f"Config error: {exc}") from None
 
     perm_timeout = os.environ.get("KAMA_PERMISSION_TIMEOUT_S")
     if perm_timeout is not None:
