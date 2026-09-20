@@ -228,9 +228,3 @@ def summarize_records(records: Iterable[dict[str, Any]]) -> dict[str, Any]:
             "harness_invalid_rate": counts["HARNESS_INVALID"] / total if total else None,
         },
     }
-
-
-def summarize_outcomes(records: Iterable[dict[str, Any]]) -> dict[str, Any]:
-    """保留旧入口名，但明确要求传入完整 result records。"""
-
-    return summarize_records(records)

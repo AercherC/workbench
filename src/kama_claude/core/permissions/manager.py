@@ -28,7 +28,6 @@ from kama_claude.core.permissions.policy import (
     normalize_permission_mode,
     param_preview,
 )
-from kama_claude.core.permissions.policy import evaluate as evaluate_policy
 from kama_claude.core.run_state import (
     ExecutionPhase,
     load_recoverable_run_states,
@@ -247,27 +246,6 @@ class PermissionManager:
             ExecutionPhase.APPROVED,
             ExecutionPhase.EXECUTING,
             ExecutionPhase.RESULT_SAVED,
-        )
-
-    # 对工具名和参数执行静态评估，不创建等待项
-    def evaluate(
-        self,
-        tool_name: str,
-        params: dict[str, Any],
-        *,
-        session_id: str = "",
-        workspace: Path | None = None,
-        cwd: Path | None = None,
-    ) -> PermissionDecision:
-        """返回 allow、deny 或 ask；workspace 只用于 bash 的越界判断。"""
-        policy = self._policies.get(tool_name)
-        return evaluate_policy(
-            tool_name,
-            params,
-            policy,
-            workspace=workspace,
-            cwd=cwd,
-            mode=self.get_mode(session_id),
         )
 
     # 记录无需创建审批 Future 的终态原因，复用现有 history 供 invocation 查询。
