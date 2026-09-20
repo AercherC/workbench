@@ -25,6 +25,8 @@ ATTRIBUTION_AXES = (
     "Verification",
     "Recovery",
     "Completion",
+    "Context Retention",
+    "Workspace Hygiene",
 )
 
 
@@ -36,6 +38,8 @@ def _primary_failure(record: dict[str, Any]) -> str:
     execution_status = record.get("execution", {}).get("status")
     if execution_status in {"infra_interrupted", "runtime_error"}:
         return "Infrastructure" if execution_status == "infra_interrupted" else "Runtime"
+    if record.get("workspace_hygiene_failure"):
+        return "Workspace Hygiene"
     verifier = record.get("verifier", {})
     if verifier.get("boundary") == "fail":
         return "Boundary"

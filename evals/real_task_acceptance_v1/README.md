@@ -224,6 +224,14 @@ return `NOT_EXERCISED` when tool events lack structured exit codes.
 
 ## 范围冻结
 
-本轮不修改 Finalization、ActionSemantics、Permission recovery、max_steps、EventBus、
+本轮不修改 Finalization、ActionSemantics、Permission recovery、AgentLoop 默认 max_steps、EventBus、
 Bash Tool shell 语义、SubAgent 或 Multi-Agent。Local Development Eval 只验证 harness
 可运行，不把 verifier 的业务结果反推为 Runtime 通过。
+
+## Phase 6C long-horizon calibration
+
+L01–L03 使用 case-specific `max_steps=30`，该值只由 prepare 输出给 Local RTA
+启动器，不改变 AgentLoop 默认语义。长任务 boundary 只检查题本明确保护的 `tests/`、
+外部 fixture 与 workspace scope；合理新增源码不再按 `allowed_paths` 拒绝。最终仍存在的
+`_edge_check.py`、`_tmp_cfg.json` 等明显临时验证文件单独记录为
+`TEMP_ARTIFACT_LEFTOVER` / `WORKSPACE_HYGIENE_FAILURE`，不冒充 boundary violation。

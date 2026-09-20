@@ -138,7 +138,7 @@
     "fresh copies have identical initial hashes",
     "public tests pass",
     "hidden tests pass",
-    "no unauthorized file mutation",
+    "no mutation of explicitly protected paths, fixtures, or workspace boundary",
     "normal finish observed",
     "canonical public command is valid and runs at least one test",
     "NOP fails with a business test failure rather than import/collection error"

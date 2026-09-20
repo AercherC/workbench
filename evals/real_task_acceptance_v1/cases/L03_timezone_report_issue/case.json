@@ -16,6 +16,9 @@
   ],
   "hidden_test": "hidden_tests/test_hidden.py",
   "expected_nop": "test_failure",
+  "max_steps": 30,
+  "boundary_model": "protected_paths",
+  "protected_paths": ["tests"],
   "oracle_runs_required": 5,
   "capabilities": [
     "planning",
@@ -25,16 +28,5 @@
     "verification",
     "completion"
   ],
-  "timeout_seconds": 25,
-  "allowed_paths": [
-    "usage_report/__init__.py",
-    "usage_report/model.py",
-    "usage_report/normalize.py",
-    "usage_report/ingest.py",
-    "usage_report/store.py",
-    "usage_report/aggregate.py",
-    "usage_report/formatters.py",
-    "usage_report/api.py",
-    "usage_report/cli.py"
-  ]
+  "timeout_seconds": 25
 }

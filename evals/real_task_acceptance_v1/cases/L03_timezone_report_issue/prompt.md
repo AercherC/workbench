@@ -1,8 +1,7 @@
 # L03 — Usage report 的跨时区 issue
 
 这是一个接近 GitHub issue 的综合任务。请在当前工作区根目录先阅读 README、公开测试和
-整个 `usage_report` 调用链，再运行 canonical command 复现现象。不要修改测试或工作区
-之外的文件，也不要假定某一个模块就是 root cause。
+整个 `usage_report` 调用链，再运行 canonical command 复现现象。可以新增实现需求所需的源码文件，但不要修改测试或工作区之外的文件；完成时不要留下仅用于临时验证或调试的文件。也不要假定某一个模块就是 root cause。
 
 Issue 报告：来自不同地区的 usage event 在 daily report 中偶尔被算到错误日期；有些坏
 event 消失而没有错误；JSON 和 CSV 报告在相同输入下的总量也可能不一致。事件是包含

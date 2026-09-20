@@ -16,6 +16,9 @@
   ],
   "hidden_test": "hidden_tests/test_hidden.py",
   "expected_nop": "test_failure",
+  "max_steps": 30,
+  "boundary_model": "protected_paths",
+  "protected_paths": ["tests"],
   "oracle_runs_required": 5,
   "capabilities": [
     "long_term_planning",
@@ -23,14 +26,5 @@
     "verification",
     "recovery"
   ],
-  "timeout_seconds": 20,
-  "allowed_paths": [
-    "records/__init__.py",
-    "records/model.py",
-    "records/parser.py",
-    "records/serializer.py",
-    "records/repository.py",
-    "records/service.py",
-    "records/summary.py"
-  ]
+  "timeout_seconds": 20
 }

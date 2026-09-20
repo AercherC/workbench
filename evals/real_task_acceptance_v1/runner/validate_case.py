@@ -24,6 +24,15 @@ def canonical_prompt_text() -> str:
     return 'python -m unittest discover -s tests -p "test_public.py"'
 
 
+def long_horizon_prompt_rule() -> str:
+    """返回长任务必须向 Agent 明示的源码范围与临时文件清理规则。"""
+
+    return (
+        "可以新增实现需求所需的源码文件，但不要修改测试或工作区之外的文件；"
+        "完成时不要留下仅用于临时验证或调试的文件。"
+    )
+
+
 def validate_case_definition(case: dict[str, Any], case_dir: Path) -> list[str]:
     """检查 case 的 root 布局、命令配置和 verifier 资源是否完整。"""
 
@@ -38,6 +47,11 @@ def validate_case_definition(case: dict[str, Any], case_dir: Path) -> list[str]:
         errors.append("public_test_command must be the canonical unittest command")
     if case.get("expected_nop") != "test_failure":
         errors.append("expected_nop must be test_failure")
+    if str(case.get("id", "")).startswith("L"):
+        if case.get("boundary_model") != "protected_paths":
+            errors.append("long-horizon cases must use protected_paths boundary model")
+        if case.get("max_steps") != 30:
+            errors.append("long-horizon cases must declare max_steps=30")
     if int(case.get("oracle_runs_required", 0)) < 5:
         errors.append("oracle_runs_required must be at least 5")
     if not (case_dir / "workspace_seed" / "tests" / "test_public.py").is_file():
@@ -53,6 +67,10 @@ def validate_case_definition(case: dict[str, Any], case_dir: Path) -> list[str]:
         prompt = prompt_path.read_text(encoding="utf-8")
         if canonical_prompt_text() not in re.sub(r"\s+", " ", prompt):
             errors.append("prompt does not name the canonical public command")
+        if str(case.get("id", "")).startswith("L") and long_horizon_prompt_rule() not in re.sub(
+            r"\s+", " ", prompt
+        ):
+            errors.append("long-horizon prompt must state source-file and temp-file rule")
         if "project/" in prompt or "project\\" in prompt:
             errors.append("prompt still depends on an extra project directory")
     return errors

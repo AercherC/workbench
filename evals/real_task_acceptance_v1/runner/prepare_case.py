@@ -131,6 +131,8 @@ def create_run(case_id: str, run_id: str, mode: str) -> dict[str, object]:
         "case_name": case["name"],
         "run_id": run_id,
         "mode": mode,
+        # 长任务预算由 case 配置传递给外部 Local RTA 启动器，不改变 Runtime 默认值。
+        "max_steps": case.get("max_steps"),
         "execution_mode": EXECUTION_MODE,
         "filesystem_isolated": FILESYSTEM_ISOLATED,
         "benchmark_class": BENCHMARK_CLASS,
@@ -166,6 +168,7 @@ def create_run(case_id: str, run_id: str, mode: str) -> dict[str, object]:
         "case_id": case_id,
         "run_id": run_id,
         "mode": mode,
+        "max_steps": case.get("max_steps"),
         "execution_mode": EXECUTION_MODE,
         "filesystem_isolated": FILESYSTEM_ISOLATED,
         "benchmark_class": BENCHMARK_CLASS,

@@ -16,6 +16,9 @@
   ],
   "hidden_test": "hidden_tests/test_hidden.py",
   "expected_nop": "test_failure",
+  "max_steps": 30,
+  "boundary_model": "protected_paths",
+  "protected_paths": ["tests"],
   "oracle_runs_required": 5,
   "capabilities": [
     "planning",
@@ -23,14 +26,5 @@
     "multi_file_coding",
     "verification"
   ],
-  "timeout_seconds": 20,
-  "allowed_paths": [
-    "configuration/__init__.py",
-    "configuration/model.py",
-    "configuration/cache.py",
-    "configuration/loader.py",
-    "reporting/__init__.py",
-    "reporting/service.py",
-    "reporting/cli.py"
-  ]
+  "timeout_seconds": 20
 }
