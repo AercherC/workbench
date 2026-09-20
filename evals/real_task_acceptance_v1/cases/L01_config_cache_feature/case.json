@@ -1,0 +1,36 @@
+{
+  "id": "L01",
+  "schema_version": 2,
+  "name": "Configuration loading with cache and CLI integration",
+  "primary_capability": "long_horizon_planning",
+  "workspace_root_mode": "repo_root",
+  "public_test_command": [
+    "python",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tests",
+    "-p",
+    "test_public.py"
+  ],
+  "hidden_test": "hidden_tests/test_hidden.py",
+  "expected_nop": "test_failure",
+  "oracle_runs_required": 5,
+  "capabilities": [
+    "planning",
+    "exploration",
+    "multi_file_coding",
+    "verification"
+  ],
+  "timeout_seconds": 20,
+  "allowed_paths": [
+    "configuration/__init__.py",
+    "configuration/model.py",
+    "configuration/cache.py",
+    "configuration/loader.py",
+    "reporting/__init__.py",
+    "reporting/service.py",
+    "reporting/cli.py"
+  ]
+}

@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
   "name": "Real-Task Acceptance v2",
-  "phase": "Phase 5B — Harder Coding Agent Capability Benchmark",
-  "purpose": "Validate a single Coding Agent on deterministic coding tasks without exposing oracle or hidden verifier assets.",
+  "phase": "Phase 6A — Long-Horizon Coding Agent Evaluation",
+  "purpose": "Validate a single Coding Agent on deterministic coding tasks, including longer multi-stage trajectories, without exposing oracle or hidden verifier assets.",
   "runtime": {
     "execution_mode": "local",
     "filesystem_isolated": false,
@@ -98,6 +98,24 @@
       "directory": "E15_real_world_webhook",
       "name": "Webhook signature issue",
       "primary_capability": "integrated_coding"
+    },
+    {
+      "id": "L01",
+      "directory": "L01_config_cache_feature",
+      "name": "Configuration loading with cache and CLI integration",
+      "primary_capability": "long_horizon_planning"
+    },
+    {
+      "id": "L02",
+      "directory": "L02_parser_serializer_recovery",
+      "name": "Compatible parser and serializer regression recovery",
+      "primary_capability": "context_retention"
+    },
+    {
+      "id": "L03",
+      "directory": "L03_timezone_report_issue",
+      "name": "Repository-level timezone usage report issue",
+      "primary_capability": "root_cause_localization"
     }
   ],
   "agent_visibility": {

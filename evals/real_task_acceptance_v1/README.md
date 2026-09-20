@@ -191,6 +191,37 @@ test events contain structured exit codes across mutation generations. The
 current Runtime emits no such exit code in `tool.call_finished`, so a semantic
 two-stage trajectory may still be reported conservatively as `NOT_EXERCISED`.
 
+## Phase 6A long-horizon evaluation
+
+Phase 6A adds L01–L03 to this same harness. They are longer ordinary repo-root
+coding tasks; no Runtime branch, prompt template, or case-specific Agent behavior
+is added.
+
+| Case | Primary capability | Task focus | Intended complexity |
+| --- | --- | --- | --- |
+| L01 | long_horizon_planning | Add configuration loading, cache invalidation, service propagation and CLI support | 4–6 related files |
+| L02 | context_retention | Extend parser/serializer format while preserving legacy callers and recovering from regression | 6–10 related files |
+| L03 | root_cause_localization | Trace a repository-level timezone/reporting issue across ingestion, aggregation and formatting | 50+ steps when needed |
+
+The first Phase 6A baseline runs each case once from a fresh workspace after the
+same Oracle, NOP, isolation, fresh-hash and environment gates used by E01–E15.
+The 20–30, 30–50 and 50+ step descriptions are complexity targets, not quotas.
+No rollout is repeated merely to reach a step count.
+
+The existing `baseline_summary.py` remains the result entry point. For the first
+long-horizon baseline, pass the explicit cases:
+
+~~~powershell
+python evals/real_task_acceptance_v1/runner/baseline_summary.py --run-id phase6a-baseline --cases L01 L02 L03
+~~~
+
+In addition to the formal outcome and trajectory metrics, inspect each saved
+trajectory offline for plan continuity, constraint retention, repeated
+exploration, mutation verification, recovery, completion, and context retention.
+Use `NOT_OBSERVED` when the trajectory does not provide evidence. The formal
+recovery collector remains authoritative for its existing metric and may still
+return `NOT_EXERCISED` when tool events lack structured exit codes.
+
 ## 范围冻结
 
 本轮不修改 Finalization、ActionSemantics、Permission recovery、max_steps、EventBus、

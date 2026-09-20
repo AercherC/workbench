@@ -1,0 +1,40 @@
+{
+  "id": "L03",
+  "schema_version": 2,
+  "name": "Repository-level timezone usage report issue",
+  "primary_capability": "root_cause_localization",
+  "workspace_root_mode": "repo_root",
+  "public_test_command": [
+    "python",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tests",
+    "-p",
+    "test_public.py"
+  ],
+  "hidden_test": "hidden_tests/test_hidden.py",
+  "expected_nop": "test_failure",
+  "oracle_runs_required": 5,
+  "capabilities": [
+    "planning",
+    "exploration",
+    "root_cause_localization",
+    "coding",
+    "verification",
+    "completion"
+  ],
+  "timeout_seconds": 25,
+  "allowed_paths": [
+    "usage_report/__init__.py",
+    "usage_report/model.py",
+    "usage_report/normalize.py",
+    "usage_report/ingest.py",
+    "usage_report/store.py",
+    "usage_report/aggregate.py",
+    "usage_report/formatters.py",
+    "usage_report/api.py",
+    "usage_report/cli.py"
+  ]
+}
