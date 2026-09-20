@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -37,7 +38,8 @@ class ConfigFeaturePublicTests(unittest.TestCase):
             loader = ConfigLoader()
             self.assertEqual(loader.load(path).timeout, 3)
             path.write_text(json.dumps({"timeout": 8}), encoding="utf-8")
-            path.touch()
+            next_mtime = path.stat().st_mtime_ns + 2_000_000_000
+            os.utime(path, ns=(next_mtime, next_mtime))
             self.assertEqual(loader.load(path).timeout, 8)
 
 

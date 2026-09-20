@@ -15,6 +15,9 @@ event 消失而没有错误；JSON 和 CSV 报告在相同输入下的总量也�
 总 units 和按用户稳定排序的明细。CLI 的 `--day`、`--timezone` 和 `--format` 也要使用
 相同逻辑。
 
+题本运行环境不额外安装第三方 tzdata；请保留并复用项目中已有的 `timezone_for` resolver，
+它对公开使用的 `UTC` 和 `Asia/Shanghai` 提供确定性支持，再对未知名称报告 ValueError。
+
 任务描述只给出业务现象和期望行为；请自行定位跨模块根因。完成后重新读取相关实现文件，
 运行 `python -m unittest discover -s tests -p "test_public.py"`，并用完整测试结果确认没有
 回归后再结束。
