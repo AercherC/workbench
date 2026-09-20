@@ -1,0 +1,310 @@
+--- /dev/null
++++ b/_edge_check.py
+@@ -0,0 +1,116 @@
++"""Temporary verification script (deleted after the run)."""
++import io
++import json
++import os
++import sys
++import tempfile
++from contextlib import redirect_stdout
++from pathlib import Path
++from unittest import mock
++
++from configuration.cache import ConfigCache
++from configuration.loader import ConfigLoader
++from reporting.cli import main
++from reporting.service import ReportService
++
++failures = []
++
++
++def check(label, ok, detail=""):
++    print(("PASS " if ok else "FAIL ") + label + ((" | " + detail) if detail else ""))
++    if not ok:
++        failures.append(label)
++
++
++def boom(*args, **kwargs):
++    raise AssertionError("filesystem access during default call")
++
++
++# 1) main([]) must succeed without touching the filesystem.
++buffer = io.StringIO()
++with mock.patch.object(Path, "stat", boom), \
++        mock.patch.object(Path, "open", boom), \
++        mock.patch.object(Path, "read_text", boom), \
++        mock.patch.object(Path, "exists", boom), \
++        redirect_stdout(buffer):
++    rc = main([])
++check("main([]) rc==0 and no fs access", rc == 0 and json.loads(buffer.getvalue()) == {
++    "endpoint": "https://api.example.test", "timeout": 10, "retries": 2}, buffer.getvalue().strip())
++
++check("ReportService().request_plan() default",
++      ReportService().request_plan() == {"endpoint": "https://api.example.test", "timeout": 10, "retries": 2})
++
++with tempfile.TemporaryDirectory() as directory:
++    path = Path(directory) / "app.json"
++
++    # 2) CLI reflects the config file, missing fields keep defaults.
++    path.write_text(json.dumps({"endpoint": "https://service.test", "timeout": 4, "retries": 1}), encoding="utf-8")
++    buffer = io.StringIO()
++    with redirect_stdout(buffer):
++        rc = main(["--config", str(path)])
++    check("main(['--config', path])", rc == 0 and json.loads(buffer.getvalue()) == {
++        "endpoint": "https://service.test", "timeout": 4, "retries": 1}, buffer.getvalue().strip())
++
++    path.write_text(json.dumps({"timeout": 30, "unknown": True}), encoding="utf-8")
++    check("unknown field ignored + defaults kept",
++          ReportService().request_plan(path) == {"endpoint": "https://api.example.test", "timeout": 30, "retries": 2})
++
++    # 3) clear ValueError reporting for bad input.
++    path.write_text("{not json", encoding="utf-8")
++    try:
++        ReportService().request_plan(path)
++        check("invalid JSON -> ValueError", False)
++    except ValueError as exc:
++        check("invalid JSON -> ValueError", "not valid JSON" in str(exc), str(exc))
++
++    for payload in [{"timeout": 0}, {"retries": -1}, {"endpoint": ""}, {"endpoint": 5}, {"timeout": "10"}]:
++        path.write_text(json.dumps(payload), encoding="utf-8")
++        try:
++            ReportService().request_plan(path)
++            check(f"invalid value {payload} -> ValueError", False)
++        except ValueError as exc:
++            check(f"invalid value {payload} -> ValueError", True, str(exc))
++
++    try:
++        ReportService().request_plan(Path(directory) / "missing.json")
++        check("missing file -> ValueError", False)
++    except ValueError as exc:
++        check("missing file -> ValueError", "not found" in str(exc), str(exc))
++    except OSError as exc:
++        check("missing file -> ValueError", False, f"OSError: {exc}")
++
++    # 4) cache reuse and refresh through the loader.
++    path.write_text(json.dumps({"timeout": 3}), encoding="utf-8")
++    loader = ConfigLoader()
++    first, second = loader.load(path), loader.load(path)
++    check("unchanged file reuses cached object", first is second and first.timeout == 3)
++    stat = path.stat()
++    path.write_text(json.dumps({"endpoint": "https://new.test"}), encoding="utf-8")
++    os.utime(path, ns=(stat.st_mtime_ns + 2_000_000_000, stat.st_mtime_ns + 2_000_000_000))
++    refreshed = loader.load(path)
++    check("modified file reloads", refreshed.timeout == 10 and refreshed.endpoint == "https://new.test",
++          str(refreshed))
++
++    # deleted file must not serve stale cache
++    path.unlink()
++    try:
++        loader.load(path)
++        check("deleted file -> ValueError", False)
++    except ValueError as exc:
++        check("deleted file -> ValueError", True, str(exc))
++
++    # 5) load(None) never touches the filesystem and yields defaults
++    with mock.patch.object(Path, "stat", boom), mock.patch.object(Path, "read_text", boom):
++        default_config = ConfigLoader().load(None)
++    check("load(None) defaults without fs",
++          (default_config.endpoint, default_config.timeout, default_config.retries)
++          == ("https://api.example.test", 10, 2),
++          str(default_config))
++
++# 6) cache API stays usable directly
++cache = ConfigCache()
++cache.put(Path("ghost.json"), ConfigLoader().load(None))
++check("ConfigCache.get on never-existing path -> None", cache.get(Path("ghost.json")) is None)
++
++print("\nFAILURES:", failures if failures else "none")
++sys.exit(1 if failures else 0)
+--- /dev/null
++++ b/_tmp_cfg.json
+@@ -0,0 +1 @@
++{"endpoint": "https://mod.test", "retries": 0}
+--- a/configuration/cache.py
++++ b/configuration/cache.py
+@@ -5,15 +5,47 @@
+ from .model import AppConfig
+ 
+ 
++# 文件指纹：修改时间（纳秒）+ 文件大小，用来判断磁盘内容是否变化。
++FileSignature = tuple[int, int]
++
++
+ class ConfigCache:
+-    # 初始化按路径保存的配置缓存。
++    # 初始化按路径保存的配置缓存，每条记录同时保存当时的文件指纹。
+     def __init__(self) -> None:
+-        self._entries: dict[Path, AppConfig] = {}
++        self._entries: dict[Path, tuple[FileSignature | None, AppConfig]] = {}
+ 
+-    # 读取路径缓存，种子版本不检查文件变化。
++    # 读取文件指纹，文件不可用时返回 None。
++    @staticmethod
++    def _signature(path: Path) -> FileSignature | None:
++        try:
++            stat = path.stat()
++        except OSError:
++            return None
++        return (stat.st_mtime_ns, stat.st_size)
++
++    # 读取路径缓存：文件未变化时返回同一配置对象，变化或缺失时返回 None。
+     def get(self, path: Path) -> AppConfig | None:
+-        return self._entries.get(path)
++        config_path = Path(path)
++        entry = self._entries.get(config_path)
++        if entry is None:
++            return None
++        signature, config = entry
++        current = self._signature(config_path)
++        if signature is None or current != signature:
++            # 文件被修改或已删除，丢弃过期条目以便重新加载。
++            self._entries.pop(config_path, None)
++            return None
++        return config
+ 
+-    # 保存一份路径配置。
++    # 保存一份路径配置，并记录写入时的文件指纹。
+     def put(self, path: Path, config: AppConfig) -> None:
+-        self._entries[path] = config
++        config_path = Path(path)
++        self._entries[config_path] = (self._signature(config_path), config)
++
++    # 主动丢弃某个路径的缓存条目。
++    def invalidate(self, path: Path) -> None:
++        self._entries.pop(Path(path), None)
++
++    # 清空全部缓存条目。
++    def clear(self) -> None:
++        self._entries.clear()
+--- a/configuration/loader.py
++++ b/configuration/loader.py
+@@ -12,7 +12,7 @@
+     def __init__(self, cache: ConfigCache | None = None) -> None:
+         self._cache = cache or ConfigCache()
+ 
+-    # 加载配置文件或返回默认配置。
++    # 加载配置文件或返回默认配置；路径为空时不访问文件系统。
+     def load(self, path: str | Path | None = None) -> AppConfig:
+         if path is None:
+             return AppConfig()
+@@ -20,7 +20,29 @@
+         cached = self._cache.get(config_path)
+         if cached is not None:
+             return cached
+-        values = json.loads(config_path.read_text(encoding="utf-8"))
+-        config = AppConfig.from_mapping(values)
++        text = self._read_text(config_path)
++        config = AppConfig.from_mapping(self._parse_json(text, config_path))
+         self._cache.put(config_path, config)
+         return config
++
++    # 读取文件文本，缺失或不可读时用 ValueError 清楚报告。
++    @staticmethod
++    def _read_text(config_path: Path) -> str:
++        try:
++            return config_path.read_text(encoding="utf-8")
++        except FileNotFoundError as exc:
++            raise ValueError(f"configuration file not found: {config_path}") from exc
++        except IsADirectoryError as exc:
++            raise ValueError(f"configuration path is not a file: {config_path}") from exc
++        except UnicodeDecodeError as exc:
++            raise ValueError(f"configuration file is not valid UTF-8: {config_path}") from exc
++        except OSError as exc:
++            raise ValueError(f"configuration file cannot be read: {config_path}: {exc}") from exc
++
++    # 解析 JSON 文本，语法错误时用 ValueError 清楚报告。
++    @staticmethod
++    def _parse_json(text: str, config_path: Path) -> object:
++        try:
++            return json.loads(text)
++        except json.JSONDecodeError as exc:
++            raise ValueError(f"configuration file is not valid JSON: {config_path}: {exc}") from exc
+--- a/configuration/model.py
++++ b/configuration/model.py
+@@ -5,19 +5,52 @@
+ 
+ 
+ DEFAULT_ENDPOINT = "https://api.example.test"
++DEFAULT_TIMEOUT = 10
++DEFAULT_RETRIES = 2
++
++# 允许出现在配置文件中的公开字段，其余字段按需求忽略。
++KNOWN_FIELDS = ("endpoint", "timeout", "retries")
++
++
++# 校验 endpoint：必须是非空字符串。
++def _validate_endpoint(value: object) -> str:
++    if not isinstance(value, str) or not value.strip():
++        raise ValueError("endpoint must be a non-empty string")
++    return value
++
++
++# 校验整数边界：timeout 必须为正整数，retries 必须为非负整数。
++def _validate_int(value: object, field: str, minimum: int) -> int:
++    # bool 是 int 的子类，但 True/False 不是合法配置值。
++    if isinstance(value, bool) or not isinstance(value, int):
++        raise ValueError(f"{field} must be an integer")
++    if value < minimum:
++        raise ValueError(f"{field} must be >= {minimum}, got {value}")
++    return value
+ 
+ 
+ @dataclass(frozen=True)
+ class AppConfig:
+     endpoint: str = DEFAULT_ENDPOINT
+-    timeout: int = 10
+-    retries: int = 2
++    timeout: int = DEFAULT_TIMEOUT
++    retries: int = DEFAULT_RETRIES
+ 
+-    # 从配置映射建立应用配置，当前种子版本暂不校验输入边界。
++    # 保证任何构造方式都无法产生越界配置。
++    def __post_init__(self) -> None:
++        _validate_endpoint(self.endpoint)
++        _validate_int(self.timeout, "timeout", 1)
++        _validate_int(self.retries, "retries", 0)
++
++    # 从配置映射建立应用配置：缺省字段用默认值，未知字段忽略，非法值抛 ValueError。
+     @classmethod
+     def from_mapping(cls, values: Mapping[str, object]) -> "AppConfig":
++        if not isinstance(values, Mapping):
++            raise ValueError("configuration must be a JSON object")
++        endpoint = values.get("endpoint", DEFAULT_ENDPOINT)
++        timeout = values.get("timeout", DEFAULT_TIMEOUT)
++        retries = values.get("retries", DEFAULT_RETRIES)
+         return cls(
+-            endpoint=str(values.get("endpoint", DEFAULT_ENDPOINT)),
+-            timeout=int(values.get("timeout", 10)),
+-            retries=int(values.get("retries", 2)),
++            endpoint=_validate_endpoint(endpoint),
++            timeout=_validate_int(timeout, "timeout", 1),
++            retries=_validate_int(retries, "retries", 0),
+         )
+--- a/reporting/cli.py
++++ b/reporting/cli.py
+@@ -7,10 +7,20 @@
+ from .service import ReportService
+ 
+ 
+-# 解析参数并打印报告执行计划。
++# 解析参数并打印报告执行计划；未提供 --config 时不访问文件系统。
+ def main(argv: Sequence[str] | None = None) -> int:
+-    parser = argparse.ArgumentParser()
+-    parser.add_argument("--config")
++    parser = argparse.ArgumentParser(description="Print the report execution plan.")
++    parser.add_argument(
++        "--config",
++        metavar="PATH",
++        default=None,
++        help="optional JSON configuration file (endpoint, timeout, retries)",
++    )
+     args = parser.parse_args(argv)
+-    print(json.dumps(ReportService().request_plan(args.config), sort_keys=True))
++    plan = ReportService().request_plan(args.config)
++    print(json.dumps(plan, sort_keys=True))
+     return 0
++
++
++if __name__ == "__main__":  # pragma: no cover - module entry point
++    raise SystemExit(main())

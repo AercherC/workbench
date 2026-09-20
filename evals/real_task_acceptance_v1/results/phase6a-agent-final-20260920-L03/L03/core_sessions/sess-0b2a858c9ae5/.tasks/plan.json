@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "status": "active",
+  "current_task_id": 2,
+  "tasks": [
+    {
+      "id": 1,
+      "subject": "Reproduce the failure and locate cross-module root causes",
+      "description": "Read README, public tests and the whole usage_report chain; run the public test suite and CLI to reproduce wrong-date/silent-drop/inconsistent-total symptoms.",
+      "status": "completed",
+      "depends_on": [],
+      "completion_criteria": "Public test failure and each root cause (timestamp offset loss, silent ingest skip, ignored timezone param, unordered users, non-running CLI) documented with evidence.",
+      "result": "Reproduced: test_public.test_json_report fails (Asia/Shanghai boundary total 0 != 3); CLI prints nothing (no __main__ guard). Root causes: normalize.parse_timestamp drops offset and strips 'Z' with a naive replace; ingest.read_events swallows KeyError/TypeError/ValueError; model.from_mapping does no validation; aggregate.summarize ignores the requested timezone and returns insertion-ordered users; api.build_report accepts timezone_name but never forwards it (report always timezone=UTC); cli.py has no entry guard.",
+      "created_at": "2026-09-20T08:32:55.167779+00:00",
+      "started_at": "",
+      "completed_at": "2026-09-20T08:32:57.098222+00:00",
+      "updated_at": "2026-09-20T08:32:57.098222+00:00"
+    },
+    {
+      "id": 2,
+      "subject": "Fix timestamp/timezone normalization",
+      "description": "parse_timestamp must keep explicit offsets as real instants, treat trailing Z as UTC and naive input as UTC; keep timezone_for resolver with deterministic UTC/Asia/Shanghai and ValueError otherwise.",
+      "status": "in_progress",
+      "depends_on": [],
+      "completion_criteria": "Manual checks: parse_timestamp('2025-01-02T03:00:00Z').utcoffset()==0, '+08:00' instant preserved, naive treated as UTC, invalid input raises ValueError; timezone_for('Asia/Shanghai').utcoffset()==8h, unknown name raises ValueError.",
+      "result": "",
+      "created_at": "2026-09-20T08:32:55.167779+00:00",
+      "started_at": "2026-09-20T08:32:57.106222+00:00",
+      "completed_at": "",
+      "updated_at": "2026-09-20T08:32:57.106222+00:00"
+    },
+    {
+      "id": 3,
+      "subject": "Make bad events raise ValueError instead of being dropped",
+      "description": "model.from_mapping validates user/occurred_at/units; ingest.read_events stops swallowing exceptions and propagates ValueError with context.",
+      "status": "pending",
+      "depends_on": [],
+      "completion_criteria": "Missing user, invalid timestamp, non-numeric and negative units each raise ValueError from build_report; no silent skips remain.",
+      "result": "",
+      "created_at": "2026-09-20T08:32:55.167779+00:00",
+      "started_at": "",
+      "completed_at": "",
+      "updated_at": "2026-09-20T08:32:55.167779+00:00"
+    },
+    {
+      "id": 4,
+      "subject": "Aggregate per requested IANA timezone with stable ordering",
+      "description": "summarize(events, day, timezone_name='UTC') converts each instant to the requested zone before comparing calendar days, keeps legacy 2-arg UTC behavior, and sorts users deterministically.",
+      "status": "pending",
+      "depends_on": [],
+      "completion_criteria": "Asia/Shanghai boundary event lands on requested day; legacy summarize(events, day) stays UTC; users sorted by name.",
+      "result": "",
+      "created_at": "2026-09-20T08:32:55.167779+00:00",
+      "started_at": "",
+      "completed_at": "",
+      "updated_at": "2026-09-20T08:32:55.167779+00:00"
+    },
+    {
+      "id": 5,
+      "subject": "Wire timezone through api and cli; share one aggregation for JSON/CSV",
+      "description": "build_report forwards timezone_name and validates format; cli gains a __main__ guard and same logic; formatters render from one normalized view so totals/ordering match.",
+      "status": "pending",
+      "depends_on": [],
+      "completion_criteria": "CLI --day/--timezone/--format produce the same numbers as build_report; JSON and CSV agree on total_units and user order.",
+      "result": "",
+      "created_at": "2026-09-20T08:32:55.167779+00:00",
+      "started_at": "",
+      "completed_at": "",
+      "updated_at": "2026-09-20T08:32:55.167779+00:00"
+    },
+    {
+      "id": 6,
+      "subject": "Verify no regression and re-read implementation",
+      "description": "Re-read edited files, run public suite plus extra edge-case checks (offsets, invalid input, CLI subprocess), clean scratch artifacts.",
+      "status": "pending",
+      "depends_on": [],
+      "completion_criteria": "python -m unittest discover -s tests -p \"test_public.py\" passes fully and edge-case script shows expected behavior.",
+      "result": "",
+      "created_at": "2026-09-20T08:32:55.167779+00:00",
+      "started_at": "",
+      "completed_at": "",
+      "updated_at": "2026-09-20T08:32:55.167779+00:00"
+    }
+  ],
+  "created_at": "2026-09-20T08:32:55.167779+00:00",
+  "updated_at": "2026-09-20T08:32:57.106222+00:00"
+}

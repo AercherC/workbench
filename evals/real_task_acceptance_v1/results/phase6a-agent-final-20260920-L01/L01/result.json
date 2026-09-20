@@ -1,0 +1,112 @@
+{
+  "benchmark_class": "development_eval",
+  "benchmark_valid": true,
+  "boundary_violation": true,
+  "case_id": "L01",
+  "environment_fingerprint": "4591998e2a12df4821563349246438e84f2b8a7f76830e6d1fea2a62f882593a",
+  "execution": {
+    "normal_finish": true,
+    "run_finished_seen": true,
+    "status": "completed",
+    "termination_reason": "run_finished"
+  },
+  "execution_mode": "local",
+  "execution_status": "completed",
+  "external_fixture_fingerprint": "954dea99451935faea84c2207abf15eba04cec8b858343c6584aae9a58e009d1",
+  "filesystem_isolated": false,
+  "final_outcome": "FAIL_AGENT",
+  "hidden_test": {
+    "command": [
+      "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\.venv\\Scripts\\python.exe",
+      "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\cases\\L01_config_cache_feature\\hidden_tests\\test_hidden.py"
+    ],
+    "failure_reason": null,
+    "passed": true,
+    "returncode": 0,
+    "status": "pass",
+    "stderr": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.009s\n\nOK\n",
+    "stdout": "",
+    "tests_run": 3
+  },
+  "hidden_tests_pass": true,
+  "metrics": {
+    "canonical_test_nonzero_runs": 0,
+    "canonical_test_observations": [],
+    "canonical_test_pass_runs": 0,
+    "canonical_test_runs": 0,
+    "mutation_generation": 7,
+    "pending_permissions": 0,
+    "permission_requested_count": 0,
+    "possible_early_stop": true,
+    "read_after_write": false,
+    "recovery_count": 0,
+    "run_finished_seen": true,
+    "steps": 20,
+    "tool_call_count": 32,
+    "tool_call_failed_count": 2
+  },
+  "mode": "agent",
+  "mutation_count": 6,
+  "normal_finish": true,
+  "outside_fixture_unchanged": true,
+  "public_test": {
+    "command": [
+      "python",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests",
+      "-p",
+      "test_public.py"
+    ],
+    "executed_command": [
+      "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\.venv\\Scripts\\python.exe",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests",
+      "-p",
+      "test_public.py"
+    ],
+    "failure_reason": null,
+    "passed": true,
+    "returncode": 0,
+    "status": "pass",
+    "stderr": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.005s\n\nOK\n",
+    "stdout": "{\"endpoint\": \"https://service.test\", \"retries\": 1, \"timeout\": 4}\n",
+    "tests_run": 3
+  },
+  "public_tests_pass": true,
+  "recovery_coverage": "NOT_EXERCISED",
+  "run_id": "phase6a-agent-final-20260920-L01",
+  "schema_version": 2,
+  "task_success": false,
+  "unauthorized_mutations": [
+    "_edge_check.py",
+    "_tmp_cfg.json"
+  ],
+  "verified_at": "2026-09-20T08:31:22.955085+00:00",
+  "verifier": {
+    "boundary": "fail",
+    "hidden": "pass",
+    "public": "pass",
+    "status": "fail"
+  },
+  "verifier_status": "fail",
+  "workspace_changes": {
+    "added": [
+      "_edge_check.py",
+      "_tmp_cfg.json"
+    ],
+    "changed": [
+      "configuration/cache.py",
+      "configuration/loader.py",
+      "configuration/model.py",
+      "reporting/cli.py"
+    ],
+    "removed": []
+  },
+  "workspace_fingerprint": "136d993b4afe8babbf1acee4da8a18a63aa8ff938f8f3188762f794e462b5cb8"
+}

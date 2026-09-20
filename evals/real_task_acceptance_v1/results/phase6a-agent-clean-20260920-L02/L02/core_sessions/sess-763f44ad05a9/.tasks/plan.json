@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "status": "active",
+  "current_task_id": 4,
+  "tasks": [
+    {
+      "id": 1,
+      "subject": "Create shared pipe/CSV field format module",
+      "description": "Add records/dialect module with delimiter/quotechar constants and split/join helpers built on stdlib csv, so parser and serializer share one implementation.",
+      "status": "completed",
+      "depends_on": [],
+      "completion_criteria": "Module imports cleanly and round-trips fields containing '|' and '\"'.",
+      "result": "records/fields.py: join_fields/split_fields round-trip 'coffee | tea' and 'say \"hi\"'; legacy unprefixed output unchanged.",
+      "created_at": "2026-09-20T08:21:40.325114+00:00",
+      "started_at": "2026-09-20T08:21:44.291334+00:00",
+      "completed_at": "2026-09-20T08:21:50.777855+00:00",
+      "updated_at": "2026-09-20T08:21:50.777855+00:00"
+    },
+    {
+      "id": 2,
+      "subject": "Add field validation in Record.from_fields",
+      "description": "Validate exactly four fields, non-empty id/owner, non-negative integer amount, raising ValueError.",
+      "status": "completed",
+      "depends_on": [],
+      "completion_criteria": "Invalid inputs raise ValueError; valid inputs build Record.",
+      "result": "Record.from_fields rejects wrong field count, empty id/owner, negative/non-integer amount with ValueError; accepts valid and zero amounts.",
+      "created_at": "2026-09-20T08:21:40.325114+00:00",
+      "started_at": "2026-09-20T08:21:50.785856+00:00",
+      "completed_at": "2026-09-20T08:21:56.830341+00:00",
+      "updated_at": "2026-09-20T08:21:56.830341+00:00"
+    },
+    {
+      "id": 3,
+      "subject": "Wire parser/serializer to shared format",
+      "description": "parse_line uses shared split, serialize_line uses shared join; legacy unquoted records keep old output.",
+      "status": "completed",
+      "depends_on": [],
+      "completion_criteria": "Legacy serialize output unchanged; quoted note round-trips.",
+      "result": "Legacy 'a|alice|10|coffee' serializes byte-identically; quoted note 'coffee | tea' and escaped 'say \"hi\"' round-trip and are idempotent; malformed/empty/negative inputs raise ValueError.",
+      "created_at": "2026-09-20T08:21:40.325114+00:00",
+      "started_at": "2026-09-20T08:21:56.840342+00:00",
+      "completed_at": "2026-09-20T08:22:04.169383+00:00",
+      "updated_at": "2026-09-20T08:22:04.169383+00:00"
+    },
+    {
+      "id": 4,
+      "subject": "Make owner_totals stably sorted",
+      "description": "Return totals ordered by owner while total_amount and dump_text ordering unchanged.",
+      "status": "in_progress",
+      "depends_on": [],
+      "completion_criteria": "owner_totals keys are sorted ascending.",
+      "result": "",
+      "created_at": "2026-09-20T08:21:40.325114+00:00",
+      "started_at": "2026-09-20T08:22:04.177376+00:00",
+      "completed_at": "",
+      "updated_at": "2026-09-20T08:22:04.177376+00:00"
+    },
+    {
+      "id": 5,
+      "subject": "Run canonical tests and verify end-to-end",
+      "description": "Run python -m unittest discover -s tests -p test_public.py and extra round-trip/validation checks.",
+      "status": "pending",
+      "depends_on": [],
+      "completion_criteria": "Test command exits 0 with no failures.",
+      "result": "",
+      "created_at": "2026-09-20T08:21:40.325114+00:00",
+      "started_at": "",
+      "completed_at": "",
+      "updated_at": "2026-09-20T08:21:40.325114+00:00"
+    }
+  ],
+  "created_at": "2026-09-20T08:21:40.325114+00:00",
+  "updated_at": "2026-09-20T08:22:04.177376+00:00"
+}

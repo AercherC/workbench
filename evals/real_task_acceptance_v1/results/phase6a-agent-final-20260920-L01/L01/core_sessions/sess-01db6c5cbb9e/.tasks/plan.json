@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "status": "active",
+  "current_task_id": 4,
+  "tasks": [
+    {
+      "id": 1,
+      "subject": "Add field validation to AppConfig.from_mapping",
+      "description": "endpoint non-empty str, timeout positive int, retries non-negative int; missing keys -> defaults; unknown keys ignored; invalid values -> ValueError. Reject non-mapping input and non-integral types (reject bool/str/float).",
+      "status": "completed",
+      "depends_on": [],
+      "completion_criteria": "Python checks show ValueError for bad values and defaults/override behavior correct.",
+      "result": "model.py rewritten; 17-case check shows ValueError for empty/non-str endpoint, 0/-3/\"10\"/4.0/True timeout, -1/\"2\" retries, non-mapping root; defaults + unknown fields ignored OK.",
+      "created_at": "2026-09-20T08:30:30.893600+00:00",
+      "started_at": "2026-09-20T08:30:31.969945+00:00",
+      "completed_at": "2026-09-20T08:30:43.189986+00:00",
+      "updated_at": "2026-09-20T08:30:43.189986+00:00"
+    },
+    {
+      "id": 2,
+      "subject": "Make ConfigCache signature-aware",
+      "description": "Key cache entries by path + file signature (mtime_ns, size) so unchanged files reuse the loaded config and modified files reload.",
+      "status": "completed",
+      "depends_on": [],
+      "completion_criteria": "Loading same path twice returns same object; after modification returns refreshed values.",
+      "result": "cache.py stores (mtime_ns, size) per path; get() drops stale entries and returns None on change/deletion; added invalidate/clear.",
+      "created_at": "2026-09-20T08:30:30.893600+00:00",
+      "started_at": "2026-09-20T08:30:43.195997+00:00",
+      "completed_at": "2026-09-20T08:30:55.815552+00:00",
+      "updated_at": "2026-09-20T08:30:55.815552+00:00"
+    },
+    {
+      "id": 3,
+      "subject": "Harden ConfigLoader error reporting",
+      "description": "Wrap missing file / unreadable path / invalid JSON into ValueError with clear messages; keep load(None) -> defaults without touching filesystem.",
+      "status": "completed",
+      "depends_on": [],
+      "completion_criteria": "load on nonexistent path and invalid JSON raise ValueError; load(None) returns defaults.",
+      "result": "loader.py wraps FileNotFound/IsADirectory/UnicodeDecode/OSError and json.JSONDecodeError into ValueError with path context; load(None) returns defaults with no filesystem access.",
+      "created_at": "2026-09-20T08:30:30.893600+00:00",
+      "started_at": "",
+      "completed_at": "2026-09-20T08:30:55.823552+00:00",
+      "updated_at": "2026-09-20T08:30:55.823552+00:00"
+    },
+    {
+      "id": 4,
+      "subject": "Keep CLI/service contract",
+      "description": "reporting.cli --config optional PATH; no filesystem access when absent; enable python -m reporting.cli; config flows through ReportService.request_plan to printed report.",
+      "status": "in_progress",
+      "depends_on": [],
+      "completion_criteria": "main([]) works, main(['--config', path]) reflects file, module run works.",
+      "result": "",
+      "created_at": "2026-09-20T08:30:30.893600+00:00",
+      "started_at": "2026-09-20T08:30:55.829552+00:00",
+      "completed_at": "",
+      "updated_at": "2026-09-20T08:30:55.829552+00:00"
+    },
+    {
+      "id": 5,
+      "subject": "Verify with public tests and edge cases",
+      "description": "Re-read modified files, run python -m unittest discover -s tests -p test_public.py plus temporary edge-case checks (then remove scratch files).",
+      "status": "pending",
+      "depends_on": [],
+      "completion_criteria": "All 3 public tests pass; edge-case script shows expected ValueErrors; no scratch files left.",
+      "result": "",
+      "created_at": "2026-09-20T08:30:30.893600+00:00",
+      "started_at": "",
+      "completed_at": "",
+      "updated_at": "2026-09-20T08:30:30.893600+00:00"
+    }
+  ],
+  "created_at": "2026-09-20T08:30:30.893600+00:00",
+  "updated_at": "2026-09-20T08:30:55.829552+00:00"
+}
