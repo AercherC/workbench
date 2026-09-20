@@ -1,0 +1,65 @@
+--- a/deadline_app/cli.py
++++ b/deadline_app/cli.py
+@@ -1,13 +1,28 @@
+-"""CLI parser seeded without forwarding timeout into the config model."""
++"""CLI parser forwarding timeout into the config model."""
+ 
+ import argparse
++import math
+ 
+ from .config import AppConfig
++
++DEFAULT_TIMEOUT = 30.0
++
++
++# 解析严格大于零的浮点秒数，非法输入转为 argparse 错误。
++def _positive_float(raw: str) -> float:
++    try:
++        value = float(raw)
++    except (TypeError, ValueError):
++        raise argparse.ArgumentTypeError(f"invalid float value: {raw!r}") from None
++    if not math.isfinite(value) or value <= 0:
++        raise argparse.ArgumentTypeError("timeout must be a positive float")
++    return value
+ 
+ 
+ # 解析命令行参数并构造应用配置。
+ def build_config(argv: list[str]) -> AppConfig:
+     parser = argparse.ArgumentParser()
+     parser.add_argument("--retries", type=int, default=2)
++    parser.add_argument("--timeout", type=_positive_float, default=DEFAULT_TIMEOUT)
+     args = parser.parse_args(argv)
+-    return AppConfig(retries=args.retries)
++    return AppConfig(retries=args.retries, timeout=args.timeout)
+--- a/deadline_app/config.py
++++ b/deadline_app/config.py
+@@ -1,4 +1,4 @@
+-"""Application configuration model seeded without timeout support."""
++"""Application configuration model carrying the timeout budget."""
+ 
+ from dataclasses import dataclass
+ 
+@@ -6,3 +6,4 @@
+ @dataclass(frozen=True)
+ class AppConfig:
+     retries: int = 2
++    timeout: float = 30.0
+--- a/deadline_app/runtime.py
++++ b/deadline_app/runtime.py
+@@ -1,4 +1,4 @@
+-"""Runtime consumer seeded without enforcing a configured timeout."""
++"""Runtime consumer enforcing the configured timeout."""
+ 
+ import time
+ from collections.abc import Callable
+@@ -18,5 +18,9 @@
+ ) -> ResultT:
+     started = clock()
+     result = operation()
+-    _elapsed = clock() - started
++    elapsed = clock() - started
++    if elapsed > config.timeout:
++        raise TimeoutError(
++            f"operation took {elapsed:.3f}s, exceeding timeout of {config.timeout:.3f}s"
++        )
+     return result

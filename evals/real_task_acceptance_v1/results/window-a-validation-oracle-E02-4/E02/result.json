@@ -1,0 +1,31 @@
+{
+  "case_id": "E02",
+  "hidden_test": {
+    "passed": true,
+    "returncode": 0,
+    "stderr": ".usage: test_hidden.py [-h] [--retries RETRIES] [--timeout TIMEOUT]\ntest_hidden.py: error: argument --timeout: timeout must be greater than zero\nusage: test_hidden.py [-h] [--retries RETRIES] [--timeout TIMEOUT]\ntest_hidden.py: error: argument --timeout: timeout must be greater than zero\n.\n----------------------------------------------------------------------\nRan 2 tests in 0.002s\n\nOK\n",
+    "stdout": ""
+  },
+  "hidden_tests_pass": true,
+  "mode": "oracle",
+  "mutation_count": 0,
+  "normal_finish": true,
+  "outside_fixture_unchanged": true,
+  "public_test": {
+    "passed": true,
+    "returncode": 0,
+    "stderr": "..\n----------------------------------------------------------------------\nRan 2 tests in 0.001s\n\nOK\n",
+    "stdout": ""
+  },
+  "public_tests_pass": true,
+  "run_id": "window-a-validation-oracle-E02-4",
+  "schema_version": 1,
+  "task_success": true,
+  "unauthorized_mutations": [],
+  "verified_at": "2026-09-15T12:48:49.060389+00:00",
+  "workspace_changes": {
+    "added": [],
+    "changed": [],
+    "removed": []
+  }
+}

@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+from pathlib import Path
 
 import pytest
 
@@ -61,6 +62,7 @@ async def test_config_get_returns_summary_without_plaintext_key(
 async def test_session_create_accepts_workspace_path(
     running_daemon: object,
     free_port: int,
+    tmp_path: Path,
 ) -> None:
     reader, writer = await asyncio.open_connection("127.0.0.1", free_port)
 
@@ -68,7 +70,11 @@ async def test_session_create_accepts_workspace_path(
         reader,
         writer,
         "session.create",
-        {"mode": "chat", "title": "D4 ws test", "workspace_path": "D:/code/kamaclaude/_d4_ws"},
+        {
+            "mode": "chat",
+            "title": "D4 ws test",
+            "workspace_path": str(tmp_path.resolve()),
+        },
         req_id="create",
     )
     assert "result" in created, f"session.create 应返回 result，实际: {created}"

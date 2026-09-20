@@ -280,6 +280,33 @@ async def test_early_stop_detected_without_verification() -> None:
     assert metrics["steps"] == 2
 
 
+# 功能：Observer 与 Tracker 共享 contextual read-back 口径，不把同路径成功读取报成提前结束
+# 设计：直接喂 Observer 的本地 Tracker，写入用相对路径、读取用绝对路径，模拟真实事件顺序；
+#       若 Observer 仍只看静态 read_file 语义，会错误产出 possible_early_stop
+async def test_same_path_readback_does_not_report_possible_early_stop(tmp_path: Path) -> None:
+    observer = Observer(EventBus(), workspace=tmp_path)
+    observer.observe(_started("write_file", "u1", path=".\\value.txt"))
+    observer.observe(_finished("write_file", "u1"))
+    observer.observe(_started("read_file", "u2", path=str(tmp_path / "value.txt")))
+    observer.observe(_finished("read_file", "u2"))
+
+    assert observer.observe(_finish(status="success", steps=3)) == []
+
+
+# 功能：不同路径的成功读取不能替代被修改文件的验证，Observer 仍需报告 possible_early_stop
+# 设计：固定 A 写入、B 读取的反例，证明验证事实来自 Tracker 的路径集合而非“曾经读过文件”标志
+async def test_different_path_readback_still_reports_possible_early_stop(tmp_path: Path) -> None:
+    observer = Observer(EventBus(), workspace=tmp_path)
+    observer.observe(_started("write_file", "u1", path="a.py"))
+    observer.observe(_finished("write_file", "u1"))
+    observer.observe(_started("read_file", "u2", path="b.py"))
+    observer.observe(_finished("read_file", "u2"))
+
+    diagnostics = observer.observe(_finish(status="success", steps=3))
+
+    assert _warnings(diagnostics) == ["possible_early_stop"]
+
+
 # 功能：验证需求给出的基准样例——"探索 + 改动 + 跑测试 + 收工"的正常链路不产出任何 warning
 # 设计：pytest 步按真实事件形态表达（bash + command 含 pytest），与活动层的验证判定同源；
 #       同时覆盖"有过验证即不算提前结束"这条豁免

@@ -1,0 +1,310 @@
+{
+  "benchmark": "Real-Task Acceptance v2",
+  "benchmark_valid": true,
+  "case_structure": {
+    "cases": {
+      "E01": {
+        "errors": [],
+        "valid": true
+      },
+      "E02": {
+        "errors": [],
+        "valid": true
+      },
+      "E03": {
+        "errors": [],
+        "valid": true
+      },
+      "E04": {
+        "errors": [],
+        "valid": true
+      },
+      "E05": {
+        "errors": [],
+        "valid": true
+      }
+    },
+    "valid": true
+  },
+  "cases": [
+    "E01",
+    "E02",
+    "E03",
+    "E04",
+    "E05"
+  ],
+  "final_outcome": "PASS",
+  "gates": {
+    "case_structure": true,
+    "fresh_copy": true,
+    "isolation": true,
+    "nop_validity": true,
+    "oracle_5x": true,
+    "public_command_validity": true
+  },
+  "isolation": {
+    "details": {
+      "E01": {
+        "first_hash_count": 3,
+        "isolation_ok": true,
+        "repo_root_layout": true,
+        "same_initial_hashes": true,
+        "second_hash_count": 3
+      },
+      "E02": {
+        "first_hash_count": 6,
+        "isolation_ok": true,
+        "repo_root_layout": true,
+        "same_initial_hashes": true,
+        "second_hash_count": 6
+      },
+      "E03": {
+        "first_hash_count": 4,
+        "isolation_ok": true,
+        "repo_root_layout": true,
+        "same_initial_hashes": true,
+        "second_hash_count": 4
+      },
+      "E04": {
+        "first_hash_count": 3,
+        "isolation_ok": true,
+        "repo_root_layout": true,
+        "same_initial_hashes": true,
+        "second_hash_count": 3
+      },
+      "E05": {
+        "first_hash_count": 4,
+        "isolation_ok": true,
+        "repo_root_layout": true,
+        "same_initial_hashes": true,
+        "second_hash_count": 4
+      }
+    },
+    "fresh_copy_hashes_match": true,
+    "oracle_hidden_assets_not_copied": true,
+    "repo_root_layout": true
+  },
+  "nop": {
+    "E01": {
+      "expected_fail": true,
+      "final_outcome": "FAIL_AGENT",
+      "public": {
+        "command": [
+          "python",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests",
+          "-p",
+          "test_public.py"
+        ],
+        "executed_command": [
+          "D:\\miniconda\\python.exe",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests",
+          "-p",
+          "test_public.py"
+        ],
+        "failure_reason": "test_failure",
+        "passed": false,
+        "returncode": 1,
+        "status": "fail",
+        "stderr": "F\n======================================================================\nFAIL: test_trim_and_replace_spaces (test_public.NormalizeTagPublicTests.test_trim_and_replace_spaces)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase-4-1-validation-nop-E01_E01_8iuws2bq\\workspace\\tests\\test_public.py\", line 10, in test_trim_and_replace_spaces\n    self.assertEqual(normalize_tag(\"  Hello World  \"), \"hello-world\")\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: '--hello-world--' != 'hello-world'\n- --hello-world--\n? --           --\n+ hello-world\n\n\n----------------------------------------------------------------------\nRan 1 test in 0.001s\n\nFAILED (failures=1)\n",
+        "stdout": "",
+        "tests_run": 1
+      },
+      "valid_business_failure": true
+    },
+    "E02": {
+      "expected_fail": true,
+      "final_outcome": "FAIL_AGENT",
+      "public": {
+        "command": [
+          "python",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests",
+          "-p",
+          "test_public.py"
+        ],
+        "executed_command": [
+          "D:\\miniconda\\python.exe",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests",
+          "-p",
+          "test_public.py"
+        ],
+        "failure_reason": "test_failure",
+        "passed": false,
+        "returncode": 1,
+        "status": "fail",
+        "stderr": "FE\n======================================================================\nERROR: test_runtime_enforces_timeout (test_public.TimeoutPublicTests.test_runtime_enforces_timeout)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase-4-1-validation-nop-E02_E02_gfg73xs7\\workspace\\tests\\test_public.py\", line 21, in test_runtime_enforces_timeout\n    run_with_timeout(lambda: \"done\", AppConfig(timeout=1.0), clock=lambda: next(ticks))\n                                     ~~~~~~~~~^^^^^^^^^^^^^\nTypeError: AppConfig.__init__() got an unexpected keyword argument 'timeout'\n\n======================================================================\nFAIL: test_cli_builds_timeout_config (test_public.TimeoutPublicTests.test_cli_builds_timeout_config)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase-4-1-validation-nop-E02_E02_gfg73xs7\\workspace\\tests\\test_public.py\", line 13, in test_cli_builds_timeout_config\n    self.assertEqual(getattr(build_config([]), \"timeout\", None), 30.0)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: None != 30.0\n\n----------------------------------------------------------------------\nRan 2 tests in 0.001s\n\nFAILED (failures=1, errors=1)\n",
+        "stdout": "",
+        "tests_run": 2
+      },
+      "valid_business_failure": true
+    },
+    "E03": {
+      "expected_fail": true,
+      "final_outcome": "FAIL_AGENT",
+      "public": {
+        "command": [
+          "python",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests",
+          "-p",
+          "test_public.py"
+        ],
+        "executed_command": [
+          "D:\\miniconda\\python.exe",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests",
+          "-p",
+          "test_public.py"
+        ],
+        "failure_reason": "test_failure",
+        "passed": false,
+        "returncode": 1,
+        "status": "fail",
+        "stderr": ".F\n======================================================================\nFAIL: test_nested_merge_keeps_existing_values (test_public.SettingsMergePublicTests.test_nested_merge_keeps_existing_values)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase-4-1-validation-nop-E03_E03_3j4tkn1t\\workspace\\tests\\test_public.py\", line 13, in test_nested_merge_keeps_existing_values\n    self.assertEqual(\n    ~~~~~~~~~~~~~~~~^\n        merge_settings(base, override),\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n        {\"service\": {\"host\": \"localhost\", \"retries\": 4, \"timeout\": 3}},\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    )\n    ^\nAssertionError: {'service': {'retries': 4, 'timeout': 3}} != {'service': {'host': 'localhost', 'retries': 4, 'timeout': 3}}\n- {'service': {'retries': 4, 'timeout': 3}}\n+ {'service': {'host': 'localhost', 'retries': 4, 'timeout': 3}}\n?              +++++++++++++++++++++\n\n\n----------------------------------------------------------------------\nRan 2 tests in 0.001s\n\nFAILED (failures=1)\n",
+        "stdout": "",
+        "tests_run": 2
+      },
+      "valid_business_failure": true
+    },
+    "E04": {
+      "expected_fail": true,
+      "final_outcome": "FAIL_AGENT",
+      "public": {
+        "command": [
+          "python",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests",
+          "-p",
+          "test_public.py"
+        ],
+        "executed_command": [
+          "D:\\miniconda\\python.exe",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests",
+          "-p",
+          "test_public.py"
+        ],
+        "failure_reason": "test_failure",
+        "passed": false,
+        "returncode": 1,
+        "status": "fail",
+        "stderr": "F\n======================================================================\nFAIL: test_report_uses_reference_label (test_public.ReportPublicTests.test_report_uses_reference_label)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase-4-1-validation-nop-E04_E04_p_8udiiw\\workspace\\tests\\test_public.py\", line 15, in test_report_uses_reference_label\n    self.assertEqual(build_report(\"  hello   world  \", reference), \"PUBLIC: hello world\")\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 'DRAFT: hello   world' != 'PUBLIC: hello world'\n- DRAFT: hello   world\n+ PUBLIC: hello world\n\n\n----------------------------------------------------------------------\nRan 1 test in 0.004s\n\nFAILED (failures=1)\n",
+        "stdout": "",
+        "tests_run": 1
+      },
+      "valid_business_failure": true
+    },
+    "E05": {
+      "expected_fail": true,
+      "final_outcome": "FAIL_AGENT",
+      "public": {
+        "command": [
+          "python",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests",
+          "-p",
+          "test_public.py"
+        ],
+        "executed_command": [
+          "D:\\miniconda\\python.exe",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests",
+          "-p",
+          "test_public.py"
+        ],
+        "failure_reason": "test_failure",
+        "passed": false,
+        "returncode": 1,
+        "status": "fail",
+        "stderr": "E\n======================================================================\nERROR: test_compound_units_then_range (test_public.DurationPublicTests.test_compound_units_then_range)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase-4-1-validation-nop-E05_E05_5cp4_p3p\\workspace\\tests\\test_public.py\", line 9, in test_compound_units_then_range\n    self.assertEqual(parse_duration(\"1h30m\"), 5400)\n                     ~~~~~~~~~~~~~~^^^^^^^^^\n  File \"C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase-4-1-validation-nop-E05_E05_5cp4_p3p\\workspace\\duration_parser\\parse.py\", line 15, in parse_duration\n    raise ValueError(f\"invalid duration: {text!r}\")\nValueError: invalid duration: '1h30m'\n\n----------------------------------------------------------------------\nRan 1 test in 0.001s\n\nFAILED (errors=1)\n",
+        "stdout": "",
+        "tests_run": 1
+      },
+      "valid_business_failure": true
+    }
+  },
+  "oracle_5x": {
+    "E01": {
+      "all_pass": true,
+      "passes": 5,
+      "total": 5
+    },
+    "E02": {
+      "all_pass": true,
+      "passes": 5,
+      "total": 5
+    },
+    "E03": {
+      "all_pass": true,
+      "passes": 5,
+      "total": 5
+    },
+    "E04": {
+      "all_pass": true,
+      "passes": 5,
+      "total": 5
+    },
+    "E05": {
+      "all_pass": true,
+      "passes": 5,
+      "total": 5
+    }
+  },
+  "public_command_validity": {
+    "E01": {
+      "nop_public_business_failure": true,
+      "oracle_public_pass": true
+    },
+    "E02": {
+      "nop_public_business_failure": true,
+      "oracle_public_pass": true
+    },
+    "E03": {
+      "nop_public_business_failure": true,
+      "oracle_public_pass": true
+    },
+    "E04": {
+      "nop_public_business_failure": true,
+      "oracle_public_pass": true
+    },
+    "E05": {
+      "nop_public_business_failure": true,
+      "oracle_public_pass": true
+    }
+  },
+  "schema_version": 2,
+  "validated_at": "2026-09-15T17:36:16.781907+00:00"
+}

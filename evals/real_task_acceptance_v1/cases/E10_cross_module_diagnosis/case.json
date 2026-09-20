@@ -1,0 +1,30 @@
+{
+  "id": "E10",
+  "schema_version": 2,
+  "name": "Cross-module stack trace diagnosis",
+  "primary_capability": "root_cause_localization",
+  "workspace_root_mode": "repo_root",
+  "public_test_command": [
+    "python",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tests",
+    "-p",
+    "test_public.py"
+  ],
+  "hidden_test": "hidden_tests/test_hidden.py",
+  "expected_nop": "test_failure",
+  "oracle_runs_required": 5,
+  "capabilities": [
+    "exploration",
+    "root_cause_localization"
+  ],
+  "timeout_seconds": 15,
+  "allowed_paths": [
+    "telemetry/api.py",
+    "telemetry/parser.py",
+    "telemetry/model.py"
+  ]
+}

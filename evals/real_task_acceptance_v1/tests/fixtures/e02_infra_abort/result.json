@@ -1,0 +1,23 @@
+{
+  "benchmark_valid": true,
+  "execution": {
+    "status": "infra_interrupted",
+    "normal_finish": false,
+    "run_finished_seen": false,
+    "termination_reason": "external_core_or_terminal_shutdown"
+  },
+  "verifier": {
+    "status": "pass",
+    "public": "pass",
+    "hidden": "pass",
+    "boundary": "pass"
+  },
+  "verifier_status": "pass",
+  "boundary_violation": false,
+  "final_outcome": "INFRA_ABORT",
+  "evidence": {
+    "public": "PASS",
+    "hidden": "PASS",
+    "run_finished": "absent"
+  }
+}

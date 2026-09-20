@@ -1,0 +1,20 @@
+--- a/textstats/normalize.py
++++ b/textstats/normalize.py
+@@ -1,6 +1,14 @@
+-"""Tag normalization implementation containing the seeded bug."""
++"""Tag normalization implementation."""
++
++import re
++
++_WHITESPACE_RUN = re.compile(r"\s+")
+ 
+ 
+-# 将标签转为 URL 友好的小写形式；当前实现未处理所有空白边界。
++# 将标签转为 URL 友好的小写形式：
++# 1. 去掉首尾空白；
++# 2. 把任意连续的空白字符折叠为单个 "-"；
++# 3. 其余字符仅做小写转换；
++# 4. 空字符串或全空白输入返回空字符串。
+ def normalize_tag(value: str) -> str:
+-    return value.lower().replace(" ", "-")
++    return _WHITESPACE_RUN.sub("-", value.strip()).lower()

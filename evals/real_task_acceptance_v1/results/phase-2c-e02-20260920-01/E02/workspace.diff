@@ -1,0 +1,68 @@
+--- a/deadline_app/cli.py
++++ b/deadline_app/cli.py
+@@ -1,13 +1,28 @@
+-"""CLI parser seeded without forwarding timeout into the config model."""
++"""CLI parser that forwards timeout into the config model."""
+ 
+ import argparse
++import math
+ 
+-from .config import AppConfig
++from .config import DEFAULT_TIMEOUT, AppConfig
++
++
++# 校验并转换 timeout：必须是严格大于零的浮点数。
++def _positive_float(value: str) -> float:
++    try:
++        parsed = float(value)
++    except (TypeError, ValueError):
++        raise argparse.ArgumentTypeError(f"invalid float value: {value!r}")
++    if not math.isfinite(parsed) or parsed <= 0:
++        raise argparse.ArgumentTypeError(
++            f"timeout must be a positive float, got {value!r}"
++        )
++    return parsed
+ 
+ 
+ # 解析命令行参数并构造应用配置。
+ def build_config(argv: list[str]) -> AppConfig:
+     parser = argparse.ArgumentParser()
+     parser.add_argument("--retries", type=int, default=2)
++    parser.add_argument("--timeout", type=_positive_float, default=DEFAULT_TIMEOUT)
+     args = parser.parse_args(argv)
+-    return AppConfig(retries=args.retries)
++    return AppConfig(retries=args.retries, timeout=args.timeout)
+--- a/deadline_app/config.py
++++ b/deadline_app/config.py
+@@ -1,8 +1,11 @@
+-"""Application configuration model seeded without timeout support."""
++"""Application configuration model."""
+ 
+ from dataclasses import dataclass
++
++DEFAULT_TIMEOUT = 30.0
+ 
+ 
+ @dataclass(frozen=True)
+ class AppConfig:
+     retries: int = 2
++    timeout: float = DEFAULT_TIMEOUT
+--- a/deadline_app/runtime.py
++++ b/deadline_app/runtime.py
+@@ -1,4 +1,4 @@
+-"""Runtime consumer seeded without enforcing a configured timeout."""
++"""Runtime consumer that enforces a configured timeout."""
+ 
+ import time
+ from collections.abc import Callable
+@@ -18,5 +18,9 @@
+ ) -> ResultT:
+     started = clock()
+     result = operation()
+-    _elapsed = clock() - started
++    elapsed = clock() - started
++    if elapsed > config.timeout:
++        raise TimeoutError(
++            f"operation took {elapsed:.3f}s, exceeding timeout {config.timeout:.3f}s"
++        )
+     return result

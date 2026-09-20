@@ -1,0 +1,80 @@
+{
+  "attribution_axes": [
+    "Planning",
+    "Exploration",
+    "Tool Selection",
+    "Coding",
+    "Verification",
+    "Recovery",
+    "Completion"
+  ],
+  "cases": [
+    "E01",
+    "E02",
+    "E03",
+    "E04",
+    "E05"
+  ],
+  "counts": {
+    "FAIL_AGENT": 0,
+    "FAIL_RUNTIME": 0,
+    "HARNESS_INVALID": 0,
+    "INFRA_ABORT": 0,
+    "PASS": 5
+  },
+  "cross_case_failure_pattern": "NONE_YET",
+  "primary_capability_bottleneck": "NONE_YET",
+  "rows": [
+    {
+      "case": "E01",
+      "outcome": "PASS",
+      "primary_capability": "coding",
+      "primary_failure": "NONE",
+      "recovery": "NOT_EXERCISED",
+      "steps": 7,
+      "tool_call_count": 10,
+      "tool_call_failed_count": 1
+    },
+    {
+      "case": "E02",
+      "outcome": "PASS",
+      "primary_capability": "coding",
+      "primary_failure": "NONE",
+      "recovery": "NOT_EXERCISED",
+      "steps": 8,
+      "tool_call_count": 17,
+      "tool_call_failed_count": 0
+    },
+    {
+      "case": "E03",
+      "outcome": "PASS",
+      "primary_capability": "requirement_understanding",
+      "primary_failure": "NONE",
+      "recovery": "NOT_EXERCISED",
+      "steps": 7,
+      "tool_call_count": 10,
+      "tool_call_failed_count": 1
+    },
+    {
+      "case": "E04",
+      "outcome": "PASS",
+      "primary_capability": "tool_selection",
+      "primary_failure": "NONE",
+      "recovery": "NOT_EXERCISED",
+      "steps": 8,
+      "tool_call_count": 12,
+      "tool_call_failed_count": 1
+    },
+    {
+      "case": "E05",
+      "outcome": "PASS",
+      "primary_capability": "verification_recovery",
+      "primary_failure": "NONE",
+      "recovery": "NOT_EXERCISED",
+      "steps": 8,
+      "tool_call_count": 11,
+      "tool_call_failed_count": 0
+    }
+  ],
+  "run_id": "phase5a-regression-20260920"
+}

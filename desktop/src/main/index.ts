@@ -256,7 +256,10 @@ ipcMain.handle('window:is-maximized', () => {
 // 命令以 { method, params } 形式透传，避免逐一注册 11 个 handler。
 const daemonCommandHandlers: Record<string, (params: Record<string, unknown>) => Promise<unknown>> = {
   ping: () => daemonRpc.ping(),
-  run: (p) => daemonRpc.runAgent(String(p.goal ?? '')),
+  run: (p) => daemonRpc.runAgent(
+    String(p.goal ?? ''),
+    (p.workspace_path as string | null) ?? null,
+  ),
   subscribe: (p) => daemonRpc.subscribe(
     (p.topics as string[]) ?? ['*'],
     (p.scope as string) ?? 'global',

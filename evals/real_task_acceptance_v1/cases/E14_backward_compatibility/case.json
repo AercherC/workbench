@@ -1,0 +1,29 @@
+{
+  "id": "E14",
+  "schema_version": 2,
+  "name": "Backward compatibility across modules",
+  "primary_capability": "compatibility",
+  "workspace_root_mode": "repo_root",
+  "public_test_command": [
+    "python",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tests",
+    "-p",
+    "test_public.py"
+  ],
+  "hidden_test": "hidden_tests/test_hidden.py",
+  "expected_nop": "test_failure",
+  "oracle_runs_required": 5,
+  "capabilities": ["coding", "verification", "compatibility"],
+  "timeout_seconds": 15,
+  "allowed_paths": [
+    "users/__init__.py",
+    "users/repository.py",
+    "users/api.py",
+    "users/service.py",
+    "users/report.py"
+  ]
+}

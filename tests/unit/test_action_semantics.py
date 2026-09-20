@@ -130,10 +130,10 @@ def test_verification_hints_unchanged() -> None:
     )
 
 
-# --- 3. classify_tool 派生等价（护栏：与改造前输出逐项相等） -------------------
+# --- 3. classify_tool presentation 映射（ActionSemantics 本身仍保持独立） --------
 
 
-def test_classify_tool_derivation_matches_legacy() -> None:
+def test_classify_tool_maps_bash_by_identity() -> None:
     cases: list[tuple[str, dict[str, object], ActivityKind]] = [
         ("read_file", {}, ActivityKind.EXPLORING),
         ("list_dir", {}, ActivityKind.EXPLORING),
@@ -144,8 +144,8 @@ def test_classify_tool_derivation_matches_legacy() -> None:
         ("task_list", {}, ActivityKind.PLANNING),
         ("task_get", {}, ActivityKind.PLANNING),
         ("spawn_agent", {}, ActivityKind.PLANNING),
-        ("bash", {"command": "pytest -q"}, ActivityKind.VERIFYING),
-        ("bash", {"command": "npm run lint"}, ActivityKind.VERIFYING),
+        ("bash", {"command": "pytest -q"}, ActivityKind.EXECUTING),
+        ("bash", {"command": "npm run lint"}, ActivityKind.EXECUTING),
         ("bash", {"command": "ls"}, ActivityKind.EXECUTING),
         ("bash", {}, ActivityKind.EXECUTING),
         ("write_file", {}, ActivityKind.EXECUTING),

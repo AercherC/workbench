@@ -13,11 +13,12 @@ build/
 .ruff_cache/
 .pytest_cache/
 .vscode/
-uv.lock
 .idea/
 .DS_Store
 *.log
 workspace/
+.eval_sessions/
+.runtime-wheel/
 
 # ---- 以下为 KamaClaude 项目补充 ----
 # 桌面端 electron-builder 构建产物：dist/ 这一条匹配不到 dist-v5b 这类带后缀的目录，

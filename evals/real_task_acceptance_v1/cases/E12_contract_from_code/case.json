@@ -1,0 +1,29 @@
+{
+  "id": "E12",
+  "schema_version": 2,
+  "name": "Contract inferred from code structure",
+  "primary_capability": "requirement_understanding",
+  "workspace_root_mode": "repo_root",
+  "public_test_command": [
+    "python",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tests",
+    "-p",
+    "test_public.py"
+  ],
+  "hidden_test": "hidden_tests/test_hidden.py",
+  "expected_nop": "test_failure",
+  "oracle_runs_required": 5,
+  "capabilities": ["exploration", "requirement_understanding"],
+  "timeout_seconds": 15,
+  "allowed_paths": [
+    "catalog/__init__.py",
+    "catalog/model.py",
+    "catalog/labels.py",
+    "catalog/tokens.py",
+    "catalog/search.py"
+  ]
+}

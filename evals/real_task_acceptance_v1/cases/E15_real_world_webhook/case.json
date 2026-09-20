@@ -1,0 +1,28 @@
+{
+  "id": "E15",
+  "schema_version": 2,
+  "name": "Webhook signature issue",
+  "primary_capability": "integrated_coding",
+  "workspace_root_mode": "repo_root",
+  "public_test_command": [
+    "python",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tests",
+    "-p",
+    "test_public.py"
+  ],
+  "hidden_test": "hidden_tests/test_hidden.py",
+  "expected_nop": "test_failure",
+  "oracle_runs_required": 5,
+  "capabilities": ["exploration", "coding", "verification"],
+  "timeout_seconds": 15,
+  "allowed_paths": [
+    "webhooks/__init__.py",
+    "webhooks/api.py",
+    "webhooks/handler.py",
+    "webhooks/crypto.py"
+  ]
+}

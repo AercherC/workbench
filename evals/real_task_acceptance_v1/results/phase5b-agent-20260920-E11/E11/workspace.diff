@@ -1,0 +1,17 @@
+--- a/orders/text.py
++++ b/orders/text.py
+@@ -1,7 +1,11 @@
+-"""订单文本 helper，保留一个位于调用链底部的真实缺陷。"""
++"""订单文本 helper，负责调用链底部的通用空白规范化。"""
++
++import re
++
++_WHITESPACE_RUN = re.compile(r"\s+")
+ 
+ 
+ def clean_customer_text(value: str) -> str:
+-    """清理 customer 文本；初始实现只处理普通空格。"""
++    """清理 customer 文本：去掉首尾空白，并把任意连续空白折叠成单个空格。"""
+ 
+-    return value.strip().replace("  ", " ")
++    return _WHITESPACE_RUN.sub(" ", value).strip()

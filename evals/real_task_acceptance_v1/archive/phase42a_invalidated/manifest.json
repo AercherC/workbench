@@ -1,0 +1,16 @@
+{
+  "status": "historical",
+  "do_not_use_for_metrics": true,
+  "reason": "Window B did not bind the prepared workspace to the session/tool runtime, allowing benchmark asset leakage.",
+  "retained_for": [
+    "workspace-binding regression",
+    "root-cause evidence"
+  ],
+  "runs": [
+    "phase42a-e01-1",
+    "phase42a-e02-1",
+    "phase42a-e03-1",
+    "phase42a-e04-1",
+    "phase42a-e05-1"
+  ]
+}

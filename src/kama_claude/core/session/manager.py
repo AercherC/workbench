@@ -29,6 +29,7 @@ from kama_claude.core.runs import new_run_id
 from kama_claude.core.session.model import Session, SessionMode
 from kama_claude.core.session.store import SessionStore
 from kama_claude.core.skills.loader import SkillLoader
+from kama_claude.core.tools.workspace import WorkspaceBindingError, require_workspace
 
 if TYPE_CHECKING:
     from kama_claude.core.llm.base import LLMProvider
@@ -37,6 +38,7 @@ if TYPE_CHECKING:
 SESSION_NOT_FOUND = -32010
 SESSION_CLOSED = -32011
 SESSION_BUSY = -32012
+WORKSPACE_BINDING_ERROR = -32013
 
 
 # 返回当前 UTC 时间的 ISO 8601 字符串
@@ -70,6 +72,14 @@ class SessionManager:
     async def create(
         self, mode: SessionMode, title: str = "", workspace_path: str | None = None
     ) -> Session:
+        # 创建 session 前固定并校验显式 workspace，避免失效路径稍后静默回到 daemon cwd
+        try:
+            resolved_workspace = require_workspace(workspace_path)
+        except WorkspaceBindingError as exc:
+            raise HandlerError(
+                WORKSPACE_BINDING_ERROR,
+                f"workspace_binding_error: {exc}",
+            ) from exc
         sid = f"sess-{uuid.uuid4().hex[:12]}"
         ts = _now()
         session = Session(
@@ -80,7 +90,9 @@ class SessionManager:
             created_at=ts,
             updated_at=ts,
             run_ids=[],
-            workspace_path=workspace_path,
+            workspace_path=(
+                str(resolved_workspace) if resolved_workspace is not None else None
+            ),
         )
         self._sessions[sid] = session
         self._locks[sid] = asyncio.Lock()
@@ -104,6 +116,18 @@ class SessionManager:
             self._sessions[sid] = session
             self._locks[sid] = asyncio.Lock()
 
+        # 每次恢复都重新确认目录仍然存在，防止已删除 workspace 被静默替换为 daemon cwd
+        try:
+            resolved_workspace = require_workspace(session.workspace_path)
+        except WorkspaceBindingError as exc:
+            raise HandlerError(
+                WORKSPACE_BINDING_ERROR,
+                f"workspace_binding_error: {exc}",
+            ) from exc
+        session.workspace_path = (
+            str(resolved_workspace) if resolved_workspace is not None else None
+        )
+
         session.status = "active"
         session.updated_at = _now()
         # 从未产生过消息的空会话不落盘，保持"空会话不进历史目录"的约定。
@@ -125,6 +149,17 @@ class SessionManager:
                 raise HandlerError(SESSION_CLOSED, "session already closed")
             if self._has_pending_permission(sid):
                 raise HandlerError(SESSION_BUSY, "session has a pending permission request")
+            # run 前再次校验目录仍在，避免先写入消息后才发现 workspace 已失效
+            try:
+                resolved_workspace = require_workspace(session.workspace_path)
+            except WorkspaceBindingError as exc:
+                raise HandlerError(
+                    WORKSPACE_BINDING_ERROR,
+                    f"workspace_binding_error: {exc}",
+                ) from exc
+            session.workspace_path = (
+                str(resolved_workspace) if resolved_workspace is not None else None
+            )
 
             if session.status == "waiting_for_input":
                 await self._bus.publish(SessionResumedEvent(session_id=sid, ts=_now()))
@@ -194,6 +229,14 @@ class SessionManager:
     def ensure_message_available(self, sid: str) -> None:
         """及时拒绝锁定或等待权限恢复的 session，避免先返回无效 run_id。"""
         session = self._get_session(sid)
+        # IPC 返回 run_id 前确认显式 workspace 仍有效，避免客户端拿到不会启动的 run
+        try:
+            require_workspace(session.workspace_path)
+        except WorkspaceBindingError as exc:
+            raise HandlerError(
+                WORKSPACE_BINDING_ERROR,
+                f"workspace_binding_error: {exc}",
+            ) from exc
         if session.status == "closed":
             raise HandlerError(SESSION_CLOSED, "session already closed")
         if self._locks[sid].locked():

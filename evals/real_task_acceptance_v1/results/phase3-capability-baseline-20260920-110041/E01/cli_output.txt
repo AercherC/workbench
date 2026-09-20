@@ -1,0 +1,66 @@
+[run] 20260920-030047-e75808
+[step 1] planning...
+I'll start by exploring the workspace structure.
+[llm] in 2974 / out 92
+[tool] list_dir {"path": ".", "max_depth": 4}
+[tool] list_dir OK  0ms
+[tool] glob {"pattern": "**/*.py"}
+[tool] glob OK  0ms
+[step 1] done
+[step 2] planning...
+[llm] in 233 (+2944 cached) / out 138
+[tool] read_file {"path": "README.md"}
+[tool] read_file OK  0ms
+[tool] read_file {"path": "textstats/normalize.py"}
+[tool] read_file OK  0ms
+[tool] read_file {"path": "textstats/__init__.py"}
+[tool] read_file OK  0ms
+[tool] read_file {"path": "tests/test_public.py"}
+[tool] read_file OK  0ms
+[step 2] done
+[step 3] planning...
+Now let me reproduce the current failure.
+[llm] in 427 (+3200 cached) / out 606
+[tool] bash {"command": "python -m unittest discover -s tests -p \"test_public.py\" 2>&1 | tail -20; echo \"---exit:${PIPESTATUS[0]}---\"; python -c \"\nimport sys; sys.path.insert(0,'.')\nfrom textstats import normalize_tag\nfor v in ['  Hello World  ','a\\tb','   ','', 'A  B']:\n    print(repr(v), '->', repr(normalize_tag(v)))\n\""}
+[tool] bash OK  219ms
+[step 3] done
+[step 4] planning...
+Failure reproduced: tabs aren't handled, edges aren't trimmed, and runs aren't collapsed. Let me fix the implementation.
+[llm] in 297 (+4224 cached) / out 310
+[tool] write_file {"path": "textstats/normalize.py", "content": "\"\"\"Tag normalization implementation.\"\"\"\n\nimport re\n\n# 任意一段空白字符（含空格、制表符、换行、Unicode 空白等）都折叠成一个连字符。\n_WHITESPACE_RUN = re.compile(r\"\\s+\")\n\n\ndef normalize_tag(value: str) -> str:\n    \"\"\"把标签标准化为 URL 友好的小写形式。\n\n    契约：\n    - 去掉首尾空白；\n    - 任意连续空白字符折叠为单个 \"-\"；\n    - 其他字符原样保留，仅转换为小写；\n    - 空字符串或全空白输入返回空字符串。\n    \"\"\"\n    # 先去掉首尾空白，避免在两端产生多余的连字符。\n    trimmed = value.strip()\n    if not trimmed:\n        return \"\"\n    # 把中间的空白片段统一折叠为单个 \"-\"，再转为小写。\n    return _WHITESPACE_RUN.sub(\"-\", trimmed).lower()\n"}
+[tool] write_file OK  0ms
+[step 4] done
+[step 5] planning...
+[llm] in 217 (+4736 cached) / out 337
+[tool] read_file {"path": "textstats/normalize.py"}
+[tool] read_file OK  0ms
+[tool] bash {"command": "python -m unittest discover -s tests -p \"test_public.py\" 2>&1 | tail -5; echo \"=== edge cases ===\"; python -c \"\nimport sys; sys.path.insert(0,'.')\nfrom textstats import normalize_tag\ncases = ['  Hello World  ', 'a\\tb', '   ', '', 'A  B', 'one\\ntwo\\r\\nthree', 'x\\u00a0y', '  \\t\\n ', 'Tag', 'MiXeD   CaSe', 'a-b', 'caf\\u00e9  Au  Lait', '\\x0bfoo\\x0cbar\\x1c', 'a\\x1cb', '--x--']\nfor c in cases:\n    print(repr(c), '->', repr(normalize_tag(c)))\n\""}
+[tool] bash OK  218ms
+[step 5] done
+[step 6] planning...
+Verification complete. Summary:
+
+**Bug (reproduced):** original `normalize_tag` was `value.lower().replace(" ", "-")`, which:
+- didn't trim leading/trailing whitespace (`"  Hello World  "` → `"--hello-world--"`),
+- only handled ASCII spaces, not tabs/newlines/Unicode whitespace (`"a\tb"` → `"a\tb"`, unchanged),
+- didn't collapse runs (`"A  B"` → `"a--b"`),
+- turned all-whitespace input into a string of dashes (`"   "` → `"---"`) instead of `""`.
+
+**Fix (`textstats/normalize.py` only):**
+```python
+trimmed = value.strip()
+if not trimmed:
+    return ""
+return _WHITESPACE_RUN.sub("-", trimmed).lower()   # _WHITESPACE_RUN = re.compile(r"\s+")
+```
+Strip first (no edge dashes), collapse any whitespace run to one `-`, lowercase, and return `""` for empty/all-whitespace input. It's general — no test-specific hardcoding.
+
+**Verification:**
+- Re-read the modified file (contents confirmed above).
+- `python -m unittest discover -s tests -p "test_public.py"` → `Ran 1 test … OK`.
+- Extra contract cases (not in the public tests) all pass: `'a\tb'`→`'a-b'`, `'one\ntwo\r\nthree'`→`'one-two-three'`, `'x\u00a0y'`→`'x-y'`, `'   '`/`''`→`''`, `'café  Au  Lait'`→`'café-au-lait'` (non-whitespace chars preserved), `'--x--'`→`'--x--'`.
+
+Tests and all files outside `textstats/normalize.py` were left untouched; no scratch files were created.
+[llm] in 527 (+5248 cached) / out 616
+[step 6] done
+[run] success  6 steps  14.9s  tokens: 4675 in (+20352 cached) / 2099 out

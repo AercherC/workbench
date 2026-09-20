@@ -28,6 +28,7 @@ from kama_claude.core.compact.compactor import Compactor
 from kama_claude.core.config import KamaConfig
 from kama_claude.core.context import ExecutionContext, build_environment_context
 from kama_claude.core.events.bus import EventBus, EventHandler
+from kama_claude.core.events.observer import Observer
 from kama_claude.core.events.writer import EventWriter
 from kama_claude.core.llm import make_provider
 from kama_claude.core.llm.base import LLMProvider
@@ -65,7 +66,11 @@ from kama_claude.core.tools.builtin import (
 )
 from kama_claude.core.tools.file_state import FileStateRegistry
 from kama_claude.core.tools.registry import ToolRegistry
-from kama_claude.core.tools.workspace import resolve_workspace
+from kama_claude.core.tools.workspace import (
+    WorkspaceBindingError,
+    require_workspace,
+    validate_workspace_binding,
+)
 
 
 def _now() -> str:
@@ -110,6 +115,7 @@ class AgentRunner:
         runs_dir: Path | None = None,
         permission_manager: PermissionManager | None = None,
         mcp_manager: McpServerManager | None = None,
+        observer: Observer | None = None,
     ) -> None:
         self._config = config
         self._bus = bus
@@ -118,6 +124,8 @@ class AgentRunner:
         self._runs_dir = runs_dir or RUNS_DIR
         self._permission_manager = permission_manager
         self._mcp_manager = mcp_manager
+        # 可选的旁路 Observer 消费同一个 run 级 Tracker，避免两套验证账本分叉。
+        self._observer = observer
         # 跨 run 共享的后台 subagent 任务注册表
         self._task_registry = BackgroundTaskRegistry()
 
@@ -186,7 +194,7 @@ class AgentRunner:
         def _ok(name: str) -> bool:
             return allowed is None or name in allowed
 
-        registry = ToolRegistry()
+        registry = ToolRegistry(workspace_root=workspace)
         # 读状态注册表：read/write/edit 三个工具共享一份 run 级指纹，支撑乐观并发校验
         file_state = FileStateRegistry()
         # 文件系统工具统一以会话 workspace 为相对路径根；None 时维持 daemon cwd 语义
@@ -261,10 +269,8 @@ class AgentRunner:
             notes = ""
         run_path.mkdir(parents=True, exist_ok=True)
 
-        # 会话绑定的 workspace：文件系统工具与项目上下文都以它为根；None 保持 daemon cwd 语义
-        workspace = (
-            resolve_workspace(session.workspace_path) if session is not None else None
-        )
+        # 会话绑定的 workspace：显式路径严格解析，失效时不再回落到 daemon cwd
+        workspace = require_workspace(session.workspace_path) if session is not None else None
 
         global_ctx = load_context_file(Path("~/.kama/context.md").expanduser())
         project_ctx = load_context_file(
@@ -298,8 +304,12 @@ class AgentRunner:
         # Action Semantics（Phase 3）：默认开启的纯记录协作者；关闭时 None（零开销零行为差异）。
         # 只记录：不设阈值、不干预，run 结束时经 semantics.snapshot 旁路事件落盘供 Eval 对账。
         semantics_tracker = (
-            ActionSemanticsTracker() if self._config.actions.enabled else None
+            ActionSemanticsTracker(workspace=workspace)
+            if self._config.actions.enabled
+            else None
         )
+        if self._observer is not None and semantics_tracker is not None:
+            self._observer.bind_tracker(run_id, semantics_tracker)
 
         context = ExecutionContext(
             run_id=run_id,
@@ -310,6 +320,7 @@ class AgentRunner:
             session_notes=notes,
             global_context=global_ctx,
             project_context=project_ctx,
+            workspace_root=workspace,
             environment_context=build_environment_context(workspace),
             system_prompt_override=system_prompt_override,
             long_task_discipline=self._config.agent.long_task_discipline,
@@ -344,6 +355,12 @@ class AgentRunner:
                     session_id=session_id_str,
                     tool_whitelist=tool_whitelist,
                     workspace=workspace,
+                )
+                validate_workspace_binding(
+                    workspace,
+                    session,
+                    registry.tool_context,
+                    execution_context=context,
                 )
                 session_dir = (
                     store.session_dir(session.id)
@@ -500,7 +517,56 @@ class AgentRunner:
         run_path = store.runs_dir(session.id) / run_id
         history = store.read_messages(session.id)
         messages = [dict(message) for message in checkpoint["messages"]]
-        workspace = resolve_workspace(session.workspace_path)
+
+        # workspace 校验失败也要把原 checkpoint 标成 failed，保证恢复失败可持久化可见
+        def _workspace_failure_context() -> ExecutionContext:
+            failure_context = ExecutionContext(
+                run_id=run_id,
+                goal=str(checkpoint.get("goal", "")),
+                max_steps=int(checkpoint.get("max_steps", self._config.agent.max_steps)),
+                model=str(checkpoint.get("model", self._config.llm.default_model)),
+                prefill_messages=messages,
+                # 目录已失效时仍保留原始绑定证据，不能用 daemon cwd 或 None 覆盖它
+                workspace_root=(
+                    Path(session.workspace_path) if session.workspace_path is not None else None
+                ),
+            )
+            failure_context.step = int(checkpoint.get("step", 0))
+            return failure_context
+
+        try:
+            workspace = require_workspace(session.workspace_path)
+        except WorkspaceBindingError:
+            return await self._finish_recovery_failure(
+                request,
+                session=session,
+                store=store,
+                reason="recovery_workspace_missing",
+                checkpoint_path=checkpoint_path,
+                context=_workspace_failure_context(),
+            )
+        checkpoint_workspace_raw = checkpoint.get("workspace_path")
+        if checkpoint_workspace_raw is not None:
+            try:
+                checkpoint_workspace = require_workspace(str(checkpoint_workspace_raw))
+            except WorkspaceBindingError:
+                return await self._finish_recovery_failure(
+                    request,
+                    session=session,
+                    store=store,
+                    reason="recovery_workspace_binding_error",
+                    checkpoint_path=checkpoint_path,
+                    context=_workspace_failure_context(),
+                )
+            if checkpoint_workspace != workspace:
+                return await self._finish_recovery_failure(
+                    request,
+                    session=session,
+                    store=store,
+                    reason="recovery_workspace_binding_error",
+                    checkpoint_path=checkpoint_path,
+                    context=_workspace_failure_context(),
+                )
         # 恢复 run 时沿用 session 级 active plan，避免 task_update 找不到旧 task_id。
         plan_manager = PlanManager(
             store.session_dir(session.id) / ".tasks", bus=self._bus, run_id=run_id
@@ -514,25 +580,12 @@ class AgentRunner:
             session_notes=str(checkpoint.get("session_notes", "")),
             global_context=str(checkpoint.get("global_context", "")),
             project_context=str(checkpoint.get("project_context", "")),
+            workspace_root=workspace,
             environment_context=str(checkpoint.get("environment_context", "")),
             system_prompt_override=checkpoint.get("system_prompt_override"),
             long_task_discipline=bool(checkpoint.get("long_task_discipline", False)),
             plan_renderer=plan_manager.render_plan,
         )
-        if session.workspace_path is not None and workspace is None:
-            return await self._finish_recovery_failure(
-                request,
-                session=session,
-                store=store,
-                reason="recovery_workspace_missing",
-                checkpoint_path=checkpoint_path,
-                context=context,
-                tool_whitelist=(
-                    [str(name) for name in checkpoint.get("tool_whitelist", [])]
-                    if isinstance(checkpoint.get("tool_whitelist"), list)
-                    else None
-                ),
-            )
         context.step = int(checkpoint.get("step", 0))
         context.compaction_count = int(checkpoint.get("compaction_count", 0))
         context.last_compaction_total = int(checkpoint.get("last_compaction_total", 0))
@@ -595,6 +648,22 @@ class AgentRunner:
             ),
             workspace=workspace,
         )
+        try:
+            validate_workspace_binding(
+                workspace,
+                session,
+                registry.tool_context,
+                execution_context=context,
+            )
+        except WorkspaceBindingError:
+            return await self._finish_recovery_failure(
+                request,
+                session=session,
+                store=store,
+                reason="recovery_workspace_binding_error",
+                checkpoint_path=checkpoint_path,
+                context=context,
+            )
         if any(registry.get(call.name) is None for call in pending_tool_calls):
             return await self._finish_recovery_failure(
                 request,
@@ -610,8 +679,12 @@ class AgentRunner:
                 ),
             )
         semantics_tracker = (
-            ActionSemanticsTracker() if self._config.actions.enabled else None
+            ActionSemanticsTracker(workspace=workspace)
+            if self._config.actions.enabled
+            else None
         )
+        if self._observer is not None and semantics_tracker is not None:
+            self._observer.bind_tracker(run_id, semantics_tracker)
         loop = AgentLoop(
             provider,
             registry,

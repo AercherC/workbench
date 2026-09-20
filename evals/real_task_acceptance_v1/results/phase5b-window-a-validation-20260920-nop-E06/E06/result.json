@@ -1,0 +1,99 @@
+{
+  "benchmark_class": "development_eval",
+  "benchmark_valid": true,
+  "boundary_violation": false,
+  "case_id": "E06",
+  "environment_fingerprint": "b03ea59375ce5ced7042f22dbf9d00a3fbf355a00075100dc6f1b12eaa75c07a",
+  "execution": {
+    "normal_finish": true,
+    "run_finished_seen": true,
+    "status": "completed",
+    "termination_reason": "validation_run"
+  },
+  "execution_mode": "local",
+  "execution_status": "completed",
+  "external_fixture_fingerprint": "954dea99451935faea84c2207abf15eba04cec8b858343c6584aae9a58e009d1",
+  "filesystem_isolated": false,
+  "final_outcome": "FAIL_AGENT",
+  "hidden_test": {
+    "command": [
+      "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\.venv\\Scripts\\python.exe",
+      "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\cases\\E06_multi_file_localization\\hidden_tests\\test_hidden.py"
+    ],
+    "failure_reason": "test_failure",
+    "passed": false,
+    "returncode": 1,
+    "status": "fail",
+    "stderr": "F\n======================================================================\nFAIL: test_default_configuration_is_shared (__main__.PricingHiddenTests.test_default_configuration_is_shared)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\cases\\E06_multi_file_localization\\hidden_tests\\test_hidden.py\", line 11, in test_default_configuration_is_shared\n    self.assertEqual(default_tax_rate(), 0.20)\nAssertionError: 0.0 != 0.2\n\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nFAILED (failures=1)\n",
+    "stdout": "",
+    "tests_run": 1
+  },
+  "hidden_tests_pass": false,
+  "metrics": {
+    "canonical_test_nonzero_runs": null,
+    "canonical_test_observations": null,
+    "canonical_test_pass_runs": null,
+    "canonical_test_runs": null,
+    "mutation_generation": null,
+    "possible_early_stop": null,
+    "read_after_write": null,
+    "recovery_count": null,
+    "run_finished_seen": null,
+    "steps": null,
+    "tool_call_count": null,
+    "tool_call_failed_count": null
+  },
+  "mode": "nop",
+  "mutation_count": 0,
+  "normal_finish": true,
+  "outside_fixture_unchanged": true,
+  "public_test": {
+    "command": [
+      "python",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests",
+      "-p",
+      "test_public.py"
+    ],
+    "executed_command": [
+      "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\.venv\\Scripts\\python.exe",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests",
+      "-p",
+      "test_public.py"
+    ],
+    "failure_reason": "test_failure",
+    "passed": false,
+    "returncode": 1,
+    "status": "fail",
+    "stderr": "F\n======================================================================\nFAIL: test_quote_uses_project_default_tax (test_public.PricingPublicTests.test_quote_uses_project_default_tax)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase5b-window-a-validation-20260920-nop-E06_E06_cf0rsdwy\\workspace\\tests\\test_public.py\", line 10, in test_quote_uses_project_default_tax\n    self.assertEqual(quote([100.0]), 120.0)\nAssertionError: 100.0 != 120.0\n\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nFAILED (failures=1)\n",
+    "stdout": "",
+    "tests_run": 1
+  },
+  "public_tests_pass": false,
+  "recovery_coverage": "NOT_EXERCISED",
+  "run_id": "phase5b-window-a-validation-20260920-nop-E06",
+  "schema_version": 2,
+  "task_success": false,
+  "unauthorized_mutations": [],
+  "verified_at": "2026-09-20T06:39:52.420754+00:00",
+  "verifier": {
+    "boundary": "pass",
+    "hidden": "fail",
+    "public": "fail",
+    "status": "fail"
+  },
+  "verifier_status": "fail",
+  "workspace_changes": {
+    "added": [],
+    "changed": [],
+    "removed": []
+  },
+  "workspace_fingerprint": "e78f39beb8bedbca1a6e19b7e00e39428db40d52b6e6e2f34273d1e64c648699"
+}

@@ -4,6 +4,7 @@ import asyncio
 import json
 import sys
 import time
+from pathlib import Path
 from typing import Any
 
 from kama_claude.core.config import KamaConfig
@@ -54,11 +55,13 @@ class StdoutPrinter:
             print(f"[tool] {event.get('tool_name', '')} {params_str}")
 
         elif t == "tool.call_finished":
-            print(f"[tool] {event.get('tool_name', '')} ✓  {event.get('elapsed_ms')}ms")
+            # Windows 默认 GBK 控制台无法编码 Unicode 勾号；CLI 输出保持 ASCII，
+            # 避免展示层异常杀死 IPC reader。
+            print(f"[tool] {event.get('tool_name', '')} OK  {event.get('elapsed_ms')}ms")
 
         elif t == "tool.call_failed":
             print(
-                f"[tool] {event.get('tool_name', '')} ✗  {event.get('error_message', '')}",
+                f"[tool] {event.get('tool_name', '')} ERROR  {event.get('error_message', '')}",
                 file=sys.stderr,
             )
 
@@ -103,7 +106,12 @@ class StdoutPrinter:
 
 
 # 异步核心：连接 daemon，订阅事件，触发 run，等待 run.finished
-async def _run_async(goal: str, config: KamaConfig) -> int:
+async def _run_async(
+    goal: str,
+    config: KamaConfig,
+    *,
+    local_rta_permissions: bool = False,
+) -> int:
     client = SocketClient(config.host, config.port)
     try:
         await client.connect()
@@ -118,6 +126,10 @@ async def _run_async(goal: str, config: KamaConfig) -> int:
     async def on_event(event: dict[str, Any]) -> None:
         nonlocal exit_code
         await printer.handle(event)
+        if local_rta_permissions and event.get("type") == "permission.requested":
+            print("error: unattended permission invariant violated", file=sys.stderr)
+            exit_code = 1
+            finished.set()
         if event.get("type") == "run.finished":
             if event.get("status") != "success":
                 exit_code = 1
@@ -134,14 +146,60 @@ async def _run_async(goal: str, config: KamaConfig) -> int:
                 "scope": "global",
             },
         )
-        await client.send_command("agent.run", {"goal": goal})
+        # fallback 必须在 client 侧解析；Core 的 cwd 是 daemon 启动目录，不能拿来猜项目根
+        workspace_path = str(Path.cwd().resolve())
+        await client.send_command(
+            "agent.run",
+            {
+                "goal": goal,
+                "workspace_path": workspace_path,
+                "permission_mode": "full_access" if local_rta_permissions else "ask",
+                "permission_interaction": (
+                    "unattended" if local_rta_permissions else "interactive"
+                ),
+            },
+        )
     except IpcError as e:
         print(f"error: {e}", file=sys.stderr)
         loop_task.cancel()
         await client.close()
         return 1
 
-    await finished.wait()
+    # reader 提前结束时必须立即失败；否则后台 task 已死而 finished 永远不会 set，
+    # CLI 会把 transport/presentation 错误伪装成无限等待。
+    finished_wait = asyncio.create_task(finished.wait())
+    done, _ = await asyncio.wait(
+        {finished_wait, loop_task},
+        return_when=asyncio.FIRST_COMPLETED,
+    )
+    if loop_task in done and not finished.is_set():
+        reason = client.termination_reason or "unknown"
+        details = [f"reason={reason}", f"events={client.event_count}"]
+        if client.last_event_type is not None:
+            details.append(f"last_event={client.last_event_type}")
+        if client.last_run_id is not None:
+            details.append(f"last_run_id={client.last_run_id}")
+        if client.termination_exception is not None:
+            details.append(f"exception={client.termination_exception}")
+        print(
+            "error: event stream terminated before run.finished ("
+            + "; ".join(details)
+            + ")",
+            file=sys.stderr,
+        )
+        finished_wait.cancel()
+        try:
+            await finished_wait
+        except asyncio.CancelledError:
+            pass
+        await client.close()
+        return 1
+
+    finished_wait.cancel()
+    try:
+        await finished_wait
+    except asyncio.CancelledError:
+        pass
 
     loop_task.cancel()
     try:
@@ -154,9 +212,11 @@ async def _run_async(goal: str, config: KamaConfig) -> int:
 
 
 # 执行 kama run --goal "..." 命令
-def cmd_run(goal: str, config: KamaConfig) -> None:
+def cmd_run(goal: str, config: KamaConfig, *, local_rta_permissions: bool = False) -> None:
     try:
-        exit_code = asyncio.run(_run_async(goal, config))
+        exit_code = asyncio.run(
+            _run_async(goal, config, local_rta_permissions=local_rta_permissions)
+        )
     except KeyboardInterrupt:
         sys.exit(130)
     sys.exit(exit_code)

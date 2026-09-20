@@ -8,6 +8,7 @@ import type { KamaClient } from './kamaClient'
 import type { DaemonEvent } from './types'
 import { toMockEvent } from './eventAdapter'
 import type { MockEvent } from '../renderer/mocks/mockEvents'
+import { resolve } from 'node:path'
 
 export interface PongResult {
   server_version: string
@@ -59,8 +60,12 @@ export class DaemonRpc {
     return this.client.sendCommand('core.ping', { client: 'kamaclaude-desktop' })
   }
 
-  runAgent(goal: string): Promise<{ run_id: string }> {
-    return this.client.sendCommand('agent.run', { goal })
+  runAgent(goal: string, workspacePath: string | null = null): Promise<{ run_id: string }> {
+    return this.client.sendCommand('agent.run', {
+      goal,
+      // Desktop 是 IPC client；缺省目录在这里解析，绝不让 daemon 猜 process.cwd()
+      workspace_path: workspacePath ? resolve(workspacePath) : resolve(process.cwd()),
+    })
   }
 
   subscribe(topics: string[], scope = 'global', replay_from_run: string | null = null): Promise<SubscribeResult> {
@@ -68,7 +73,12 @@ export class DaemonRpc {
   }
 
   createSession(mode = 'chat', title = '', workspacePath: string | null = null): Promise<CreateSessionResult> {
-    return this.client.sendCommand('session.create', { mode, title, workspace_path: workspacePath })
+    return this.client.sendCommand('session.create', {
+      mode,
+      title,
+      // 与 runAgent 同口径：未选择项目时绑定 Desktop client 当前目录
+      workspace_path: workspacePath ? resolve(workspacePath) : resolve(process.cwd()),
+    })
   }
 
   listSessions(): Promise<ListSessionsResult> {

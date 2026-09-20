@@ -19,11 +19,13 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
+from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
 from kama_claude.core.actions.semantics import ActionKind, profile_action
+from kama_claude.core.actions.tracker import ActionSemanticsTracker
 from kama_claude.core.bus.events import (
     RunFinishedEvent,
     RunStartedEvent,
@@ -101,8 +103,7 @@ class _RunState:
     streak_ids: list[str] = field(default_factory=list)
     # 恢复检测：自上次成功以来失败的调用（tool_use_id → tool_name），按调用去重
     pending_failures: dict[str, str] = field(default_factory=dict)
-    # 提前结束检测：是否出现过验证行为、是否真正改动了工作区文件（见 is_structured_mutation）
-    saw_verification: bool = False
+    # 提前结束检测的改动数量仍用于诊断指标；是否缺少验证由 Tracker 统一判断。
     mutating_actions: int = 0
 
 
@@ -121,12 +122,25 @@ class Observer:
         *,
         repeat_threshold: int = DEFAULT_REPEAT_THRESHOLD,
         min_mutations: int = 1,
+        semantics_tracker: ActionSemanticsTracker | None = None,
+        workspace: Path | None = None,
     ) -> None:
         self._bus = bus
         # 阈值至少为 1，避免传入 0 时逐条误报
         self._repeat_threshold = max(1, repeat_threshold)
         self._min_mutations = min_mutations
         self._runs: dict[str, _RunState] = {}
+        # 生产 Runner 为每个 run 绑定同一个 Tracker；直接单测 Observer 时则创建本地 Tracker。
+        self._default_tracker = semantics_tracker
+        self._workspace = workspace
+        self._trackers: dict[str, ActionSemanticsTracker] = {}
+        self._externally_managed_trackers: set[str] = set()
+
+    # 将 Runner 的实时 Tracker 绑定到对应 run，使 loop 与 Observer 共享同一验证事实源。
+    def bind_tracker(self, run_id: str, tracker: ActionSemanticsTracker) -> None:
+        """绑定一个 run 级 Tracker；绑定后 Observer 只消费其归一化状态。"""
+        self._trackers[run_id] = tracker
+        self._externally_managed_trackers.add(run_id)
 
     # 注册到事件总线：观测事件并旁路发布诊断
     def subscribe(self) -> None:
@@ -138,6 +152,14 @@ class Observer:
         """把一条原始事件喂给各检测器，返回本次命中的诊断列表。"""
         if isinstance(event, RunStartedEvent):
             self._runs[event.run_id] = _RunState()
+            if event.run_id not in self._trackers:
+                if self._default_tracker is not None:
+                    self._trackers[event.run_id] = self._default_tracker
+                    self._externally_managed_trackers.add(event.run_id)
+                else:
+                    self._trackers[event.run_id] = ActionSemanticsTracker(
+                        workspace=self._workspace
+                    )
             return []
         if isinstance(event, ToolCallStartedEvent):
             self._on_action(event)
@@ -159,20 +181,25 @@ class Observer:
 
     # --- 检测器 -----------------------------------------------------------------
 
-    # 工具开始：只更新"是否验证过 / 是否改动过工作区"两个标记，不产出诊断
+    # 工具开始：本地 Tracker 需要接收原始事件；生产 Tracker 已由 loop 直接更新。
     def _on_action(self, event: ToolCallStartedEvent) -> None:
         state = self._state(event.run_id)
-        # 验证与改动判定均从语义画像派生（唯一权威入口 profile_action，不另立标准）
+        tracker = self._tracker_for(event.run_id)
+        if event.run_id not in self._externally_managed_trackers:
+            tracker.on_tool_started(event.tool_name, event.params, event.tool_use_id)
+        # 改动数量仍从唯一语义入口派生；验证不在 Observer 重复判定。
         sem = profile_action(event.tool_name, event.params)
-        if sem.is_verification:
-            state.saw_verification = True
-        # 改动判定不走阶段分类：只有结构化写工具才算改动，bash 一律不计（见 is_structured_mutation）
-        elif sem.kind is ActionKind.WRITE:
+        if sem.kind is ActionKind.WRITE:
             state.mutating_actions += 1
 
     # 重复失败检测：同工具 + 同错误类型 + 连续 >= threshold 次（按调用去重，见下方说明）
     def _on_failure(self, event: ToolCallFailedEvent) -> list[AgentObserverEvent]:
         state = self._state(event.run_id)
+        tracker = self._tracker_for(event.run_id)
+        if event.run_id not in self._externally_managed_trackers:
+            tracker.on_tool_finished(
+                event.tool_use_id, ok=False, error_class=event.error_class
+            )
         if is_control_outcome(event.error_class):
             # 控制面拒绝不是执行失败；清掉连续链，但不制造 recovery_success。
             state.fail_key = None
@@ -217,6 +244,9 @@ class Observer:
         state = self._runs.get(event.run_id)
         if state is None:
             return []
+        tracker = self._tracker_for(event.run_id)
+        if event.run_id not in self._externally_managed_trackers:
+            tracker.on_tool_finished(event.tool_use_id, ok=True, error_class=None)
         diagnostics: list[AgentObserverEvent] = []
         if state.pending_failures:
             diagnostics.append(
@@ -238,16 +268,19 @@ class Observer:
         state.streak_ids = []
         return diagnostics
 
-    # 提前结束检测：成功结束、改动过东西、却从未出现验证行为
+    # 提前结束检测：成功结束且 Tracker 仍报告结构化改动未验证。
     def _on_finish(self, event: RunFinishedEvent) -> list[AgentObserverEvent]:
         state = self._runs.pop(event.run_id, None)
         if state is None:
             return []
+        tracker = self._tracker_for(event.run_id)
         early_stop = (
             event.status == "success"
-            and not state.saw_verification
             and state.mutating_actions >= self._min_mutations
+            and self._tracker_reports_missing_verification(tracker)
         )
+        self._trackers.pop(event.run_id, None)
+        self._externally_managed_trackers.discard(event.run_id)
         if not early_stop:
             return []
         return [
@@ -265,6 +298,27 @@ class Observer:
         ]
 
     # --- 内部工具 ---------------------------------------------------------------
+
+    # Tracker 是唯一的验证事实源。第二个分支仅兼容缺少 finished 事件的裸 Observer 单测，
+    # 让既有“started 即计入诊断指标”的事件流仍可被诊断；真实 Runner 总会走第一个分支。
+    @staticmethod
+    def _tracker_reports_missing_verification(tracker: ActionSemanticsTracker) -> bool:
+        if tracker.mutated_without_verify():
+            return True
+        snapshot = tracker.snapshot()
+        return (
+            snapshot.structured_mutation_attempts > 0
+            and snapshot.structured_mutations == 0
+            and snapshot.verification_events == 0
+        )
+
+    # 取出（必要时创建）某个 run 的 Tracker；无 Runner 绑定时用于直接喂事件的单测。
+    def _tracker_for(self, run_id: str) -> ActionSemanticsTracker:
+        tracker = self._trackers.get(run_id)
+        if tracker is None:
+            tracker = ActionSemanticsTracker(workspace=self._workspace)
+            self._trackers[run_id] = tracker
+        return tracker
 
     # 取出（必要时创建）某个 run 的状态：容忍没有 run.started 的裸事件流（如单测直接喂事件）
     def _state(self, run_id: str) -> _RunState:

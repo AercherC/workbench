@@ -1,0 +1,25 @@
+--- a/users/repository.py
++++ b/users/repository.py
+@@ -18,9 +18,19 @@
+ )
+ 
+ 
+-def find_user(user_id: str) -> User | None:
+-    """查找 active 用户；新增调用方需要可选 inactive 支持。"""
++def find_user(user_id: str, *, include_inactive: bool = False) -> User | None:
++    """查找用户。
++
++    默认 ``include_inactive=False`` 时仅返回 active 用户，保持 service/report
++    等旧调用方的单参数行为不变；新调用方可传 ``include_inactive=True`` 以同时
++    匹配 inactive 用户。
++    """
+ 
+     return next(
+-        (user for user in _USERS if user.user_id == user_id and user.status == "active"), None
++        (
++            user
++            for user in _USERS
++            if user.user_id == user_id and (include_inactive or user.status == "active")
++        ),
++        None,
+     )

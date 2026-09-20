@@ -110,12 +110,13 @@ def test_read_file_maps_to_exploring() -> None:
     assert datetime.fromisoformat(activity.timestamp) is not None
 
 
-# 功能：验证 bash 执行测试命令时被判为 verifying，而非笼统的 executing
-# 设计：用真实测试命令 pytest -q 触发关键词分支，覆盖"同一工具按参数分流"这一最容易回归的逻辑
-def test_bash_test_command_maps_to_verifying() -> None:
+# 功能：验证 Bash 无论命令内容都使用执行命令的 presentation 文案
+# 设计：使用测试命令覆盖旧的文本分流路径，证明 Activity 不再解析 Bash 内容且不误报文件修改
+def test_bash_test_command_maps_to_command_presentation() -> None:
     activity = map_event_to_activity(_tool_started("bash", {"command": "pytest -q tests"}))
     assert activity is not None
-    assert activity.type == ActivityKind.VERIFYING
+    assert activity.type == ActivityKind.EXECUTING
+    assert activity.message == "正在执行命令"
     assert activity.related_tool == "bash"
 
 
@@ -125,6 +126,7 @@ def test_bash_plain_command_maps_to_executing() -> None:
     activity = map_event_to_activity(_tool_started("bash", {"command": "ls -la"}))
     assert activity is not None
     assert activity.type == ActivityKind.EXECUTING
+    assert activity.message == "正在执行命令"
 
 
 # 功能：验证 bash 缺少 command 参数时按 executing 兜底而不抛异常
@@ -143,6 +145,26 @@ def test_write_and_unknown_tools_map_to_executing() -> None:
         assert activity is not None
         assert activity.type == ActivityKind.EXECUTING
         assert activity.related_tool == tool_name
+
+
+# 功能：验证工具身份到 Activity 文案的完整 Phase 2C 映射。
+# 设计：表驱动覆盖读、写、Bash、计划和未知工具，避免只验证 Bash 而遗漏既有文案。
+def test_activity_messages_follow_tool_identity() -> None:
+    cases = [
+        ("read_file", {}, "正在读取项目文件"),
+        ("list_dir", {}, "正在读取项目文件"),
+        ("write_file", {}, "正在修改文件"),
+        ("edit", {}, "正在修改文件"),
+        ("bash", {"command": "pwd && ls -la"}, "正在执行命令"),
+        ("bash", {"command": "python -m unittest discover"}, "正在执行命令"),
+        ("task_plan", {}, "正在更新计划"),
+        ("task_update", {}, "正在更新计划"),
+        ("unknown_tool", {}, "正在修改文件"),
+    ]
+    for tool_name, params, expected_message in cases:
+        activity = map_event_to_activity(_tool_started(tool_name, params))
+        assert activity is not None
+        assert activity.message == expected_message, tool_name
 
 
 # 功能：验证规划类工具（task_* / spawn_agent）映射为 planning

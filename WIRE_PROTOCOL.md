@@ -83,10 +83,33 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
 |---|---|---|
 | `type` | `string` | no |
 | `goal` | `string` | yes |
+| `workspace_path` | `string | null` | no |
+| `permission_mode` | `object` | no |
+| `permission_interaction` | `object` | no |
 
 ```json
 {
-  "description": "\u53d1\u8d77\u4e00\u6b21 agent \u4efb\u52a1\uff08\u5f02\u6b65\uff09\uff1acore \u7acb\u5373\u8fd4\u56de run_id\uff0c\u5b9e\u9645\u6267\u884c\u5728\u540e\u53f0\u8fdb\u884c\u3002",
+  "$defs": {
+    "PermissionInteraction": {
+      "description": "\u6743\u9650\u4ea4\u4e92\u65b9\u5f0f\uff1a\u53ef\u7b49\u5f85\u4eba\u5de5\u56de\u590d\uff0c\u6216\u5728\u65e0\u4eba\u503c\u5b88\u573a\u666f\u7acb\u5373\u62d2\u7edd ASK\u3002",
+      "enum": [
+        "interactive",
+        "unattended"
+      ],
+      "title": "PermissionInteraction",
+      "type": "string"
+    },
+    "PermissionMode": {
+      "description": "\u6743\u9650\u8fd0\u884c\u6a21\u5f0f\uff1a\u8be2\u95ee\u6a21\u5f0f\u6216\u5f53\u524d\u4f1a\u8bdd\u7684\u5b8c\u5168\u8bbf\u95ee\u6a21\u5f0f\u3002",
+      "enum": [
+        "ask",
+        "full_access"
+      ],
+      "title": "PermissionMode",
+      "type": "string"
+    }
+  },
+  "description": "\u53d1\u8d77\u4e00\u6b21 agent \u4efb\u52a1\uff0c\u5e76\u539f\u5b50\u643a\u5e26 workspace \u4e0e\u6743\u9650 profile\u3002",
   "properties": {
     "type": {
       "const": "agent.run",
@@ -97,6 +120,26 @@ All commands are sent as JSON-RPC 2.0 requests. The `type` field inside `params`
     "goal": {
       "title": "Goal",
       "type": "string"
+    },
+    "workspace_path": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Workspace Path"
+    },
+    "permission_mode": {
+      "$ref": "#/$defs/PermissionMode",
+      "default": "ask"
+    },
+    "permission_interaction": {
+      "$ref": "#/$defs/PermissionInteraction",
+      "default": "interactive"
     }
   },
   "required": [

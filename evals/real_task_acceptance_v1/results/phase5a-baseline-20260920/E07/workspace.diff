@@ -1,0 +1,34 @@
+--- a/profiles/loader.py
++++ b/profiles/loader.py
+@@ -4,9 +4,27 @@
+ from pathlib import Path
+ from typing import Any
+ 
++# 已知的 profile 字段；仅在 strict 模式下用于拒绝未知字段。
++_ALLOWED_FIELDS = frozenset({"name", "enabled", "retries"})
+ 
+-def load_profile(path: str | Path) -> dict[str, Any]:
+-    """Read and return a profile object from a UTF-8 JSON file."""
+ 
+-    # 种子 API 只有旧调用形式，strict 行为由本题新增。
+-    return json.loads(Path(path).read_text(encoding="utf-8"))
++def load_profile(path: str | Path, strict: bool = False) -> dict[str, Any]:
++    """Read and return a profile object from a UTF-8 JSON file.
++
++    Args:
++        path: JSON 文件路径（兼容旧的单一位置参数调用）。
++        strict: 为 False（默认）时保留旧行为，原样返回 JSON 对象，
++            不检查未知字段；为 True 时只允许 ``name``、``enabled``、
++            ``retries`` 三个字段，出现未知字段则抛出 ``ValueError``。
++    """
++
++    profile = json.loads(Path(path).read_text(encoding="utf-8"))
++
++    if strict and isinstance(profile, dict):
++        unknown = sorted(set(profile) - _ALLOWED_FIELDS)
++        if unknown:
++            raise ValueError(
++                "unexpected profile field(s): " + ", ".join(unknown)
++            )
++
++    return profile

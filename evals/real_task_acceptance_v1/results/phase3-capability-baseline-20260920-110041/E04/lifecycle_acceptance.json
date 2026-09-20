@@ -1,0 +1,21 @@
+{
+  "cli_exit_code": 0,
+  "core_started": true,
+  "core_run_finished_success": true,
+  "cli_run_finished_success": true,
+  "pending_permissions": 0,
+  "permission_requested_count": 0,
+  "denied_tool_use_ids": [
+    "call_00_PfjWH6HEv6PATnLkgcxu1780",
+    "call_00_QQtiMqS4yU7SJSMIlitt8406",
+    "call_00_QxDctOBMfWmQpIwH47Ll5683",
+    "call_01_CukMkngx52O1AlYWr8rE5013",
+    "call_01_W2jPugCX7Ux9Hbqng5NS2907",
+    "call_01_X23Us3AhmZxdyj2FcZAi9462",
+    "call_01_hXtL2MnFoshQHc1cAurF5008",
+    "call_01_uI5IbH3N0hrNzxzryZaW4354"
+  ],
+  "started_tool_use_count": 24,
+  "denied_tool_ids_in_started_set": [],
+  "termination_reason": "run_finished"
+}

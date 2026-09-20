@@ -1,0 +1,12 @@
+{
+  "id": "sess-076ad8eab5b6",
+  "mode": "one_shot",
+  "status": "closed",
+  "title": "# E03 — 修复 settings merge 的边界语义（semantic",
+  "created_at": "2026-09-20T04:19:05.739406+00:00",
+  "updated_at": "2026-09-20T04:19:31.960206+00:00",
+  "run_ids": [
+    "20260920-041905-22c6bb"
+  ],
+  "workspace_path": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase4b-classifier-fresh-20260920-121812-E03_E03_0myxbhqn\\workspace"
+}

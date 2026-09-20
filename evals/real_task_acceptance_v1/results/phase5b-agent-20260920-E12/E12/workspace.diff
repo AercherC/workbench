@@ -1,0 +1,24 @@
+--- a/catalog/search.py
++++ b/catalog/search.py
+@@ -6,11 +6,18 @@
+ 
+ 
+ def build_search_document(product: Product) -> dict[str, object]:
+-    """返回稳定字段，初始实现遗漏了 title helper 的完整语义和 aliases。"""
++    """返回稳定字段：code、展示标题，以及标题与 aliases 派生的 search_terms。
+ 
+-    title = display_title(product.title)
++    标题为 ``None`` 时沿用 ``display_title`` helper 的 fallback 语义；search terms
++    依次取标题与每个 alias，并统一交给 ``normalize_terms`` 按既有规则切分。
++    """
++
++    title = display_title(product.title).strip()
++    search_terms = normalize_terms(title)
++    for alias in product.aliases:
++        search_terms.extend(normalize_terms(alias))
+     return {
+         "code": product.code,
+         "title": title,
+-        "search_terms": normalize_terms(title),
++        "search_terms": search_terms,
+     }

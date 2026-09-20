@@ -8,14 +8,33 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from kama_claude.core.tools.base import BaseTool
+from kama_claude.core.tools.workspace import ToolContext
 
 
 class ToolRegistry:
     """保存本次运行可用的工具实例并提供名称检索。"""
 
-    def __init__(self) -> None:
+    # 初始化本次 run 的工具注册表，并固定所有工具共享的 workspace 根
+    def __init__(self, workspace_root: Path | None = None) -> None:
         self._tools: dict[str, BaseTool] = {}
+        self._tool_context = ToolContext(
+            workspace_root=workspace_root,
+            bash_cwd=workspace_root,
+            file_tool_root=workspace_root,
+        )
+
+    # 返回本次 run 的不可变工具 workspace 上下文
+    @property
+    def tool_context(self) -> ToolContext:
+        return self._tool_context
+
+    # 返回工具注册表固定的 workspace 根
+    @property
+    def workspace_root(self) -> Path | None:
+        return self._tool_context.workspace_root
 
     # 注册工具；同名覆盖
     def register(self, tool: BaseTool) -> None:
@@ -35,4 +54,3 @@ class ToolRegistry:
             }
             for tool in self._tools.values()
         ]
-

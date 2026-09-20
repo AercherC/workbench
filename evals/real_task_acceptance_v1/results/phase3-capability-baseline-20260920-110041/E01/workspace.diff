@@ -1,0 +1,29 @@
+--- a/textstats/normalize.py
++++ b/textstats/normalize.py
+@@ -1,6 +1,23 @@
+-"""Tag normalization implementation containing the seeded bug."""
++"""Tag normalization implementation."""
++
++import re
++
++# 任意一段空白字符（含空格、制表符、换行、Unicode 空白等）都折叠成一个连字符。
++_WHITESPACE_RUN = re.compile(r"\s+")
+ 
+ 
+-# 将标签转为 URL 友好的小写形式；当前实现未处理所有空白边界。
+ def normalize_tag(value: str) -> str:
+-    return value.lower().replace(" ", "-")
++    """把标签标准化为 URL 友好的小写形式。
++
++    契约：
++    - 去掉首尾空白；
++    - 任意连续空白字符折叠为单个 "-"；
++    - 其他字符原样保留，仅转换为小写；
++    - 空字符串或全空白输入返回空字符串。
++    """
++    # 先去掉首尾空白，避免在两端产生多余的连字符。
++    trimmed = value.strip()
++    if not trimmed:
++        return ""
++    # 把中间的空白片段统一折叠为单个 "-"，再转为小写。
++    return _WHITESPACE_RUN.sub("-", trimmed).lower()

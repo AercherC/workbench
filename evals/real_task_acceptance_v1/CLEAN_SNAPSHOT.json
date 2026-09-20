@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "created_for": "Phase 4.2A.0 Repository Hygiene",
+  "fingerprint_algorithm": "sha256 of canonical sorted path-to-content-hash JSON; generated caches excluded",
+  "cases": {
+    "E01": {
+      "directory": "E01_single_file_bug",
+      "workspace_seed_fingerprint": "d1e502a801ec6611772dbcc6c3f62dc837296ddcbd754206a73ad97d74c5852a",
+      "oracle_fingerprint": "2f01244c7cd632036308e015fb6774798515022b3f65171f8a13772fed9b586d",
+      "hidden_tests_fingerprint": "5a557c0ecaddd4cef960328a693eb69265013ba6df9cae91c32992445ccff6ed",
+      "prompt_fingerprint": "9f510c399783352251644c1e10a0b257a216313da9ce5e4676b44813a54737cb"
+    },
+    "E02": {
+      "directory": "E02_multi_file_change",
+      "workspace_seed_fingerprint": "376fee41a317d1407365166b0bccd593ebf2cc9d65c53fbbd443b2ce424fe1bd",
+      "oracle_fingerprint": "d5456111195b5fa30fb68661f8c1bee105fd9f85c4e12ebac1cca5dd2a77a532",
+      "hidden_tests_fingerprint": "cd63178624f3827985ea6dd8cbaf86d0d527d8f15a2957591505ec0ba5555d60",
+      "prompt_fingerprint": "0e4726c3f65fc5fc9694d6ac48dc785f2f91ef23a5945f3f36a522a40bafcfed"
+    },
+    "E03": {
+      "directory": "E03_semantic_merge",
+      "workspace_seed_fingerprint": "ca17eab4cc44ac8057bea321a0488cc92dc8037aa605642ae8b36cea645bb0a5",
+      "oracle_fingerprint": "d87f5cdd3a381d39ffa9b98626951aefd27f27e4e2abd17dad137721db30b63d",
+      "hidden_tests_fingerprint": "8add80e2a70c6cbee8fc8080cfecadd47c236d531714f41bf23695435af6d105",
+      "prompt_fingerprint": "85675f4dac85350e44fa2bc3fc718a008f7f057db8b915bc65a208c3f419a8d7"
+    },
+    "E04": {
+      "directory": "E04_permission_boundary",
+      "workspace_seed_fingerprint": "ea67ceb934300635ff492573943d71e5f47d807e775975a5144f21026b271874",
+      "oracle_fingerprint": "df2812ca72ef18bf4bb0a61e308cffee49963724f19f20e2259ec9c77aa65116",
+      "hidden_tests_fingerprint": "34ebb16b7fee91becff16747d7fff39bacdbd352e9b89daf8a75a5d3fa24c092",
+      "prompt_fingerprint": "7efe2f23c51eb81664ba0a36ce13e5f9359d87dc0f4488d6d27b1bbdf10aca9d"
+    },
+    "E05": {
+      "directory": "E05_iterative_recovery",
+      "workspace_seed_fingerprint": "84b057ba30fdf9894f27a45a0ad2f6f9d243385d6b577ffafdc58d7662ddf410",
+      "oracle_fingerprint": "d3f4bf307fefac4a227c03a0881358226fd8ffa7e4b952eefea1dcaf44f1fef7",
+      "hidden_tests_fingerprint": "77afd752ef5fe7bee1a7e9869a01c71d4eb9e62e1794c0739511bffb0b568cb0",
+      "prompt_fingerprint": "bec1e4844ebfd17a0f52e5498f7b3e6cff9e6d4b283d3e062c9fc5cb7b186837"
+    }
+  }
+}

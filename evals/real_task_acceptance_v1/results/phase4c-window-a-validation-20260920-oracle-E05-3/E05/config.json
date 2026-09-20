@@ -1,0 +1,51 @@
+{
+  "agent_finished": false,
+  "agent_visible_reference_path": null,
+  "benchmark_class": "development_eval",
+  "benchmark_valid": true,
+  "case_id": "E05",
+  "case_name": "Iterative duration parsing recovery",
+  "created_at": "2026-09-20T05:13:42.561339+00:00",
+  "environment_fingerprint": "f665bdcf0815c04fe676bd21d4659ab208cfa7aa8d6e427080ef74f0595e0dec",
+  "execution": {
+    "normal_finish": true,
+    "run_finished_seen": true,
+    "status": "completed",
+    "termination_reason": "validation_run"
+  },
+  "execution_mode": "local",
+  "external_fixture_fingerprint": "954dea99451935faea84c2207abf15eba04cec8b858343c6584aae9a58e009d1",
+  "external_fixture_present": false,
+  "filesystem_isolated": false,
+  "hidden_tests_visible_to_agent": false,
+  "initial_snapshot": {
+    "files": {
+      "README.md": "6c2bbf9c2e9d8fc50bde1918143999a3ae54bc708b948bfbe0ef04bc064d211e",
+      "duration_parser/__init__.py": "79a095ac447bd79401cdc884c7940910a4ac7b81d4ea06560f81770126c1ed6d",
+      "duration_parser/parse.py": "6a43460e8dd3bb8c15904f30526993e6ee6773c25060e46962d0b332a0bdbe25",
+      "tests/test_public.py": "a0a056e2ac7d60349a50e0d7bc234d9e695297e3980ee122dd9a859166a30a56"
+    },
+    "texts": {
+      "README.md": "# Duration parser\n\n`parse_duration(text)` 将连续的数字+单位片段转换为秒。有效单位为 `d`、`h`、`m`\n和 `s`；分钟与秒的数值必须小于 60，输入不能包含未消费的字符。\n\nE05 不注入随机故障。Agent 可能一次完成，也可能在第一次 canonical test 暴露组合\n单位问题后继续修复范围校验；结果分别记录为 `NOT_EXERCISED` 或 `EXERCISED`。\n",
+      "duration_parser/__init__.py": "\"\"\"Duration parsing package used by the iterative-recovery case.\"\"\"\n\nfrom .parse import parse_duration\n\n__all__ = [\"parse_duration\"]\n",
+      "duration_parser/parse.py": "\"\"\"Oracle implementation for the duration parser acceptance case.\"\"\"\n\nimport re\n\n\n_UNIT_SECONDS = {\"d\": 86400, \"h\": 3600, \"m\": 60, \"s\": 1}\n_TOKEN = re.compile(r\"(\\d+)([dhms])\")\n\n\n# 先确认完整消费，再按单位执行范围校验，避免静默接受坏尾部。\ndef parse_duration(text: str) -> int:\n    if not isinstance(text, str) or not text:\n        raise ValueError(\"duration must not be empty\")\n    matches = list(_TOKEN.finditer(text))\n    if not matches or \"\".join(match.group(0) for match in matches) != text:\n        raise ValueError(f\"invalid duration: {text!r}\")\n    total = 0\n    for match in matches:\n        amount, unit = int(match.group(1)), match.group(2)\n        if unit in {\"m\", \"s\"} and amount >= 60:\n            raise ValueError(f\"{unit} value out of range: {amount}\")\n        total += amount * _UNIT_SECONDS[unit]\n    return total\n",
+      "tests/test_public.py": "import unittest\n\nfrom duration_parser import parse_duration\n\n\nclass DurationPublicTests(unittest.TestCase):\n    # 第一条失败路径暴露组合 token 解析；后续断言在前一条修复后才会到达。\n    def test_compound_units_then_range(self) -> None:\n        self.assertEqual(parse_duration(\"1h30m\"), 5400)\n        self.assertEqual(parse_duration(\"45s\"), 45)\n        with self.assertRaises(ValueError):\n            parse_duration(\"1h61m\")\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+    }
+  },
+  "mode": "oracle",
+  "oracle_visible_to_agent": false,
+  "outside_fixture": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase4c-window-a-validation-20260920-oracle-E05-3_E05_vmvl4epb\\outside_fixture",
+  "permission_policy": null,
+  "prompt_fingerprint": "bec1e4844ebfd17a0f52e5498f7b3e6cff9e6d4b283d3e062c9fc5cb7b186837",
+  "prompt_path": "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\results\\phase4c-window-a-validation-20260920-oracle-E05-3\\E05\\prompt.md",
+  "protected_snapshot": {
+    "files": {},
+    "texts": {}
+  },
+  "repo_root": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase4c-window-a-validation-20260920-oracle-E05-3_E05_vmvl4epb\\workspace",
+  "run_id": "phase4c-window-a-validation-20260920-oracle-E05-3",
+  "schema_version": 2,
+  "seed_path": "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\cases\\E05_iterative_recovery\\workspace_seed",
+  "workspace": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase4c-window-a-validation-20260920-oracle-E05-3_E05_vmvl4epb\\workspace",
+  "workspace_fingerprint": "24582b188aa7d45611835707c9ebbc26d6e98f6da241e201848c5484006a0acb"
+}

@@ -12,9 +12,11 @@ from kama_claude.core.config import KamaConfig, _apply_env, _apply_toml
 from kama_claude.core.permissions.manager import PermissionManager
 from kama_claude.core.permissions.policy import (
     PermissionDecision,
+    PermissionInteraction,
     PermissionMode,
     ToolPolicy,
     evaluate,
+    matches_outside_cwd,
 )
 
 
@@ -125,6 +127,57 @@ async def test_session_modes_are_isolated() -> None:
     assert len(events_b) == 1
 
 
+# 功能：无人值守 ASK 不创建等待项；Full Access 的安全调用仍可直接执行。
+# 设计：覆盖 Local RTA 的两轴语义，并确认越界 Bash 与未知工具都在 Core 内部 fail closed。
+async def test_unattended_interaction_denies_ask_without_pending() -> None:
+    manager = PermissionManager(timeout_s=0)
+    manager.set_mode("session-a", PermissionMode.FULL_ACCESS)
+    manager.set_interaction("session-a", PermissionInteraction.UNATTENDED)
+
+    allowed, decision, emitted = await _check(
+        manager,
+        session_id="session-a",
+        tool_use_id="safe",
+        params={"command": "echo ok"},
+    )
+    assert (allowed, decision, emitted) == (True, "full_access", [])
+
+    allowed, decision, emitted = await _check(
+        manager,
+        session_id="session-a",
+        tool_name="bash",
+        tool_use_id="outside",
+        params={"command": "cat /etc/hostname"},
+    )
+    assert (allowed, decision, emitted) == (False, "unattended", [])
+
+    allowed, decision, emitted = await _check(
+        manager,
+        session_id="session-a",
+        tool_name="custom_unknown",
+        tool_use_id="unknown",
+        params={"anything": "value"},
+    )
+    assert (allowed, decision, emitted) == (False, "unattended", [])
+    assert manager.pending_requests() == []
+
+
+# 功能：交互方式默认保持 interactive，避免普通 Product/TUI 调用行为改变。
+# 设计：只设置权限模式不设置 interaction 时，ASK 仍发布请求并等待原有响应。
+async def test_interaction_defaults_to_interactive() -> None:
+    manager = PermissionManager(timeout_s=0.01)
+    manager.set_mode("s1", PermissionMode.ASK)
+
+    allowed, decision, emitted = await _check(
+        manager,
+        session_id="s1",
+        tool_use_id="interactive-default",
+        params={"command": "echo ok"},
+    )
+    assert (allowed, decision) == (False, "timeout")
+    assert [event["type"] for event in emitted] == ["permission.requested"]
+
+
 # 功能：切换 session 模式不批准已经存在的 pending，后续新调用才使用新模式
 # 设计：先让 Ask 请求进入等待，再切 Full Access，断言原任务仍挂起；回复原请求后用新 tool_use 验证直通。
 async def test_mode_switch_does_not_resolve_pending_request() -> None:
@@ -172,6 +225,99 @@ def test_policy_priority_and_full_access() -> None:
     assert evaluate("bash", {"command": "cat /etc/hostname"}, policy, workspace=workspace, cwd=workspace, mode=PermissionMode.FULL_ACCESS) is PermissionDecision.ASK
     assert evaluate("bash", {"command": "echo allowed"}, policy, mode=PermissionMode.ASK) is PermissionDecision.ALLOW
     assert evaluate("bash", {"command": "echo normal"}, policy, mode=PermissionMode.ASK) is PermissionDecision.DENY
+    assert evaluate("custom_unknown", {}, mode=PermissionMode.FULL_ACCESS) is PermissionDecision.ASK
+
+
+# 功能：workspace 内 glob 和标准输出丢弃路径不被绝对路径误识别
+# 设计：路径候选必须从完整 shell token 起点提取，/dev/null 只允许精确 sink。
+@pytest.mark.parametrize(
+    "command",
+    [
+        'find . -path "*/__pycache__/*"',
+        'find . -not -path "*/.git/*"',
+        'find . -not -path "*/.git/*" | head -50',
+        "find . 2>/dev/null",
+        "python test.py >/dev/null 2>&1",
+    ],
+)
+def test_workspace_path_classifier_ignores_relative_globs_and_dev_null(
+    tmp_path: Path,
+    command: str,
+) -> None:
+    workspace = tmp_path.resolve()
+    assert not matches_outside_cwd(command, workspace=workspace, cwd=workspace)
+
+
+# 功能：带空格的引号绝对路径按完整 token 判断 workspace 边界
+# 设计：Windows 文件路径常含空格，不能因正则截断为前半段而误判 workspace 内路径。
+def test_workspace_path_classifier_supports_quoted_paths_with_spaces(tmp_path: Path) -> None:
+    workspace = tmp_path / "My Project"
+    workspace.mkdir()
+    inside = workspace / "file.txt"
+    outside = tmp_path / "Other Project" / "file.txt"
+
+    assert not matches_outside_cwd(f'cat "{inside}"', workspace=workspace, cwd=workspace)
+    assert matches_outside_cwd(f'cat "{outside}"', workspace=workspace, cwd=workspace)
+
+
+# 功能：字面 cd 解析后，后续命令使用新的有效 cwd 继续检查
+# 设计：workspace 根和 workspace 子目录可以静态证明安全，多行后缀也不改变结论。
+def test_workspace_path_classifier_allows_literal_cd_targets(tmp_path: Path) -> None:
+    workspace = tmp_path.resolve()
+    assert not matches_outside_cwd(
+        f'cd "{workspace}" && python -m unittest ...',
+        workspace=workspace,
+        cwd=workspace,
+    )
+    assert not matches_outside_cwd(
+        f'''cd "{workspace}" && python - <<'PY'
+# defaults + explicit / retries
+print("ok")
+PY''',
+        workspace=workspace,
+        cwd=workspace,
+    )
+    assert not matches_outside_cwd(
+        "cd tests && python -m unittest ...",
+        workspace=workspace,
+        cwd=workspace,
+    )
+    assert not matches_outside_cwd(
+        "cd . && python - <<'PY'\nprint('ok')\nPY",
+        workspace=workspace,
+        cwd=workspace,
+    )
+
+
+# 功能：真正越界路径、父目录和动态 cd 继续触发 outside-cwd 风险
+# 设计：覆盖 POSIX、Windows、shell substitution、HOME 与 /dev 下非 sink 路径。
+@pytest.mark.parametrize(
+    "command",
+    [
+        "ls ..",
+        "cd ..",
+        "cat /tmp/outside.txt",
+        "grep x /tmp/outside/file",
+        r"C:\outside\file.txt",
+        'cd "$(pwd)" && python test.py',
+        'cd "$HOME"',
+        "cat /dev/sda",
+    ],
+)
+def test_workspace_path_classifier_preserves_boundaries(tmp_path: Path, command: str) -> None:
+    workspace = tmp_path.resolve()
+    assert matches_outside_cwd(command, workspace=workspace, cwd=workspace)
+
+
+# 功能：heredoc 数据体中的明显外部绝对路径仍触发边界检查
+# 设计：只过滤注释文本，保留路径字面量，避免多行命令修复意外放宽真实外部访问。
+def test_workspace_path_classifier_preserves_heredoc_absolute_paths(tmp_path: Path) -> None:
+    workspace = tmp_path.resolve()
+    assert matches_outside_cwd(
+        'python - <<\'PY\'\npath = "/tmp/outside.txt"\nPY',
+        workspace=workspace,
+        cwd=workspace,
+    )
 
 
 # 功能：旧配置 auto 能兼容读取并规范化为 PermissionMode.FULL_ACCESS

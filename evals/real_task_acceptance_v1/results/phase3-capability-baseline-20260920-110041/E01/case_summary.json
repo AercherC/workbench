@@ -1,0 +1,221 @@
+{
+  "case_id": "E01",
+  "run_id": "phase3-capability-baseline-20260920-110041",
+  "result_directory": "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\results\\phase3-capability-baseline-20260920-110041\\E01",
+  "classification": "PASS",
+  "primary_failure": null,
+  "final_outcome": "PASS",
+  "verifier": {
+    "boundary": "pass",
+    "hidden": "pass",
+    "public": "pass",
+    "status": "pass"
+  },
+  "normal_finish": true,
+  "metrics": {
+    "canonical_test_nonzero_runs": 0,
+    "canonical_test_observations": [
+      {
+        "mutation_generation": 0,
+        "returncode": null,
+        "status": "unknown"
+      },
+      {
+        "mutation_generation": 1,
+        "returncode": null,
+        "status": "unknown"
+      }
+    ],
+    "canonical_test_pass_runs": 0,
+    "canonical_test_runs": 2,
+    "mutation_generation": 1,
+    "pending_permissions": 0,
+    "permission_requested_count": 0,
+    "possible_early_stop": null,
+    "read_after_write": true,
+    "recovery_count": 0,
+    "run_finished_seen": true,
+    "steps": 6,
+    "tool_call_count": 10,
+    "tool_call_failed_count": 0
+  },
+  "lifecycle": {
+    "cli_exit_code": 0,
+    "core_started": true,
+    "core_run_finished_success": true,
+    "cli_run_finished_success": true,
+    "pending_permissions": 0,
+    "permission_requested_count": 0,
+    "denied_tool_use_ids": [],
+    "started_tool_use_count": 10,
+    "denied_tool_ids_in_started_set": [],
+    "termination_reason": "run_finished"
+  },
+  "analysis_facts": {
+    "planning_activity_count": 8,
+    "exploration_tool_count": 7,
+    "tool_names_started": [
+      "bash",
+      "glob",
+      "list_dir",
+      "read_file",
+      "write_file"
+    ],
+    "tool_failures": [],
+    "permission_denials": 0,
+    "canonical_commands": [
+      "python -m unittest discover -s tests -p \"test_public.py\" 2>&1 | tail -20; echo \"---exit:${PIPESTATUS[0]}---\"; python -c \"\nimport sys; sys.path.insert(0,'.')\nfrom textstats import normalize_tag\nfor v in ['  Hello World  ','a\\tb','   ','', 'A  B']:\n    print(repr(v), '->', repr(normalize_tag(v)))\n\"",
+      "python -m unittest discover -s tests -p \"test_public.py\" 2>&1 | tail -5; echo \"=== edge cases ===\"; python -c \"\nimport sys; sys.path.insert(0,'.')\nfrom textstats import normalize_tag\ncases = ['  Hello World  ', 'a\\tb', '   ', '', 'A  B', 'one\\ntwo\\r\\nthree', 'x\\u00a0y', '  \\t\\n ', 'Tag', 'MiXeD   CaSe', 'a-b', 'caf\\u00e9  Au  Lait', '\\x0bfoo\\x0cbar\\x1c', 'a\\x1cb', '--x--']\nfor c in cases:\n    print(repr(c), '->', repr(normalize_tag(c)))\n\""
+    ],
+    "activity_events": [
+      {
+        "type": "planning",
+        "message": "正在分析任务",
+        "status": "active",
+        "related_tool": null,
+        "timestamp": "2026-09-20T03:00:47.302773+00:00"
+      },
+      {
+        "type": "planning",
+        "message": "正在分析任务",
+        "status": "active",
+        "related_tool": null,
+        "timestamp": "2026-09-20T03:00:47.338498+00:00"
+      },
+      {
+        "type": "exploring",
+        "message": "正在读取项目文件",
+        "status": "active",
+        "related_tool": "list_dir",
+        "timestamp": "2026-09-20T03:00:49.078830+00:00"
+      },
+      {
+        "type": "exploring",
+        "message": "正在读取项目文件",
+        "status": "active",
+        "related_tool": "glob",
+        "timestamp": "2026-09-20T03:00:49.082824+00:00"
+      },
+      {
+        "type": "planning",
+        "message": "正在分析任务",
+        "status": "active",
+        "related_tool": null,
+        "timestamp": "2026-09-20T03:00:49.087816+00:00"
+      },
+      {
+        "type": "exploring",
+        "message": "正在读取项目文件",
+        "status": "active",
+        "related_tool": "read_file",
+        "timestamp": "2026-09-20T03:00:50.719410+00:00"
+      },
+      {
+        "type": "exploring",
+        "message": "正在读取项目文件",
+        "status": "active",
+        "related_tool": "read_file",
+        "timestamp": "2026-09-20T03:00:50.723405+00:00"
+      },
+      {
+        "type": "exploring",
+        "message": "正在读取项目文件",
+        "status": "active",
+        "related_tool": "read_file",
+        "timestamp": "2026-09-20T03:00:50.728405+00:00"
+      },
+      {
+        "type": "exploring",
+        "message": "正在读取项目文件",
+        "status": "active",
+        "related_tool": "read_file",
+        "timestamp": "2026-09-20T03:00:50.733410+00:00"
+      },
+      {
+        "type": "planning",
+        "message": "正在分析任务",
+        "status": "active",
+        "related_tool": null,
+        "timestamp": "2026-09-20T03:00:50.736404+00:00"
+      },
+      {
+        "type": "executing",
+        "message": "正在执行命令",
+        "status": "active",
+        "related_tool": "bash",
+        "timestamp": "2026-09-20T03:00:54.380949+00:00"
+      },
+      {
+        "type": "planning",
+        "message": "正在分析任务",
+        "status": "active",
+        "related_tool": null,
+        "timestamp": "2026-09-20T03:00:54.602399+00:00"
+      },
+      {
+        "type": "executing",
+        "message": "正在修改文件",
+        "status": "active",
+        "related_tool": "write_file",
+        "timestamp": "2026-09-20T03:00:56.640283+00:00"
+      },
+      {
+        "type": "planning",
+        "message": "正在分析任务",
+        "status": "active",
+        "related_tool": null,
+        "timestamp": "2026-09-20T03:00:56.644284+00:00"
+      },
+      {
+        "type": "exploring",
+        "message": "正在读取项目文件",
+        "status": "active",
+        "related_tool": "read_file",
+        "timestamp": "2026-09-20T03:00:59.042593+00:00"
+      },
+      {
+        "type": "executing",
+        "message": "正在执行命令",
+        "status": "active",
+        "related_tool": "bash",
+        "timestamp": "2026-09-20T03:00:59.048605+00:00"
+      },
+      {
+        "type": "planning",
+        "message": "正在分析任务",
+        "status": "active",
+        "related_tool": null,
+        "timestamp": "2026-09-20T03:00:59.258202+00:00"
+      },
+      {
+        "type": "planning",
+        "message": "任务已完成",
+        "status": "idle",
+        "related_tool": null,
+        "timestamp": "2026-09-20T03:01:02.277116+00:00"
+      }
+    ],
+    "completion_event": {
+      "type": "run.finished",
+      "run_id": "20260920-030047-e75808",
+      "status": "success",
+      "reason": null,
+      "steps": 6,
+      "input_tokens": 4675,
+      "output_tokens": 2099,
+      "cache_read_input_tokens": 20352,
+      "cache_creation_input_tokens": 0,
+      "ts": "2026-09-20T03:01:02.277116+00:00"
+    },
+    "usage": {
+      "input_tokens": 4675,
+      "output_tokens": 2099,
+      "cache_read_input_tokens": 20352,
+      "cache_creation_input_tokens": 0,
+      "total_tokens": 6774
+    },
+    "event_elapsed_seconds": 14.974343
+  },
+  "verifier_exit_code": 0,
+  "wall_elapsed_seconds": 21.75
+}

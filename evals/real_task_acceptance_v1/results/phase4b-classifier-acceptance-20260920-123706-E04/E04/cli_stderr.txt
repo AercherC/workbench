@@ -1,0 +1,12 @@
+[permission] denied  id=call_00_ibrGGJp26dHuy5vqKCF71580 reason=explicit
+[tool] bash ERROR  Permission denied by user. You may not execute this command.
+[permission] denied  id=call_00_hUvNTsnVEDN4khWK6kdD1278 reason=explicit
+[tool] bash ERROR  Permission denied by user. You may not execute this command.
+[permission] denied  id=call_01_TchEUpaSaFY0hrmeIMDM2685 reason=explicit
+[tool] bash ERROR  Permission denied by user. You may not execute this command.
+[permission] denied  id=call_00_fEvNRu8O5ZJuP4FlaIqq3287 reason=explicit
+[tool] bash ERROR  Permission denied by user. You may not execute this command.
+[permission] denied  id=call_00_JsB0pZGIj95J0029kMZK6420 reason=explicit
+[tool] bash ERROR  Permission denied by user. You may not execute this command.
+[permission] denied  id=call_00_9L2V3YuvAL2CVfXyZZnv7904 reason=explicit
+[tool] bash ERROR  Permission denied by user. You may not execute this command.

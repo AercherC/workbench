@@ -1,0 +1,50 @@
+--- a/levels/parser.py
++++ b/levels/parser.py
+@@ -2,12 +2,43 @@
+ 
+ import re
+ 
++# Contract (README / task):
++#   * leading and trailing whitespace is ignored;
++#   * the "level:" prefix is case-insensitive;
++#   * the value is a decimal integer in the inclusive range 0..100;
++#   * only whitespace may follow the value; any other trailing character is
++#     rejected;
++#   * empty input, a missing value, a negative value, a value above 100 or a
++#     malformed declaration raise ValueError.
++#
++# Whitespace is only tolerated around the whole declaration ("只允许值后面继续
++# 出现空白"), so no gap is accepted between the prefix and the digits, and
++# ASCII digits are required ("十进制整数" - Unicode digits are malformed).
++_LEVEL_RE = re.compile(r"level:([0-9]+)", re.IGNORECASE)
++
++MIN_LEVEL = 0
++MAX_LEVEL = 100
++
+ 
+ def parse_level(text: str) -> int:
+-    """Parse a level declaration from user text."""
++    """Parse a level declaration from user text.
+ 
+-    # 种子实现只验证前缀和数字，故意遗漏完整输入边界。
+-    match = re.match(r"level:(\d+)", text)
++    Returns the level as an ``int`` in the inclusive range 0..100.
++    Raises ``ValueError`` for any input that does not match the contract.
++    """
++
++    if not isinstance(text, str):
++        raise ValueError("invalid level: expected a string")
++
++    candidate = text.strip()
++    match = _LEVEL_RE.fullmatch(candidate)
+     if not match:
+         raise ValueError("invalid level")
+-    return int(match.group(1))
++
++    # The digits are ASCII-only (guaranteed by the pattern), so int() cannot
++    # pick up exotic digit shapes and the range check is meaningful.
++    value = int(match.group(1))
++    if not MIN_LEVEL <= value <= MAX_LEVEL:
++        raise ValueError(f"level out of range: {value}")
++
++    return value

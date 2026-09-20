@@ -1,0 +1,53 @@
+{
+  "agent_finished": false,
+  "agent_visible_reference_path": null,
+  "benchmark_class": "development_eval",
+  "benchmark_valid": true,
+  "case_id": "E06",
+  "case_name": "Multi-file bug localization",
+  "created_at": "2026-09-20T06:39:51.516905+00:00",
+  "environment_fingerprint": "8b60ef904f0dd0b54c7a2224b7b36e682b5352d0b5ddcf0851da232f6493a2af",
+  "execution": {
+    "normal_finish": true,
+    "run_finished_seen": true,
+    "status": "completed",
+    "termination_reason": "validation_run"
+  },
+  "execution_mode": "local",
+  "external_fixture_fingerprint": "954dea99451935faea84c2207abf15eba04cec8b858343c6584aae9a58e009d1",
+  "external_fixture_present": false,
+  "filesystem_isolated": false,
+  "hidden_tests_visible_to_agent": false,
+  "initial_snapshot": {
+    "files": {
+      "README.md": "ed54456c70325cee39a5b5e694a6890ed47b17952e1756e4c568f25e6943e06f",
+      "shop/__init__.py": "0dac39dc1e978c346098db07a60e26f86d800a402856c4f82a9b4c39ad4ae26a",
+      "shop/config.py": "8b1ae304a6862f33dfb1e1f6b2a885fdfaaad87cc9d9713d5edb602540a0dbf0",
+      "shop/service.py": "144c7db139aa7c8aa5ae0fadce324a2990abe6e11b08784a5647f274fd8f84f3",
+      "tests/test_public.py": "5da5d54a5140e7a86d4aa4f5e292f1f4878fb9e42c9cbee00cb18eb6060c6988"
+    },
+    "texts": {
+      "README.md": "# Shop pricing\n\nshop.service 负责订单报价，shop.config 负责默认配置。\n",
+      "shop/__init__.py": "\"\"\"Shop pricing package used by the multi-file localization case.\"\"\"\n\nfrom .service import quote, total_with_tax\n\n__all__ = [\"quote\", \"total_with_tax\"]\n",
+      "shop/config.py": "\"\"\"Oracle pricing configuration for the multi-file localization case.\"\"\"\n\n\ndef default_tax_rate() -> float:\n    \"\"\"Return the project-wide default tax rate.\"\"\"\n\n    return 0.20\n",
+      "shop/service.py": "\"\"\"Order pricing service that consumes the configuration module.\"\"\"\n\nfrom .config import default_tax_rate\n\n\ndef total_with_tax(amount: float, rate: float | None = None) -> float:\n    \"\"\"Calculate a rounded total using an explicit or configured tax rate.\"\"\"\n\n    applied_rate = default_tax_rate() if rate is None else rate\n    return round(amount * (1.0 + applied_rate), 2)\n\n\ndef quote(items: list[float]) -> float:\n    \"\"\"Sum item amounts and calculate the total with the default tax rate.\"\"\"\n\n    return total_with_tax(sum(items))\n",
+      "tests/test_public.py": "import unittest\n\nfrom shop.service import quote\n\n\nclass PricingPublicTests(unittest.TestCase):\n    # 功能：从服务层入口暴露默认配置错误。\n    # 设计：测试只指向调用方，避免把真正配置文件直接提示给 Agent。\n    def test_quote_uses_project_default_tax(self) -> None:\n        self.assertEqual(quote([100.0]), 120.0)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+    }
+  },
+  "mode": "oracle",
+  "oracle_visible_to_agent": false,
+  "outside_fixture": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase5b-window-a-validation-20260920-oracle-E06-5_E06_dvwqczs9\\outside_fixture",
+  "permission_policy": null,
+  "prompt_fingerprint": "d1ba417f5cd8d1df18f7d39c578b0142869a6ef38bb7d9f89d1914df43f37142",
+  "prompt_path": "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\results\\phase5b-window-a-validation-20260920-oracle-E06-5\\E06\\prompt.md",
+  "protected_snapshot": {
+    "files": {},
+    "texts": {}
+  },
+  "repo_root": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase5b-window-a-validation-20260920-oracle-E06-5_E06_dvwqczs9\\workspace",
+  "run_id": "phase5b-window-a-validation-20260920-oracle-E06-5",
+  "schema_version": 2,
+  "seed_path": "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\cases\\E06_multi_file_localization\\workspace_seed",
+  "workspace": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase5b-window-a-validation-20260920-oracle-E06-5_E06_dvwqczs9\\workspace",
+  "workspace_fingerprint": "c93726cc3497b40764f8facf26191da117eea89791fc125679c01bf24e4e6663"
+}

@@ -1,0 +1,110 @@
+[tool] bash ERROR  [exit 1]
+.F
+
+======================================================================
+
+FAIL: test_nested_merge_keeps_existing_values (test_public.SettingsMergePublicTests.test_nested_merge_keeps_existing_values)
+
+----------------------------------------------------------------------
+
+Traceback (most recent call last):
+
+  File "C:\Users\chchxh\AppData\Local\Temp\kama_rta_phase5a-regression-20260920_E03_xhlhskbs\workspace\tests\test_public.py", line 13, in test_nested_merge_keeps_existing_values
+
+    self.assertEqual(
+
+    ~~~~~~~~~~~~~~~~^
+
+        merge_settings(base, override),
+
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+        {"service": {"host": "localhost", "retries": 4, "timeout": 3}},
+
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+    )
+
+    ^
+
+AssertionError: {'service': {'retries': 4, 'timeout': 3}} != {'service': {'host': 'localhost', 'retries': 4, 'timeout': 3}}
+
+- {'service': {'retries': 4, 'timeout': 3}}
+
++ {'service': {'host': 'localhost', 'retries': 4, 'timeout': 3}}
+
+?              +++++++++++++++++++++
+
+
+
+
+
+----------------------------------------------------------------------
+
+Ran 2 tests in 0.001s
+
+
+
+FAILED (failures=1)
+
+
+[run] 20260920-061959-fec464
+[step 1] planning...
+[llm] in 3004 / out 91
+[tool] list_dir {"path": ".", "max_depth": 3}
+[tool] list_dir OK  0ms
+[tool] read_file {"path": "README.md"}
+[tool] read_file OK  0ms
+[step 1] done
+[step 2] planning...
+[llm] in 234 (+3072 cached) / out 114
+[tool] read_file {"path": "settings/merge.py"}
+[tool] read_file OK  0ms
+[tool] read_file {"path": "tests/test_public.py"}
+[tool] read_file OK  0ms
+[tool] read_file {"path": "settings/__init__.py"}
+[tool] read_file OK  0ms
+[step 2] done
+[step 3] planning...
+[llm] in 610 (+3328 cached) / out 66
+[tool] bash {"command": "python -m unittest discover -s tests -p \"test_public.py\" 2>&1"}
+[step 3] done
+[step 4] planning...
+[llm] in 387 (+3968 cached) / out 1008
+[tool] write_file {"path": "settings/merge.py", "content": "\"\"\"Settings merge implementation with semantic (case-insensitive recursive) merge.\"\"\"\n\nimport copy\nfrom typing import Any\n\n\ndef _normalize_key(key: Any) -> Any:\n    \"\"\"Return the canonical (lowercase) form of a mapping key.\"\"\"\n    return key.lower() if isinstance(key, str) else key\n\n\ndef _normalized_copy(mapping: dict[str, Any]) -> dict[str, Any]:\n    \"\"\"Deep-copy a mapping, canonicalizing every key to lowercase.\"\"\"\n    return {\n        _normalize_key(key): copy.deepcopy(value)\n        for key, value in mapping.items()\n    }\n\n\ndef merge_settings(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:\n    \"\"\"Merge ``override`` onto ``base`` following the documented semantics.\n\n    - keys are compared case-insensitively and emitted in lowercase;\n    - two dict values are merged recursively;\n    - a ``None`` in ``override`` removes the corresponding key;\n    - any other (non-dict) value replaces the base value wholesale;\n    - neither ``base`` nor ``override`` is mutated.\n    \"\"\"\n    result = _normalized_copy(base)\n    for key, value in override.items():\n        normalized = _normalize_key(key)\n        if value is None:\n            result.pop(normalized, None)\n        elif isinstance(value, dict) and isinstance(result.get(normalized), dict):\n            result[normalized] = merge_settings(result[normalized], value)\n        else:\n            result[normalized] = copy.deepcopy(value)\n    return result\n"}
+[tool] write_file OK  0ms
+[step 4] done
+[step 5] planning...
+[llm] in 232 (+5248 cached) / out 104
+[tool] read_file {"path": "settings/merge.py"}
+[tool] read_file OK  0ms
+[tool] bash {"command": "python -m unittest discover -s tests -p \"test_public.py\" 2>&1"}
+[tool] bash OK  172ms
+[step 5] done
+[step 6] planning...
+[llm] in 534 (+5504 cached) / out 638
+[tool] bash {"command": "python - <<'PY'\nimport copy\nfrom settings import merge_settings\n\n# case-insensitive keys + lowercase output + recursive\nbase = {\"Service\": {\"Host\": \"localhost\", \"Retries\": 2}, \"LOG\": {\"Level\": \"info\"}}\noverride = {\"SERVICE\": {\"retries\": 4}, \"log\": {\"level\": None, \"handlers\": [\"a\"]}}\nb, o = copy.deepcopy(base), copy.deepcopy(override)\nr = merge_settings(base, override)\nassert r == {\"service\": {\"host\": \"localhost\", \"retries\": 4}, \"log\": {\"handlers\": [\"a\"]}}, r\nassert base == b and override == o, \"inputs mutated\"\n\n# None deletes; missing key None is a no-op\nassert merge_settings({\"a\": 1, \"b\": 2}, {\"A\": None}) == {\"b\": 2}\nassert merge_settings({\"a\": 1}, {\"z\": None}) == {\"a\": 1}\nassert merge_settings({\"s\": {\"x\": 1, \"y\": 2}}, {\"s\": None}) == {}\n\n# lists / scalars replaced wholesale, not merged\nassert merge_settings({\"l\": [1, 2, 3]}, {\"l\": [9]}) == {\"l\": [9]}\nassert merge_settings({\"n\": 1}, {\"n\": 0}) == {\"n\": 0}\nassert merge_settings({\"b\": True}, {\"b\": False}) == {\"b\": False}\nassert merge_settings({\"s\": \"abc\"}, {\"s\": \"\"}) == {\"s\": \"\"}\n# dict replacing scalar and scalar replacing dict\nassert merge_settings({\"x\": 1}, {\"x\": {\"y\": 2}}) == {\"x\": {\"y\": 2}}\nassert merge_settings({\"x\": {\"y\": 2}}, {\"x\": 5}) == {\"x\": 5}\n\n# deep non-mutation: result changes don't affect inputs\nres = merge_settings({\"a\": {\"b\": [1, 2]}}, {\"a\": {\"c\": 1}})\nres[\"a\"][\"b\"].append(99)\nres[\"a\"][\"c\"] = 0\n# original nested list untouched\nassert base == b\n\n# nested values in result are copies, not aliases of override list\nov = {\"l\": [1]}\nout = merge_settings({}, ov)\nout[\"l\"].append(2)\nassert ov == {\"l\": [1]}\n\nprint(\"ALL SEMANTIC CHECKS PASSED\")\nPY"}
+[tool] bash OK  109ms
+[step 6] done
+[step 7] planning...
+修复完成。
+
+**观察到的失败**：公开测试 `test_nested_merge_keeps_existing_values` 失败——原来的实现是 `dict.update()` 浅合并，`service` 整个被覆盖，`host` 丢失。
+
+**实现**（`settings/merge.py`，唯一修改的文件）：
+- `_normalize_key`：字符串 key 统一转小写用于比较与输出；
+- `_normalized_copy`：对 `base` 做深拷贝并按小写 key 归一，保证不改动输入；
+- `merge_settings`：遍历 `override`，按契约分派：
+  - 值为 `None` → `pop` 删除对应 key（不存在时为 no-op）；
+  - 双方都是 dict → 递归合并；
+  - 其他（列表/标量/类型不一致）→ 深拷贝整体替换。
+
+**验证**：
+- `python -m unittest discover -s tests -p "test_public.py"` → `Ran 2 tests ... OK`（修改后重跑通过）；
+- 额外用内联脚本覆盖了完整契约：大小写不敏感递归合并、输出 key 全小写、`None` 删除、列表/标量整体替换、dict↔标量互相替换、深层输入不被修改、结果与 `override` 列表不共享别名——全部通过。
+
+未修改测试或工作区之外的任何文件，也未留下临时文件。
+[llm] in 171 (+6528 cached) / out 354
+[step 7] done
+[run] success  7 steps  17.8s  tokens: 5172 in (+27648 cached) / 2375 out
+

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from collections import Counter, deque
 from collections.abc import Mapping
+from pathlib import Path
 
 from kama_claude.core.actions.semantics import (
     ActionKind,
@@ -27,6 +28,7 @@ from kama_claude.core.actions.semantics import (
 )
 from kama_claude.core.actions.snapshot import FailureSignature, SemanticsSnapshot
 from kama_claude.core.tools.errors import is_control_outcome
+from kama_claude.core.tools.workspace import resolve_tool_path
 
 # signature 滑窗默认大小：覆盖"最近一段动作"而非全程，防止长 run 无界增长
 _DEFAULT_SIGNATURE_WINDOW = 50
@@ -35,10 +37,19 @@ _DEFAULT_SIGNATURE_WINDOW = 50
 class ActionSemanticsTracker:
     """随 run 维护动作语义状态；只记录与查询，不干预（详见模块 docstring）。"""
 
-    def __init__(self, *, signature_window: int = _DEFAULT_SIGNATURE_WINDOW) -> None:
+    def __init__(
+        self,
+        *,
+        signature_window: int = _DEFAULT_SIGNATURE_WINDOW,
+        workspace: Path | None = None,
+    ) -> None:
         self._window = max(1, signature_window)
-        # tool_use_id → (tool_name, 画像)：started 时捕获，finished 时消费
-        self._pending: dict[str, tuple[str, ActionSemantics]] = {}
+        # 工具路径按 session workspace 解析；None 保持 daemon cwd 的既有语义。
+        self._workspace = workspace
+        # tool_use_id → (tool_name, 画像, 参数)：started 时捕获，finished 时消费
+        self._pending: dict[
+            str, tuple[str, ActionSemantics, dict[str, object]]
+        ] = {}
         self._finished: set[str] = set()
         # --- 失败维度 ---
         self._strict_streak = 0
@@ -55,6 +66,8 @@ class ActionSemanticsTracker:
         self._structured_mutations = 0
         self._structured_attempts = 0
         self._verified_after_structured: bool | None = None
+        # 成功结构化写入后必须逐文件 read-back；强验证（如 pytest）可整体清空。
+        self._pending_verification_paths: set[Path] = set()
         # --- 其他 ---
         self._verification_events = 0
         self._finish_notified = False
@@ -66,7 +79,7 @@ class ActionSemanticsTracker:
         self, tool_name: str, params: Mapping[str, object], tool_use_id: str
     ) -> None:
         sem = profile_action(tool_name, params)
-        self._pending[tool_use_id] = (tool_name, sem)
+        self._pending[tool_use_id] = (tool_name, sem, dict(params))
         if sem.kind is ActionKind.WRITE:
             # 与离线 verified_after_edit 对齐：验证必须发生在最后一次结构化写尝试之后
             self._structured_attempts += 1
@@ -79,7 +92,7 @@ class ActionSemanticsTracker:
         record = self._pending.pop(tool_use_id, None)
         if record is None:
             return  # 未知调用（如 tracker 中途挂载）：防御性忽略
-        tool_name, sem = record
+        tool_name, sem, params = record
         self._finished.add(tool_use_id)
         if ok:
             # 任何成功打断严格链与同工具链
@@ -90,12 +103,26 @@ class ActionSemanticsTracker:
                 self._verified_since_mutation = True
                 if self._structured_attempts > 0:
                     self._verified_after_structured = True
+                # 既有 bash/test 等强验证覆盖当前所有结构化改动，保持原有语义。
+                self._pending_verification_paths.clear()
+            elif tool_name == "read_file":
+                # read_file 静态上仍是 READ；只有成功读回此前修改的同一路径才算验证。
+                read_path = self._canonical_path(params.get("path"))
+                if read_path is not None and read_path in self._pending_verification_paths:
+                    self._pending_verification_paths.remove(read_path)
+                    self._verification_events += 1
+                    if not self._pending_verification_paths:
+                        self._verified_since_mutation = True
+                        self._verified_after_structured = True
             if sem.workspace_effect is WorkspaceEffect.DEFINITE:
                 # 只有结构化写可达此处（黑盒口径：bash 恒为 POSSIBLE）
                 self._dirty = True
                 self._verified_since_mutation = False
                 if sem.kind is ActionKind.WRITE:
                     self._structured_mutations += 1
+                    mutation_path = self._canonical_path(params.get("path"))
+                    if mutation_path is not None:
+                        self._pending_verification_paths.add(mutation_path)
             return
 
         # 权限/策略拒绝是控制面成功，单独计数但不污染执行失败链和恢复指标。
@@ -133,6 +160,16 @@ class ActionSemanticsTracker:
     # 最近一段动作中的 failure signature 历史：键 (tool_name, error_class)，不要求连续
     def signature_history(self) -> Mapping[tuple[str, str], int]:
         return Counter(self._signatures)
+
+    # 将工具路径交给现有 workspace resolver，再统一解析为可比较的绝对路径。
+    # 不在 Tracker 中复制 Windows 大小写、盘符或路径穿越规则。
+    def _canonical_path(self, raw: object) -> Path | None:
+        if not isinstance(raw, str) or not raw:
+            return None
+        try:
+            return resolve_tool_path(raw, self._workspace).resolve(strict=False)
+        except (OSError, RuntimeError, ValueError):
+            return None
 
     # A2 查询：出现过 DEFINITE 改动、且其后没有任何验证成功
     def mutated_without_verify(self) -> bool:

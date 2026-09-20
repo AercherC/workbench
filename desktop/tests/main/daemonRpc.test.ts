@@ -68,7 +68,10 @@ describe('DaemonRpc 命令层', () => {
     const c = new FakeKamaClient()
     const rpc = new DaemonRpc(c as any)
     const r = await rpc.runAgent('你好')
-    expect(c.sent[0]).toEqual({ method: 'agent.run', params: { goal: '你好' } })
+    expect(c.sent[0]).toEqual({
+      method: 'agent.run',
+      params: { goal: '你好', workspace_path: process.cwd() },
+    })
     expect(r.run_id).toBe('run-1')
   })
 
@@ -86,7 +89,10 @@ describe('DaemonRpc 命令层', () => {
     const c = new FakeKamaClient()
     const rpc = new DaemonRpc(c as any)
     await rpc.createSession()
-    expect(c.sent[0]).toEqual({ method: 'session.create', params: { mode: 'chat', title: '', workspace_path: null } })
+    expect(c.sent[0]).toEqual({
+      method: 'session.create',
+      params: { mode: 'chat', title: '', workspace_path: process.cwd() },
+    })
   })
 
   it('listSessions 用空 params', async () => {

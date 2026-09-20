@@ -718,8 +718,12 @@ class KamaTuiApp(App[None]):
         self._host = host
         self._port = port
         self._replay_run_id = replay_run_id
-        # 会话绑定的 workspace；None 时建会话回退为客户端 cwd
-        self._workspace = workspace
+        # 会话绑定的 workspace；fallback 在 TUI client 侧解析为绝对路径
+        self._workspace = (
+            str(Path(workspace).expanduser().resolve())
+            if workspace
+            else str(Path.cwd().resolve())
+        )
         self._client: SocketClient | None = None
         self._current_llm: LLMStreamBlock | None = None
         self._pending_tool_blocks: dict[str, ToolCallBlock] = {}
@@ -1330,7 +1334,7 @@ class KamaTuiApp(App[None]):
         created = await client.send_command(
             "session.create",
             # 与桌面端对齐：会话绑定 workspace，否则文件系统工具只能落在 daemon cwd
-            {"mode": "chat", "workspace_path": self._workspace or str(Path.cwd())},
+            {"mode": "chat", "workspace_path": self._workspace},
         )
         self._session_id = str(created["session_id"])
         log.info("session created session_id=%s", self._session_id)

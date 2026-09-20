@@ -103,8 +103,7 @@ class AgentActivityEvent(BaseModel):
     activity: AgentActivity
 
 
-# 由语义画像派生活动阶段（唯一派生规则；输入是 core/actions 的 ActionSemantics）：
-# 验证语义优先（bash 跑测试）→ 规划 → 只读探索 → 其余一律"正在执行"
+# 由语义画像派生活动阶段；Bash 的 presentation 在 classify_tool 中按工具身份固定处理。
 def _activity_kind_from(sem: ActionSemantics) -> ActivityKind:
     if sem.is_verification:
         return ActivityKind.VERIFYING
@@ -115,9 +114,10 @@ def _activity_kind_from(sem: ActionSemantics) -> ActivityKind:
     return ActivityKind.EXECUTING
 
 
-# 公开为 classify_tool：供活动层与观测层共用同一张工具语义表，避免"验证"判定出现两套标准。
-# Phase 3 起为 profile_action 的薄封装（护栏测试锁定：派生输出与改造前逐项相等）。
+# 公开为 classify_tool：非 Bash 工具沿用 ActionSemantics，Bash presentation 不解析 command 文本。
 def classify_tool(tool_name: str, params: Mapping[str, object]) -> ActivityKind:
+    if tool_name == "bash":
+        return ActivityKind.EXECUTING
     return _activity_kind_from(profile_action(tool_name, params))
 
 
@@ -125,7 +125,14 @@ def classify_tool(tool_name: str, params: Mapping[str, object]) -> ActivityKind:
 def _make_activity(kind: ActivityKind, related_tool: str | None = None) -> AgentActivity:
     return AgentActivity(
         type=kind,
-        message=ACTIVITY_MESSAGES[kind],
+        # Bash 与结构化写工具同属 executing 阶段，但展示为执行命令，避免误导为文件修改。
+        message=(
+            "正在执行命令"
+            if related_tool == "bash"
+            else "正在更新计划"
+            if related_tool in {"task_plan", "task_update"}
+            else ACTIVITY_MESSAGES[kind]
+        ),
         status=ActivityStatus.ACTIVE,
         related_tool=related_tool,
         timestamp=_now(),

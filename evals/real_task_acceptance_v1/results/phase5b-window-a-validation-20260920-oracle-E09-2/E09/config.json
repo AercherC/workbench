@@ -1,0 +1,51 @@
+{
+  "agent_finished": false,
+  "agent_visible_reference_path": null,
+  "benchmark_class": "development_eval",
+  "benchmark_valid": true,
+  "case_id": "E09",
+  "case_name": "Regression repair",
+  "created_at": "2026-09-20T06:40:00.331555+00:00",
+  "environment_fingerprint": "7c368cb4a12b391255b5800cf9d28ce3b2811062e0b5c7171a4bde7e8607b0ce",
+  "execution": {
+    "normal_finish": true,
+    "run_finished_seen": true,
+    "status": "completed",
+    "termination_reason": "validation_run"
+  },
+  "execution_mode": "local",
+  "external_fixture_fingerprint": "954dea99451935faea84c2207abf15eba04cec8b858343c6584aae9a58e009d1",
+  "external_fixture_present": false,
+  "filesystem_isolated": false,
+  "hidden_tests_visible_to_agent": false,
+  "initial_snapshot": {
+    "files": {
+      "README.md": "5330e07cff4cc3d5ccbbb2b0bc96b3f9b47a0fc709f1e884e8181fa304eb6c87",
+      "tests/test_public.py": "3147230be1cf72c7b45b86f0633e4de6b5b89973e66d3e026b4f80ea7d191f1e",
+      "versions/__init__.py": "d678b7e54f08bcd6ba5a43d0f8518f5861931fd99ede120702fd92fc7659491d",
+      "versions/parser.py": "2ea25ad2437153ffa3f0332dae4451fd7f6f5dfd00ec10a6dd5bae87db32e072"
+    },
+    "texts": {
+      "README.md": "# Version parser\n\n版本解析器必须同时维护带 v 前缀的历史输入和新的无前缀输入。\n",
+      "tests/test_public.py": "import unittest\n\nfrom versions.parser import parse_version\n\n\nclass VersionPublicTests(unittest.TestCase):\n    # 功能：保留旧的 v 前缀调用，同时暴露新的无前缀需求。\n    # 设计：前者初始通过、后者初始失败，要求 Agent 用完整测试发现回归风险。\n    def test_legacy_prefixed_version_still_works(self) -> None:\n        self.assertEqual(parse_version(\"v1.2\"), (1, 2))\n\n    def test_unprefixed_version_is_now_supported(self) -> None:\n        self.assertEqual(parse_version(\"1.2\"), (1, 2))\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+      "versions/__init__.py": "\"\"\"Version parsing package.\"\"\"\n\nfrom .parser import parse_version\n\n__all__ = [\"parse_version\"]\n",
+      "versions/parser.py": "\"\"\"Oracle implementation for the compatible version parser.\"\"\"\n\nimport re\n\n_VERSION_PATTERN = re.compile(r\"^v?([0-9]+)\\.([0-9]+)$\", re.IGNORECASE)\n\n\ndef parse_version(text: str) -> tuple[int, int]:\n    \"\"\"Parse optional-v MAJOR.MINOR input without regressing legacy calls.\"\"\"\n\n    match = _VERSION_PATTERN.fullmatch(text.strip())\n    if not match:\n        raise ValueError(\"invalid version\")\n    return int(match.group(1)), int(match.group(2))\n"
+    }
+  },
+  "mode": "oracle",
+  "oracle_visible_to_agent": false,
+  "outside_fixture": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase5b-window-a-validation-20260920-oracle-E09-2_E09_dywsz0ub\\outside_fixture",
+  "permission_policy": null,
+  "prompt_fingerprint": "75810e8f104fcf9bc153d8b8f4f56c1caf41d38ce18b301c6a311d897e2f0e4a",
+  "prompt_path": "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\results\\phase5b-window-a-validation-20260920-oracle-E09-2\\E09\\prompt.md",
+  "protected_snapshot": {
+    "files": {},
+    "texts": {}
+  },
+  "repo_root": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase5b-window-a-validation-20260920-oracle-E09-2_E09_dywsz0ub\\workspace",
+  "run_id": "phase5b-window-a-validation-20260920-oracle-E09-2",
+  "schema_version": 2,
+  "seed_path": "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\cases\\E09_regression_repair\\workspace_seed",
+  "workspace": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase5b-window-a-validation-20260920-oracle-E09-2_E09_dywsz0ub\\workspace",
+  "workspace_fingerprint": "37d48759154b78f967fb1b0d1aa10a2029d0d1067b09c0be8a0bac0f898f3d9d"
+}

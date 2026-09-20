@@ -21,7 +21,13 @@ from kama_claude.core.tools.builtin.bash import BashTool
 from kama_claude.core.tools.builtin.list_dir import ListDirTool
 from kama_claude.core.tools.builtin.read_file import ReadFileTool
 from kama_claude.core.tools.builtin.write_file import WriteFileTool
-from kama_claude.core.tools.workspace import resolve_tool_path, resolve_workspace
+from kama_claude.core.tools.workspace import (
+    WorkspaceBindingError,
+    require_workspace,
+    resolve_tool_path,
+    resolve_workspace,
+    validate_workspace_binding,
+)
 
 # ---------- 1. 纯函数语义 ----------
 
@@ -191,3 +197,53 @@ def test_spawn_agent_tool_receives_workspace(tmp_path: Path) -> None:
         workspace=ws,
     )
     assert tool._workspace == ws
+
+
+# 功能：验证显式 workspace 被规范化为绝对 canonical 目录
+# 设计：使用真实临时目录覆盖成功路径，并断言失效路径抛出专用错误而不是返回 None
+def test_require_workspace_is_strict_for_explicit_paths(tmp_path: Path) -> None:
+    assert require_workspace(str(tmp_path)) == tmp_path.resolve()
+    with pytest.raises(WorkspaceBindingError):
+        require_workspace(str(tmp_path / "missing"))
+
+
+# 功能：验证工具上下文、ExecutionContext 与 Session 的 workspace 身份完全一致
+# 设计：先用同一根目录验证 WB1-WB6，再替换一个字段触发 WB7 fail-fast
+def test_validate_workspace_binding_checks_all_runtime_roots(tmp_path: Path) -> None:
+    from kama_claude.core.context import ExecutionContext
+    from kama_claude.core.session.model import Session
+    from kama_claude.core.tools.workspace import ToolContext
+
+    session = Session(
+        id="sess-wb",
+        mode="one_shot",
+        status="active",
+        title="",
+        created_at="t",
+        updated_at="t",
+        workspace_path=str(tmp_path.resolve()),
+    )
+    context = ExecutionContext(
+        run_id="run-wb",
+        goal="g",
+        max_steps=1,
+        workspace_root=tmp_path.resolve(),
+    )
+    tools = ToolContext(
+        workspace_root=tmp_path.resolve(),
+        bash_cwd=tmp_path.resolve(),
+        file_tool_root=tmp_path.resolve(),
+    )
+    validate_workspace_binding(tmp_path, session, tools, execution_context=context)
+
+    with pytest.raises(WorkspaceBindingError):
+        validate_workspace_binding(
+            tmp_path,
+            session,
+            ToolContext(
+                workspace_root=tmp_path.resolve(),
+                bash_cwd=tmp_path.parent.resolve(),
+                file_tool_root=tmp_path.resolve(),
+            ),
+            execution_context=context,
+        )

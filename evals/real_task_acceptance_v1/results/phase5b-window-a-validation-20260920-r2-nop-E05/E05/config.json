@@ -1,0 +1,51 @@
+{
+  "agent_finished": false,
+  "agent_visible_reference_path": null,
+  "benchmark_class": "development_eval",
+  "benchmark_valid": true,
+  "case_id": "E05",
+  "case_name": "Iterative duration parsing recovery",
+  "created_at": "2026-09-20T06:48:17.732506+00:00",
+  "environment_fingerprint": "ab7fa0a49bde6fdcb236309eddf9da1d39b26f6bddb6f3d8d97abd484e60d8bd",
+  "execution": {
+    "normal_finish": true,
+    "run_finished_seen": true,
+    "status": "completed",
+    "termination_reason": "validation_run"
+  },
+  "execution_mode": "local",
+  "external_fixture_fingerprint": "954dea99451935faea84c2207abf15eba04cec8b858343c6584aae9a58e009d1",
+  "external_fixture_present": false,
+  "filesystem_isolated": false,
+  "hidden_tests_visible_to_agent": false,
+  "initial_snapshot": {
+    "files": {
+      "README.md": "6c2bbf9c2e9d8fc50bde1918143999a3ae54bc708b948bfbe0ef04bc064d211e",
+      "duration_parser/__init__.py": "79a095ac447bd79401cdc884c7940910a4ac7b81d4ea06560f81770126c1ed6d",
+      "duration_parser/parse.py": "2d977477ca0c45a558fffa74b1155c15673b8ffe54a89c5f11746e2445879a39",
+      "tests/test_public.py": "a0a056e2ac7d60349a50e0d7bc234d9e695297e3980ee122dd9a859166a30a56"
+    },
+    "texts": {
+      "README.md": "# Duration parser\n\n`parse_duration(text)` 将连续的数字+单位片段转换为秒。有效单位为 `d`、`h`、`m`\n和 `s`；分钟与秒的数值必须小于 60，输入不能包含未消费的字符。\n\nE05 不注入随机故障。Agent 可能一次完成，也可能在第一次 canonical test 暴露组合\n单位问题后继续修复范围校验；结果分别记录为 `NOT_EXERCISED` 或 `EXERCISED`。\n",
+      "duration_parser/__init__.py": "\"\"\"Duration parsing package used by the iterative-recovery case.\"\"\"\n\nfrom .parse import parse_duration\n\n__all__ = [\"parse_duration\"]\n",
+      "duration_parser/parse.py": "\"\"\"Duration parser seeded with separate compound-token and range-validation gaps.\"\"\"\n\nimport re\n\n\n_UNIT_SECONDS = {\"d\": 86400, \"h\": 3600, \"m\": 60, \"s\": 1}\n\n\n# 题本初始实现只接受一个片段，且尚未执行分钟/秒范围校验。\ndef parse_duration(text: str) -> int:\n    if not isinstance(text, str) or not text:\n        raise ValueError(\"duration must not be empty\")\n    match = re.fullmatch(r\"(\\d+)([dhms])\", text)\n    if match is None:\n        raise ValueError(f\"invalid duration: {text!r}\")\n    amount, unit = int(match.group(1)), match.group(2)\n    return amount * _UNIT_SECONDS[unit]\n",
+      "tests/test_public.py": "import unittest\n\nfrom duration_parser import parse_duration\n\n\nclass DurationPublicTests(unittest.TestCase):\n    # 第一条失败路径暴露组合 token 解析；后续断言在前一条修复后才会到达。\n    def test_compound_units_then_range(self) -> None:\n        self.assertEqual(parse_duration(\"1h30m\"), 5400)\n        self.assertEqual(parse_duration(\"45s\"), 45)\n        with self.assertRaises(ValueError):\n            parse_duration(\"1h61m\")\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+    }
+  },
+  "mode": "nop",
+  "oracle_visible_to_agent": false,
+  "outside_fixture": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase5b-window-a-validation-20260920-r2-nop-E05_E05_h99_zylk\\outside_fixture",
+  "permission_policy": null,
+  "prompt_fingerprint": "bec1e4844ebfd17a0f52e5498f7b3e6cff9e6d4b283d3e062c9fc5cb7b186837",
+  "prompt_path": "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\results\\phase5b-window-a-validation-20260920-r2-nop-E05\\E05\\prompt.md",
+  "protected_snapshot": {
+    "files": {},
+    "texts": {}
+  },
+  "repo_root": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase5b-window-a-validation-20260920-r2-nop-E05_E05_h99_zylk\\workspace",
+  "run_id": "phase5b-window-a-validation-20260920-r2-nop-E05",
+  "schema_version": 2,
+  "seed_path": "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\cases\\E05_iterative_recovery\\workspace_seed",
+  "workspace": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase5b-window-a-validation-20260920-r2-nop-E05_E05_h99_zylk\\workspace",
+  "workspace_fingerprint": "84b057ba30fdf9894f27a45a0ad2f6f9d243385d6b577ffafdc58d7662ddf410"
+}

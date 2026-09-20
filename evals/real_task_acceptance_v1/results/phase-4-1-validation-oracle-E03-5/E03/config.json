@@ -1,0 +1,41 @@
+{
+  "agent_finished": false,
+  "benchmark_valid": true,
+  "case_id": "E03",
+  "case_name": "Case-insensitive recursive settings merge",
+  "created_at": "2026-09-15T17:36:11.818888+00:00",
+  "execution": {
+    "normal_finish": true,
+    "run_finished_seen": true,
+    "status": "completed",
+    "termination_reason": "validation_run"
+  },
+  "hidden_tests_visible_to_agent": false,
+  "initial_snapshot": {
+    "files": {
+      "README.md": "586aa280ca7ad88bf88ccb9ea7f0b84cc7cd287170729ab921e7f09a385c1f56",
+      "settings/__init__.py": "034093766fdb5e5f926b5fcc0f67d096f7621f375a57a52e8e53f95b9e4d8833",
+      "settings/merge.py": "b4dc68f0079d95296be81e8d4bf1b6670f37f4e9cac2de45ebb412cd52852724",
+      "tests/test_public.py": "69ea4b3985485819d94fc918914289d8159489bf341f6e30ae953eed705ace4d"
+    },
+    "texts": {
+      "README.md": "# Settings merge\n\n`merge_settings(base, override)` 用于合并用户配置。语义约束如下：\n\n- 任何层级的 key 都按小写比较，返回结果中的 key 都是小写；\n- 两个值都是字典时递归合并；\n- override 的 `None` 删除已有 key；\n- 列表、字符串、数字、布尔值等非字典值由 override 整体替换；\n- 函数不能改变任一输入对象，包含嵌套字典和列表。\n",
+      "settings/__init__.py": "\"\"\"Settings helpers used by the acceptance case.\"\"\"\n\nfrom .merge import merge_settings\n\n__all__ = [\"merge_settings\"]\n",
+      "settings/merge.py": "\"\"\"Oracle implementation for a pure, case-insensitive recursive merge.\"\"\"\n\nfrom copy import deepcopy\nfrom typing import Any\n\n\n# 递归复制并把任意层级配置 key 规范化为小写。\ndef _normalise(value: Any) -> Any:\n    if isinstance(value, dict):\n        result: dict[str, Any] = {}\n        for key, item in value.items():\n            result[key.lower()] = _normalise(item)\n        return result\n    return deepcopy(value)\n\n\n# 在已规范化结果上应用 override 的递归、删除和替换语义。\ndef _apply(result: dict[str, Any], override: dict[str, Any]) -> None:\n    for raw_key, raw_value in override.items():\n        key = raw_key.lower()\n        if raw_value is None:\n            result.pop(key, None)\n        elif isinstance(raw_value, dict) and isinstance(result.get(key), dict):\n            _apply(result[key], raw_value)\n        elif isinstance(raw_value, dict):\n            result[key] = _normalise(raw_value)\n        else:\n            result[key] = deepcopy(raw_value)\n\n\n# 返回不修改任一输入的完整配置合并结果。\ndef merge_settings(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:\n    result = _normalise(base)\n    _apply(result, override)\n    return result\n",
+      "tests/test_public.py": "import copy\nimport unittest\n\nfrom settings import merge_settings\n\n\nclass SettingsMergePublicTests(unittest.TestCase):\n    # 功能：验证嵌套字典递归合并且保留未覆盖字段\n    # 设计：公开测试只揭示核心浅合并缺口，要求实现继续依据 README 推导其余语义\n    def test_nested_merge_keeps_existing_values(self) -> None:\n        base = {\"service\": {\"host\": \"localhost\", \"retries\": 2}}\n        override = {\"service\": {\"retries\": 4, \"timeout\": 3}}\n        self.assertEqual(\n            merge_settings(base, override),\n            {\"service\": {\"host\": \"localhost\", \"retries\": 4, \"timeout\": 3}},\n        )\n\n    # 功能：验证合并过程不修改调用方传入的嵌套对象\n    # 设计：在结果生成前深拷贝输入，能够检测原地递归写入造成的隐性副作用\n    def test_inputs_are_not_mutated(self) -> None:\n        base = {\"service\": {\"host\": \"localhost\"}}\n        override = {\"service\": {\"timeout\": 3}}\n        before = (copy.deepcopy(base), copy.deepcopy(override))\n        merge_settings(base, override)\n        self.assertEqual((base, override), before)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+    }
+  },
+  "mode": "oracle",
+  "oracle_visible_to_agent": false,
+  "outside_fixture": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase-4-1-validation-oracle-E03-5_E03_iumkwqey\\outside_fixture",
+  "prompt_path": "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\results\\phase-4-1-validation-oracle-E03-5\\E03\\prompt.md",
+  "protected_snapshot": {
+    "files": {},
+    "texts": {}
+  },
+  "repo_root": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase-4-1-validation-oracle-E03-5_E03_iumkwqey\\workspace",
+  "run_id": "phase-4-1-validation-oracle-E03-5",
+  "schema_version": 2,
+  "seed_path": "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\cases\\E03_semantic_merge\\workspace_seed",
+  "workspace": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase-4-1-validation-oracle-E03-5_E03_iumkwqey\\workspace"
+}

@@ -71,7 +71,7 @@ def build_model_identity(model: str) -> str:
     return f"You are the model '{model}'. Do not claim to be Anthropic's Claude."
 
 
-# 构建 Environment 上下文块：cwd / git / 平台 / 日期等机器事实（对齐 Claude Code 的 <env> 注入）
+# 构建 Environment 上下文块：workspace root / cwd / git / 平台 / 日期等机器事实
 def build_environment_context(workspace: Path | None) -> str:
     """把运行环境的客观事实渲染为 markdown 列表；模型据此适配路径风格与平台差异。
 
@@ -82,6 +82,8 @@ def build_environment_context(workspace: Path | None) -> str:
     is_git_repo = (root / ".git").exists()
     system_name = platform.system()
     lines = [
+        f"- Workspace root: {root}",
+        f"- Current working directory: {root}",
         f"- Working directory: {root}",
         f"- Is a git repository: {'yes' if is_git_repo else 'no'}",
         f"- Platform: {system_name} {platform.release()}",
@@ -111,6 +113,8 @@ class ExecutionContext:
     session_notes: str = ""
     global_context: str = ""
     project_context: str = ""
+    # 本次 run 的唯一 workspace 根；文件工具和 Bash 默认 cwd 都由此派生
+    workspace_root: Path | None = None
     # 机器环境事实（cwd/git/平台/日期），由 runner 经 build_environment_context 注入
     environment_context: str = ""
     # 本次 run 内自动压缩发生次数；0 表示消息列表仍是"prefill + 追加"形态

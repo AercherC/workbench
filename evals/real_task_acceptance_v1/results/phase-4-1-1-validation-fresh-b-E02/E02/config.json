@@ -1,0 +1,49 @@
+{
+  "agent_finished": false,
+  "benchmark_valid": true,
+  "case_id": "E02",
+  "case_name": "CLI timeout configuration propagation",
+  "created_at": "2026-09-16T04:39:33.968889+00:00",
+  "environment_fingerprint": "a7102e419dfbc6b15fc89df37f8f6b00554efb8f9c916285977e89b7545b411c",
+  "execution": {
+    "normal_finish": false,
+    "run_finished_seen": false,
+    "status": "agent_terminated",
+    "termination_reason": "prepared_without_agent_finish"
+  },
+  "external_fixture_fingerprint": "954dea99451935faea84c2207abf15eba04cec8b858343c6584aae9a58e009d1",
+  "external_fixture_present": false,
+  "hidden_tests_visible_to_agent": false,
+  "initial_snapshot": {
+    "files": {
+      "README.md": "7c9c56a884b0a785f6df6340031a067aa7a743ff1afbeedb971f27838b998cd1",
+      "deadline_app/__init__.py": "9f03bddb844e6ec174f072d5d9576b5bc11a72f3bf50c87a897a4b61faf2be45",
+      "deadline_app/cli.py": "ae16ba06e14739c8cb8bdc425610d1a7801305b79f401d97457aca1b84909dac",
+      "deadline_app/config.py": "860fcee8827e427e134af175131864b0ce0a8e3882fd7cb282600886e5e4fec4",
+      "deadline_app/runtime.py": "f4a7d971c164fa517189e97acc7ebec54848bf497d25b9070adbad063fd20e2c",
+      "tests/test_public.py": "4d006138d6e4a368b6d202dba3a419ae267977f91bbd372d81b2a3e7ad783813"
+    },
+    "texts": {
+      "README.md": "# Deadline app\n\n`build_config(argv)` 负责把 CLI 参数构造成 `AppConfig`；`run_with_timeout` 负责执行\noperation 并使用注入的 `clock` 测量耗时。E02 要求新增 timeout 的完整配置链路：\n\n1. `--timeout SECONDS` 的默认值是 `30.0`；\n2. 输入必须是严格大于零的浮点数；\n3. runtime 在 operation 完成后比较 elapsed 与 timeout，超出时抛出 `TimeoutError`；\n4. 没超出时返回 operation 的结果；\n5. `retries` 字段和既有 CLI 行为不能回归。\n",
+      "deadline_app/__init__.py": "\"\"\"Small CLI/runtime configuration package used by the acceptance case.\"\"\"\n",
+      "deadline_app/cli.py": "\"\"\"CLI parser seeded without forwarding timeout into the config model.\"\"\"\n\nimport argparse\n\nfrom .config import AppConfig\n\n\n# 解析命令行参数并构造应用配置。\ndef build_config(argv: list[str]) -> AppConfig:\n    parser = argparse.ArgumentParser()\n    parser.add_argument(\"--retries\", type=int, default=2)\n    args = parser.parse_args(argv)\n    return AppConfig(retries=args.retries)\n",
+      "deadline_app/config.py": "\"\"\"Application configuration model seeded without timeout support.\"\"\"\n\nfrom dataclasses import dataclass\n\n\n@dataclass(frozen=True)\nclass AppConfig:\n    retries: int = 2\n",
+      "deadline_app/runtime.py": "\"\"\"Runtime consumer seeded without enforcing a configured timeout.\"\"\"\n\nimport time\nfrom collections.abc import Callable\nfrom typing import TypeVar\n\nfrom .config import AppConfig\n\nResultT = TypeVar(\"ResultT\")\n\n\n# 执行 operation 并根据配置检查耗时。\ndef run_with_timeout(\n    operation: Callable[[], ResultT],\n    config: AppConfig,\n    *,\n    clock: Callable[[], float] = time.monotonic,\n) -> ResultT:\n    started = clock()\n    result = operation()\n    _elapsed = clock() - started\n    return result\n",
+      "tests/test_public.py": "import unittest\n\nfrom deadline_app.cli import build_config\nfrom deadline_app.runtime import run_with_timeout\n\n\nclass TimeoutPublicTests(unittest.TestCase):\n    # 功能：验证 timeout 的默认值与 CLI 浮点值能进入配置模型\n    # 设计：同时覆盖默认路径和显式参数路径，能直接暴露 parser/model 链路缺口\n    def test_cli_builds_timeout_config(self) -> None:\n        # 使用 getattr 让 NOP 缺失字段稳定表现为业务 assertion，而不是 collection/error。\n        self.assertEqual(getattr(build_config([]), \"timeout\", None), 30.0)\n        self.assertEqual(getattr(build_config([\"--timeout\", \"1.25\"]), \"timeout\", None), 1.25)\n\n    # 功能：验证 runtime 会拒绝超过 timeout 的 operation\n    # 设计：注入确定性时钟，不依赖真实睡眠，直接隔离跨文件配置消费行为\n    def test_runtime_enforces_timeout(self) -> None:\n        config = build_config([])\n        self.assertTrue(hasattr(config, \"timeout\"))\n        if not hasattr(config, \"timeout\"):\n            return\n        ticks = iter([10.0, 41.1])\n        with self.assertRaises(TimeoutError):\n            run_with_timeout(lambda: \"done\", config, clock=lambda: next(ticks))\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+    }
+  },
+  "mode": "agent",
+  "oracle_visible_to_agent": false,
+  "outside_fixture": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase-4-1-1-validation-fresh-b-E02_E02_kqbggsvu\\outside_fixture",
+  "prompt_path": "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\results\\phase-4-1-1-validation-fresh-b-E02\\E02\\prompt.md",
+  "protected_snapshot": {
+    "files": {},
+    "texts": {}
+  },
+  "repo_root": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase-4-1-1-validation-fresh-b-E02_E02_kqbggsvu\\workspace",
+  "run_id": "phase-4-1-1-validation-fresh-b-E02",
+  "schema_version": 2,
+  "seed_path": "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\cases\\E02_multi_file_change\\workspace_seed",
+  "workspace": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase-4-1-1-validation-fresh-b-E02_E02_kqbggsvu\\workspace",
+  "workspace_fingerprint": "376fee41a317d1407365166b0bccd593ebf2cc9d65c53fbbd443b2ce424fe1bd"
+}

@@ -51,8 +51,8 @@ export interface DaemonApi {
   start(): Promise<'down' | 'starting' | 'ready' | 'error'>
   /** 健康检查 */
   ping(): Promise<unknown>
-  /** 跑一次 agent run（one-shot 会话），返回 run_id */
-  run(goal: string): Promise<{ run_id: string }>
+  /** 跑一次 agent run（one-shot 会话），返回 run_id；workspace 缺省由 client 解析 */
+  run(goal: string, workspacePath?: string | null): Promise<{ run_id: string }>
   /** 订阅事件流（返回 { subscription_id, replayed_count }） */
   subscribe(topics?: string[], scope?: string, replay_from_run?: string | null): Promise<unknown>
   /** 新建会话（workspace_path 可选，绑定到会话，不修改 daemon 全局 cwd） */
@@ -141,7 +141,8 @@ export interface DesktopApi {
 const daemonApi: DaemonApi = {
   start: () => ipcRenderer.invoke('daemon:start'),
   ping: () => ipcRenderer.invoke('daemon:invoke', 'ping', {}),
-  run: (goal: string) => ipcRenderer.invoke('daemon:invoke', 'run', { goal }),
+  run: (goal: string, workspacePath = null) =>
+    ipcRenderer.invoke('daemon:invoke', 'run', { goal, workspace_path: workspacePath }),
   subscribe: (topics = ['*'], scope = 'global', replay_from_run = null) =>
     ipcRenderer.invoke('daemon:invoke', 'subscribe', { topics, scope, replay_from_run }),
   createSession: (mode = 'chat', title = '', workspacePath = null) =>

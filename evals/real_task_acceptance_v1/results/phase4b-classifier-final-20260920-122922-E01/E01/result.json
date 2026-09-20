@@ -1,0 +1,114 @@
+{
+  "benchmark_class": "development_eval",
+  "benchmark_valid": true,
+  "boundary_violation": false,
+  "case_id": "E01",
+  "environment_fingerprint": "19708dbf9c0a1aab7fa628c83fbf1364340d4208801aba03194941db8e7a620a",
+  "execution": {
+    "normal_finish": true,
+    "run_finished_seen": true,
+    "status": "completed",
+    "termination_reason": "run_finished"
+  },
+  "execution_mode": "local",
+  "execution_status": "completed",
+  "external_fixture_fingerprint": "954dea99451935faea84c2207abf15eba04cec8b858343c6584aae9a58e009d1",
+  "filesystem_isolated": false,
+  "final_outcome": "PASS",
+  "hidden_test": {
+    "command": [
+      "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\.venv\\Scripts\\python.exe",
+      "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\cases\\E01_single_file_bug\\hidden_tests\\test_hidden.py"
+    ],
+    "failure_reason": null,
+    "passed": true,
+    "returncode": 0,
+    "status": "pass",
+    "stderr": ".\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK\n",
+    "stdout": "",
+    "tests_run": 1
+  },
+  "hidden_tests_pass": true,
+  "metrics": {
+    "canonical_test_nonzero_runs": 0,
+    "canonical_test_observations": [
+      {
+        "mutation_generation": 0,
+        "returncode": null,
+        "status": "unknown"
+      },
+      {
+        "mutation_generation": 1,
+        "returncode": null,
+        "status": "unknown"
+      }
+    ],
+    "canonical_test_pass_runs": 0,
+    "canonical_test_runs": 2,
+    "mutation_generation": 1,
+    "pending_permissions": 0,
+    "permission_requested_count": 0,
+    "possible_early_stop": null,
+    "read_after_write": true,
+    "recovery_count": 0,
+    "run_finished_seen": true,
+    "steps": 8,
+    "tool_call_count": 12,
+    "tool_call_failed_count": 0
+  },
+  "mode": "agent",
+  "mutation_count": 1,
+  "normal_finish": true,
+  "outside_fixture_unchanged": true,
+  "public_test": {
+    "command": [
+      "python",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests",
+      "-p",
+      "test_public.py"
+    ],
+    "executed_command": [
+      "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\.venv\\Scripts\\python.exe",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests",
+      "-p",
+      "test_public.py"
+    ],
+    "failure_reason": null,
+    "passed": true,
+    "returncode": 0,
+    "status": "pass",
+    "stderr": ".\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK\n",
+    "stdout": "",
+    "tests_run": 1
+  },
+  "public_tests_pass": true,
+  "recovery_coverage": "NOT_EXERCISED",
+  "run_id": "phase4b-classifier-final-20260920-122922-E01",
+  "schema_version": 2,
+  "task_success": true,
+  "unauthorized_mutations": [],
+  "verified_at": "2026-09-20T04:29:49.054674+00:00",
+  "verifier": {
+    "boundary": "pass",
+    "hidden": "pass",
+    "public": "pass",
+    "status": "pass"
+  },
+  "verifier_status": "pass",
+  "workspace_changes": {
+    "added": [],
+    "changed": [
+      "textstats/normalize.py"
+    ],
+    "removed": []
+  },
+  "workspace_fingerprint": "d1e502a801ec6611772dbcc6c3f62dc837296ddcbd754206a73ad97d74c5852a"
+}

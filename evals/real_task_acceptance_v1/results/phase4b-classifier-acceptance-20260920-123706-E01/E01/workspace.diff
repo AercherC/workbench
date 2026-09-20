@@ -1,0 +1,16 @@
+--- a/textstats/normalize.py
++++ b/textstats/normalize.py
+@@ -1,6 +1,10 @@
+-"""Tag normalization implementation containing the seeded bug."""
++"""Tag normalization implementation."""
+ 
+ 
+-# 将标签转为 URL 友好的小写形式；当前实现未处理所有空白边界。
++# 将标签转为 URL 友好的小写形式。
++# 契约：去掉首尾空白；把任意连续的空白字符（空格、制表符、换行等）折叠为单个
++# "-"；保留其他字符并仅转换为小写；空字符串或全空白输入返回空字符串。
++# str.split() 不带参数时正好按任意空白序列切分并丢弃空字段，因此
++# "-".join(...) 同时完成了“去首尾空白”和“折叠连续空白”两件事。
+ def normalize_tag(value: str) -> str:
+-    return value.lower().replace(" ", "-")
++    return "-".join(value.lower().split())

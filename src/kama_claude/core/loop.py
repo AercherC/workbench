@@ -34,6 +34,7 @@ from kama_claude.core.tools.base import ToolResult
 from kama_claude.core.tools.errors import is_control_outcome
 from kama_claude.core.tools.invocation import invoke_tool
 from kama_claude.core.tools.registry import ToolRegistry
+from kama_claude.core.tools.workspace import WorkspaceBindingError
 
 if TYPE_CHECKING:
     from kama_claude.core.actions.tracker import ActionSemanticsTracker
@@ -162,6 +163,16 @@ class AgentLoop:
 
     # 驱动 plan→act→observe 循环直到上下文终止；CancelledError 向上传播
     async def run(self, context: ExecutionContext) -> None:
+        # Runner 创建的 context 是 workspace 单一事实来源；旧的直接 loop 调用才借用构造参数
+        if context.workspace_root is None:
+            context.workspace_root = self._workspace
+        elif (
+            self._workspace is not None
+            and context.workspace_root.resolve() != self._workspace.resolve()
+        ):
+            raise WorkspaceBindingError(
+                "execution context workspace does not match the AgentLoop workspace"
+            )
         while not context.is_done():
             context.step += 1
             # 保留最后一个 step 作为纯文本收尾；前一轮仍可完成最后一个必要工具动作。
@@ -487,7 +498,7 @@ class AgentLoop:
             self._registry, tc, self._bus, context.run_id,
             permission_manager=self._permission_manager,
             session_id=self._session_id,
-            workspace=self._workspace,
+            workspace=context.workspace_root,
             checkpoint_path=self._checkpoint_path,
             execution_phase_callback=execution_phase_callback,
         )

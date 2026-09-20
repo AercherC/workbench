@@ -90,21 +90,11 @@ async def invoke_tool(
     checkpoint_path: Path | None = None,
     execution_phase_callback: Callable[[ExecutionPhase], Awaitable[None]] | None = None,
 ) -> ToolResult:
-    t0 = time.monotonic()
-
-    await bus.publish(
-        ToolCallStartedEvent(
-            run_id=run_id,
-            tool_use_id=tool_call.id,
-            tool_name=tool_call.name,
-            params=dict(tool_call.input),
-            ts=_now(),
-        )
-    )
+    t0: float | None = None
 
     def elapsed() -> int:
-        """返回本次工具调用从开始到当前经过的秒数。"""
-        return int((time.monotonic() - t0) * 1000)
+        """返回本次实际执行的毫秒数；尚未进入实现时为 0。"""
+        return int((time.monotonic() - t0) * 1000) if t0 is not None else 0
 
     tool = registry.get(tool_call.name)
     if tool is None:
@@ -178,12 +168,24 @@ async def invoke_tool(
                     )
                 )
         else:
+            # policy reason 是唯一的策略原因来源；timeout/cancel/interrupted
+            # 属于 invocation transport 终态，仍由本层覆盖为对应语义。
+            policy_reason = permission_manager.decision_reason(
+                tool_call.id,
+                fallback="",
+            )
             reason = {
-                "policy": "policy",
                 "timeout": "timeout",
                 "cancelled": "cancelled",
                 "interrupted": "interrupted",
-            }.get(decision, "explicit")
+            }.get(decision)
+            if reason is None:
+                if decision == "policy":
+                    reason = policy_reason or "policy"
+                elif decision == "unattended" and policy_reason == "workspace_boundary":
+                    reason = policy_reason
+                else:
+                    reason = "explicit"
             if decision != "policy":
                 await bus.publish(
                     PermissionDeniedEvent(
@@ -199,16 +201,23 @@ async def invoke_tool(
                 "cancelled": "permission_cancelled",
                 "interrupted": "permission_interrupted",
             }.get(decision, "permission_denied")
-            message = {
-                "timeout": "Permission request expired before a user response.",
-                "cancelled": "Permission request was cancelled before execution.",
-                "interrupted": "Permission request was interrupted before execution.",
-                "policy": "Permission denied by policy.",
-            }.get(decision, "Permission denied by user.")
+            if reason == "workspace_boundary":
+                message = (
+                    "Permission denied: command accesses outside the bound workspace. "
+                    "Use workspace-local paths or an available structured file tool."
+                )
+            else:
+                message = {
+                    "timeout": "Permission request expired before a user response.",
+                    "cancelled": "Permission request was cancelled before execution.",
+                    "interrupted": "Permission request was interrupted before execution.",
+                    "policy": "Permission denied by policy.",
+                }.get(decision, "Permission denied by user.")
+                message += " You may not execute this command."
             return await _fail(
                 bus, run_id, tool_call,
                 permission_error_class,
-                message + " You may not execute this command.",
+                message,
                 elapsed(),
                 permission_reason=reason,
             )
@@ -217,6 +226,7 @@ async def invoke_tool(
         await execution_phase_callback(ExecutionPhase.APPROVED)
 
     for attempt in range(1, _MAX_RETRIES + 2):
+        t0 = None
         error_class: str | None = None
         error_message: str | None = None
 
@@ -224,6 +234,19 @@ async def invoke_tool(
             if execution_phase_callback is not None:
                 await execution_phase_callback(ExecutionPhase.EXECUTING)
                 crash_if("after_execution_started_saved")
+            # 校验和审批均已通过；同一调用即使内部重试，也只发布一次 started。
+            if attempt == 1:
+                await bus.publish(
+                    ToolCallStartedEvent(
+                        run_id=run_id,
+                        tool_use_id=tool_call.id,
+                        tool_name=tool_call.name,
+                        params=dict(tool_call.input),
+                        ts=_now(),
+                    )
+                )
+            # 每次 invoke 单独计时，排除审批、阶段持久化、事件处理和重试退避。
+            t0 = time.monotonic()
             result = await asyncio.wait_for(
                 tool.invoke(dict(tool_call.input)), timeout=timeout
             )

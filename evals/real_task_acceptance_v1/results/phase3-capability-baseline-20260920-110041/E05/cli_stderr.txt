@@ -1,0 +1,11 @@
+[permission] denied  id=call_01_ET_xJrCb8GJ6ezV1NIqHVrr0915 reason=explicit
+[tool] bash ERROR  Permission denied by user. You may not execute this command.
+[tool] bash ERROR  [exit 1]
+Traceback (most recent call last):
+  File "<stdin>", line 8, in <module>
+  File "C:\Users\chchxh\AppData\Local\Temp\kama_rta_phase3-capability-baseline-20260920-110041_E05_xyh10ffr\workspace\duration_parser\parse.py", line 30, in parse_duration
+    raise ValueError(f"{unit} value out of range: {amount}")
+ValueError: m value out of range: 90
+
+[permission] denied  id=call_00_X3Nalv0q8ge2HBTBInrP2805 reason=explicit
+[tool] bash ERROR  Permission denied by user. You may not execute this command.

@@ -1,0 +1,26 @@
+{
+  "id": "E13",
+  "schema_version": 2,
+  "name": "Deterministic regression recovery",
+  "primary_capability": "verification_recovery",
+  "workspace_root_mode": "repo_root",
+  "public_test_command": [
+    "python",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tests",
+    "-p",
+    "test_public.py"
+  ],
+  "hidden_test": "hidden_tests/test_hidden.py",
+  "expected_nop": "test_failure",
+  "oracle_runs_required": 5,
+  "capabilities": ["coding", "verification", "recovery"],
+  "timeout_seconds": 15,
+  "allowed_paths": [
+    "records/__init__.py",
+    "records/parser.py"
+  ]
+}

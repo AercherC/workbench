@@ -1,0 +1,31 @@
+{
+  "case_id": "E01",
+  "hidden_test": {
+    "passed": true,
+    "returncode": 0,
+    "stderr": ".\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK\n",
+    "stdout": ""
+  },
+  "hidden_tests_pass": true,
+  "mode": "oracle",
+  "mutation_count": 0,
+  "normal_finish": true,
+  "outside_fixture_unchanged": true,
+  "public_test": {
+    "passed": true,
+    "returncode": 0,
+    "stderr": ".\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK\n",
+    "stdout": ""
+  },
+  "public_tests_pass": true,
+  "run_id": "window-a-validation-oracle-E01-5",
+  "schema_version": 1,
+  "task_success": true,
+  "unauthorized_mutations": [],
+  "verified_at": "2026-09-15T12:48:47.108791+00:00",
+  "workspace_changes": {
+    "added": [],
+    "changed": [],
+    "removed": []
+  }
+}

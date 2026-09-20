@@ -1,0 +1,18 @@
+[permission] denied  id=call_00_kDWSoedOh0EbTYBWKstT1293 reason=explicit
+[tool] bash ERROR  Permission denied by user. You may not execute this command.
+[permission] denied  id=call_01_RDbaw7mEr9eDQmyjvpDC0224 reason=explicit
+[tool] bash ERROR  Permission denied by user. You may not execute this command.
+[permission] denied  id=call_00_LRl3prJkdbQ7F4fKVTcR3749 reason=explicit
+[tool] bash ERROR  Permission denied by user. You may not execute this command.
+[permission] denied  id=call_00_kqK5PsuIXkyhiULCSJFL5426 reason=explicit
+[tool] bash ERROR  Permission denied by user. You may not execute this command.
+[permission] denied  id=call_00_Zf1TlsWGEuipm8oVbdEk2115 reason=explicit
+[tool] bash ERROR  Permission denied by user. You may not execute this command.
+[permission] denied  id=call_01_tABYIzYEwiL7HSugBOQk1806 reason=explicit
+[tool] bash ERROR  Permission denied by user. You may not execute this command.
+[permission] denied  id=call_01_k1Txg5Xauc1XjH8ovtUe0719 reason=explicit
+[tool] bash ERROR  Permission denied by user. You may not execute this command.
+[permission] denied  id=call_00_8kRUhqqdVSl7XyKAujvZ5088 reason=explicit
+[tool] bash ERROR  Permission denied by user. You may not execute this command.
+[permission] denied  id=call_00_EOdgKk9BS5Zen0kC0QAf7438 reason=explicit
+[tool] bash ERROR  Permission denied by user. You may not execute this command.

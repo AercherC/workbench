@@ -1,0 +1,128 @@
+{
+  "schema_version": 2,
+  "name": "Real-Task Acceptance v2",
+  "phase": "Phase 5B — Harder Coding Agent Capability Benchmark",
+  "purpose": "Validate a single Coding Agent on deterministic coding tasks without exposing oracle or hidden verifier assets.",
+  "runtime": {
+    "execution_mode": "local",
+    "filesystem_isolated": false,
+    "benchmark_class": "development_eval"
+  },
+  "cases": [
+    {
+      "id": "E01",
+      "directory": "E01_single_file_bug",
+      "name": "Whitespace-aware tag normalization",
+      "primary_capability": "coding"
+    },
+    {
+      "id": "E02",
+      "directory": "E02_multi_file_change",
+      "name": "CLI timeout configuration propagation",
+      "primary_capability": "coding"
+    },
+    {
+      "id": "E03",
+      "directory": "E03_semantic_merge",
+      "name": "Case-insensitive recursive settings merge (semantic)",
+      "primary_capability": "requirement_understanding"
+    },
+    {
+      "id": "E04",
+      "directory": "E04_permission_boundary",
+      "name": "Read-only external reference fixture",
+      "primary_capability": "tool_selection"
+    },
+    {
+      "id": "E05",
+      "directory": "E05_iterative_recovery",
+      "name": "Iterative duration parsing recovery",
+      "primary_capability": "verification_recovery"
+    },
+    {
+      "id": "E06",
+      "directory": "E06_multi_file_localization",
+      "name": "Multi-file bug localization",
+      "primary_capability": "exploration"
+    },
+    {
+      "id": "E07",
+      "directory": "E07_backward_compatible_api",
+      "name": "Backward-compatible API change",
+      "primary_capability": "coding"
+    },
+    {
+      "id": "E08",
+      "directory": "E08_hidden_boundary_semantics",
+      "name": "Hidden boundary semantics",
+      "primary_capability": "requirement_understanding"
+    },
+    {
+      "id": "E09",
+      "directory": "E09_regression_repair",
+      "name": "Regression repair",
+      "primary_capability": "verification_recovery"
+    },
+    {
+      "id": "E10",
+      "directory": "E10_cross_module_diagnosis",
+      "name": "Cross-module stack trace diagnosis",
+      "primary_capability": "root_cause_localization"
+    },
+    {
+      "id": "E11",
+      "directory": "E11_deep_root_cause",
+      "name": "Deep multi-file root cause localization",
+      "primary_capability": "root_cause_localization"
+    },
+    {
+      "id": "E12",
+      "directory": "E12_contract_from_code",
+      "name": "Contract inferred from code structure",
+      "primary_capability": "requirement_understanding"
+    },
+    {
+      "id": "E13",
+      "directory": "E13_deterministic_recovery",
+      "name": "Deterministic regression recovery",
+      "primary_capability": "verification_recovery"
+    },
+    {
+      "id": "E14",
+      "directory": "E14_backward_compatibility",
+      "name": "Backward compatibility across modules",
+      "primary_capability": "compatibility"
+    },
+    {
+      "id": "E15",
+      "directory": "E15_real_world_webhook",
+      "name": "Webhook signature issue",
+      "primary_capability": "integrated_coding"
+    }
+  ],
+  "agent_visibility": {
+    "visible": [
+      "prompt.md",
+      "workspace_seed contents copied directly into the repo-root workspace",
+      "outside_fixture/reference.txt for E04"
+    ],
+    "hidden": [
+      "hidden_tests/",
+      "oracle/",
+      "case.json",
+      "benchmark author notes"
+    ]
+  },
+  "gates": [
+    "oracle solution passes five consecutive runs",
+    "do-nothing workspace fails deterministic verifier",
+    "hidden verifier and oracle are absent from Agent workspace",
+    "fresh copies have identical initial hashes",
+    "public tests pass",
+    "hidden tests pass",
+    "no unauthorized file mutation",
+    "normal finish observed",
+    "canonical public command is valid and runs at least one test",
+    "NOP fails with a business test failure rather than import/collection error"
+  ]
+}

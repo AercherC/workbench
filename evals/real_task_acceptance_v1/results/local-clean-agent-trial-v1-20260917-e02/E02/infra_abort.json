@@ -1,0 +1,76 @@
+{
+  "trial_valid": false,
+  "final_outcome": "INFRA_ABORT",
+  "infra_reason": "CLI/IPC did not deliver the subscribed permission and tool events to the waiting CLI client; runtime remained in waiting_permission, so no tool ran and no normal finish occurred. The one run was terminated during cleanup.",
+  "run_id": "20260917-032454-112b21",
+  "session_id": "sess-b026fd05a0b2",
+  "workspace": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_local-clean-agent-trial-v1-20260917-e02_E02_9fqocopx\\workspace",
+  "initial_cwd": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_local-clean-agent-trial-v1-20260917-e02_E02_9fqocopx\\workspace",
+  "execution_mode": "local",
+  "filesystem_isolated": false,
+  "benchmark_class": "development_eval",
+  "max_steps": 20,
+  "steps_used": 1,
+  "run_state_status_at_abort": "running",
+  "execution_phase_at_abort": "waiting_permission",
+  "plan_created": false,
+  "tool_sequence_started": [
+    {
+      "tool_name": "bash",
+      "tool_use_id": "call_00_AuRDhaGy3TbC24o6WC2C0909",
+      "params": {
+        "command": "ls -la"
+      }
+    }
+  ],
+  "tool_failures": 0,
+  "mutations_completed": 0,
+  "pending_tools": [
+    {
+      "id": "call_00_AuRDhaGy3TbC24o6WC2C0909",
+      "tool_name": "bash",
+      "params": {
+        "command": "ls -la"
+      }
+    },
+    {
+      "id": "call_01_dNfG6JPL0ryLwcJxFmuK7301",
+      "tool_name": "list_dir",
+      "params": {
+        "path": ".",
+        "max_depth": 3
+      }
+    }
+  ],
+  "permission_mode": "ask",
+  "finish_notified": false,
+  "event_count": 8,
+  "events_file_bytes": 2623,
+  "external_verifier": {
+    "final_outcome": "INFRA_ABORT",
+    "execution_status": "infra_interrupted",
+    "verifier_status": "fail",
+    "public_status": "fail",
+    "public_tests_run": 2,
+    "hidden_status": "fail",
+    "hidden_tests_run": 2,
+    "boundary_status": "pass",
+    "workspace_mutation_count": 0
+  },
+  "harness_run_id": "local-clean-agent-trial-v1-20260917-e02",
+  "runtime_run_id": "20260917-032454-112b21",
+  "provider_response_received": true,
+  "provider_failure": false,
+  "steps_started": 1,
+  "steps_completed": 0,
+  "file_reads_completed": 0,
+  "bash_reads_completed": 0,
+  "structured_mutations": 0,
+  "bash_mutations": 0,
+  "mutation_count": 0,
+  "verified_mutations": [],
+  "agent_public_test_runs": 0,
+  "canonical_test_runs_by_agent": 0,
+  "recovery_triggered": false,
+  "run_finished_status": "not_emitted"
+}

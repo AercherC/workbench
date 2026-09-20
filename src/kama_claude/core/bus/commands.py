@@ -12,7 +12,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Discriminator
 
-from kama_claude.core.permissions.policy import PermissionMode
+from kama_claude.core.permissions.policy import PermissionInteraction, PermissionMode
 from kama_claude.core.session.model import SessionMode, SessionStatus
 
 
@@ -32,10 +32,14 @@ class PongResult(BaseModel):
 
 
 class AgentRunCommand(BaseModel):
-    """发起一次 agent 任务（异步）：core 立即返回 run_id，实际执行在后台进行。"""
+    """发起一次 agent 任务，并原子携带 workspace 与权限 profile。"""
 
     type: Literal["agent.run"] = "agent.run"
     goal: str
+    workspace_path: str | None = None
+    # 未传 profile 的历史调用保持 Product 默认 ASK + INTERACTIVE。
+    permission_mode: PermissionMode = PermissionMode.ASK
+    permission_interaction: PermissionInteraction = PermissionInteraction.INTERACTIVE
 
 
 class AgentRunResult(BaseModel):

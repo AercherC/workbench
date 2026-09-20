@@ -100,7 +100,8 @@ class ToolCallFailedEvent(BaseModel):
     error_message: str
     elapsed_ms: int
     attempt: int = 1  # 1=first attempt, 2=first retry, 3=second retry
-    permission_reason: str | None = None  # explicit|policy|timeout|cancelled|interrupted
+    # explicit|policy|workspace_boundary|timeout|cancelled|interrupted
+    permission_reason: str | None = None
     ts: str
 
 
@@ -224,9 +225,9 @@ class PermissionDeniedEvent(BaseModel):
     type: Literal["permission.denied"] = "permission.denied"
     run_id: str
     tool_use_id: str
-    # "deny_once" | "policy"
+    # "deny_once" | "policy" | "unattended"
     decision: str
-    reason: str = "explicit"  # explicit|policy|timeout|cancelled|interrupted
+    reason: str = "explicit"  # explicit|policy|workspace_boundary|timeout|cancelled|interrupted
     ts: str
 
 

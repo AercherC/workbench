@@ -1,0 +1,42 @@
+--- a/duration_parser/parse.py
++++ b/duration_parser/parse.py
+@@ -1,17 +1,33 @@
+-"""Duration parser seeded with separate compound-token and range-validation gaps."""
++"""Duration parser supporting compound numeric+unit tokens with range validation."""
+ 
+ import re
+ 
+ 
+ _UNIT_SECONDS = {"d": 86400, "h": 3600, "m": 60, "s": 1}
+ 
++# 只接受连续的“数字+单位”片段，例如 "1h30m" / "2d3h4m5s"。
++# 把全部匹配片段拼接后必须与原文完全相等，否则视为无效尾部并报错。
++_SEGMENT = re.compile(r"(\d+)([dhms])")
+ 
+-# 题本初始实现只接受一个片段，且尚未执行分钟/秒范围校验。
++# 分钟与秒的数值必须严格小于 60。
++_RANGE_LIMITED_UNITS = {"m": 60, "s": 60}
++
++
+ def parse_duration(text: str) -> int:
+     if not isinstance(text, str) or not text:
+         raise ValueError("duration must not be empty")
+-    match = re.fullmatch(r"(\d+)([dhms])", text)
+-    if match is None:
++
++    segments = list(_SEGMENT.finditer(text))
++    if not segments or "".join(match.group(0) for match in segments) != text:
+         raise ValueError(f"invalid duration: {text!r}")
+-    amount, unit = int(match.group(1)), match.group(2)
+-    return amount * _UNIT_SECONDS[unit]
++
++    total = 0
++    for match in segments:
++        amount = int(match.group(1))
++        unit = match.group(2)
++        limit = _RANGE_LIMITED_UNITS.get(unit)
++        if limit is not None and amount >= limit:
++            raise ValueError(f"{unit} value out of range: {amount}")
++        total += amount * _UNIT_SECONDS[unit]
++
++    return total

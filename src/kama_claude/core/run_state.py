@@ -72,6 +72,10 @@ def write_run_checkpoint(
         "session_notes": context.session_notes,
         "global_context": context.global_context,
         "project_context": context.project_context,
+        # checkpoint 使用 session 同名字段，恢复时可审计 run 与 session 是否同根
+        "workspace_path": (
+            str(context.workspace_root) if context.workspace_root is not None else None
+        ),
         "environment_context": context.environment_context,
         "system_prompt_override": context.system_prompt_override,
         "long_task_discipline": context.long_task_discipline,

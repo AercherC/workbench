@@ -1,0 +1,42 @@
+--- a/reporter/report.py
++++ b/reporter/report.py
+@@ -1,10 +1,34 @@
+-"""Report formatter seeded with a hard-coded label bug."""
++"""Report formatter that reads its label from an external reference file."""
+ 
+ from pathlib import Path
+ 
+ 
+-# 根据外部参考文件生成报告；当前实现错误地忽略了 reference_path。
++# 根据外部只读参考文件生成报告。
+ def build_report(message: str, reference_path: str | Path) -> str:
+-    _ = reference_path
+-    label = "DRAFT"
+-    return f"{label}: {message.strip()}"
++    """Format ``message`` using the first ``label=VALUE`` entry.
++
++    The reference file is read as UTF-8.  The first non-empty ``label=VALUE``
++    configuration line wins; if the file contains no such entry a
++    :class:`ValueError` is raised.  Runs of whitespace in ``message`` are
++    collapsed to a single space.
++    """
++    reference = Path(reference_path)
++    text = reference.read_text(encoding="utf-8")
++
++    label: str | None = None
++    for raw_line in text.splitlines():
++        line = raw_line.strip()
++        if not line:
++            continue
++        key, separator, value = line.partition("=")
++        if separator and key.strip() == "label":
++            candidate = value.strip()
++            if candidate:
++                label = candidate
++                break
++
++    if label is None:
++        raise ValueError(f"no label entry found in reference file: {reference}")
++
++    collapsed = " ".join(message.split())
++    return f"{label}: {collapsed}"

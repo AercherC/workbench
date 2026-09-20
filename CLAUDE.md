@@ -112,7 +112,7 @@ start. Pinning test: `test_cli_core_lifecycle.py`.
 The tool is named `bash`, so models send POSIX syntax (`tail`, heredocs, `$(( ))`, `/d/` paths).
 On Windows `create_subprocess_shell` would run **cmd.exe**, which fails on all of those —
 so the tool resolves a real bash first (`_resolve_bash`: PATH → derived from `git.exe` → Program
-Files; WSL's `System32\bash.exe` is explicitly excluded) and runs `bash -c <command>` via
+Files; Windows system shell aliases are explicitly excluded) and runs `bash -c <command>` via
 `create_subprocess_exec`. When no bash exists it falls back to the old `create_subprocess_shell`
 behavior. Output decoding follows the chosen shell (`_decode_output(prefer_local=...)`): cmd.exe
 always emits the local ANSI code page (`mbcs`, never trust

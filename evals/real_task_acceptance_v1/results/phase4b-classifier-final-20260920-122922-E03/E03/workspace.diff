@@ -1,0 +1,61 @@
+--- a/settings/merge.py
++++ b/settings/merge.py
+@@ -1,10 +1,53 @@
+-"""Settings merge implementation seeded with a shallow-update bug."""
++"""Settings merge implementation.
+ 
++Contract (see README.md):
++
++* keys are compared case-insensitively at every level and the returned keys
++  are lower-cased;
++* when both values are dictionaries they are merged recursively;
++* an override value of ``None`` removes the key from the result;
++* lists, strings, numbers, booleans and any other non-dict value replace the
++  base value as a whole;
++* neither ``base`` nor ``override`` (nor any nested container) is mutated.
++"""
++
++from copy import deepcopy
+ from typing import Any
+ 
+ 
+-# 合并两份配置；当前浅层 update 未满足递归、大小写和删除语义。
++def _normalized_key(key: Any) -> Any:
++    """Return the comparison key: strings are lower-cased, others unchanged."""
++    return key.lower() if isinstance(key, str) else key
++
++
++def _merge_dicts(base: dict[Any, Any], override: dict[Any, Any]) -> dict[Any, Any]:
++    """Recursively merge two mappings without touching either input."""
++    result: dict[Any, Any] = {}
++
++    # Start from a detached copy of every base entry, indexed by its
++    # normalized (lower-cased) key.
++    for key, value in base.items():
++        result[_normalized_key(key)] = deepcopy(value)
++
++    for key, value in override.items():
++        normalized = _normalized_key(key)
++        if value is None:
++            # ``None`` in the override deletes the key, whether or not the
++            # base happened to define it.
++            result.pop(normalized, None)
++        elif isinstance(value, dict) and isinstance(result.get(normalized), dict):
++            # Both sides are mappings: merge recursively.
++            result[normalized] = _merge_dicts(result[normalized], value)
++        else:
++            # Scalars, lists and any dict that replaces a non-dict value are
++            # taken over as a whole (copied so inputs stay untouched).
++            result[normalized] = deepcopy(value)
++
++    return result
++
++
+ def merge_settings(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+-    result = dict(base)
+-    result.update(override)
+-    return result
++    """Merge ``override`` into ``base`` following the settings contract."""
++    base_dict = base if isinstance(base, dict) else {}
++    override_dict = override if isinstance(override, dict) else {}
++    return _merge_dicts(base_dict, override_dict)

@@ -20,8 +20,11 @@ from typing import Any
 from kama_claude.core.permissions.policy import (
     DEFAULT_POLICIES,
     PermissionDecision,
+    PermissionInteraction,
     PermissionMode,
+    PolicyEvaluation,
     ToolPolicy,
+    evaluate_with_reason,
     normalize_permission_mode,
     param_preview,
 )
@@ -106,6 +109,8 @@ class PermissionManager:
         # 默认模式只存在于 Core 内存，且永远是 ASK；实际 Full Access 必须绑定 session。
         self._default_mode = PermissionMode.ASK
         self._session_modes: dict[str, PermissionMode] = {}
+        # 交互方式与权限模式正交；普通 session 默认允许 TUI 等待人工审批。
+        self._session_interactions: dict[str, PermissionInteraction] = {}
         self._policies: dict[str, ToolPolicy] = policies or dict(DEFAULT_POLICIES)
         self._pending: dict[str, PendingPermission] = {}
         self._history: dict[str, PendingPermission] = {}
@@ -138,6 +143,38 @@ class PermissionManager:
     def clear_mode(self, session_id: str) -> None:
         """移除指定 session 的模式覆盖，供 session 生命周期清理使用。"""
         self._session_modes.pop(session_id, None)
+
+    # 返回 session 当前权限交互方式；未知 session 默认保持交互式兼容行为
+    def get_interaction(self, session_id: str) -> PermissionInteraction:
+        """读取指定 session 的交互方式，默认值始终是 interactive。"""
+        if not session_id:
+            return PermissionInteraction.INTERACTIVE
+        return self._session_interactions.get(
+            session_id, PermissionInteraction.INTERACTIVE
+        )
+
+    # 设置 session 权限交互方式；只影响尚未进入 Permission pending 的调用
+    def set_interaction(
+        self, session_id: str, interaction: PermissionInteraction | str
+    ) -> PermissionInteraction:
+        """设置并返回交互方式，不触碰已经存在的 pending 请求。"""
+        if not session_id:
+            raise ValueError("session_id is required to set permission interaction")
+        try:
+            normalized = (
+                interaction
+                if isinstance(interaction, PermissionInteraction)
+                else PermissionInteraction(interaction)
+            )
+        except ValueError:
+            raise ValueError(f"unknown permission interaction: {interaction!r}") from None
+        self._session_interactions[session_id] = normalized
+        return normalized
+
+    # 清理 session 的显式交互方式，使其回到普通交互式默认值
+    def clear_interaction(self, session_id: str) -> None:
+        """移除指定 session 的交互方式覆盖，供 session 生命周期清理使用。"""
+        self._session_interactions.pop(session_id, None)
 
     # 注册 Core 重启后审批通过时恢复 run 的异步回调
     def set_resume_callback(
@@ -233,6 +270,34 @@ class PermissionManager:
             mode=self.get_mode(session_id),
         )
 
+    # 记录无需创建审批 Future 的终态原因，复用现有 history 供 invocation 查询。
+    def _remember_terminal_reason(
+        self,
+        *,
+        tool_use_id: str,
+        tool_name: str,
+        params: dict[str, Any],
+        session_id: str,
+        decision: str,
+        reason: str,
+        run_id: str,
+        checkpoint_path: Path | None,
+    ) -> None:
+        """保存静态拒绝或 unattended 拒绝的权威 policy reason。"""
+        self._history[tool_use_id] = PendingPermission(
+            tool_use_id=tool_use_id,
+            run_id=run_id,
+            session_id=session_id,
+            tool_name=tool_name,
+            params=dict(params),
+            param_preview=param_preview(tool_name, params),
+            created_at=_now(),
+            status="denied",
+            decision=decision,
+            reason=reason,
+            checkpoint_path=str(checkpoint_path) if checkpoint_path is not None else "",
+        )
+
     # 返回当前仍需用户处理的审批记录，可按 session 过滤供 TUI 重连恢复
     def pending_requests(self, session_id: str | None = None) -> list[dict[str, Any]]:
         """返回稳定排序的 pending 请求快照，不暴露 Future 或进程对象。"""
@@ -279,10 +344,11 @@ class PermissionManager:
         existing_pending = self._pending.get(tool_use_id)
         # 所有静态规则只由 policy.evaluate 判断；管理器仅负责把 ASK 交给 Future。
         mode = self.get_mode(session_id)
-        static_decision = (
-            PermissionDecision.ASK
+        interaction = self.get_interaction(session_id)
+        evaluation = (
+            PolicyEvaluation(PermissionDecision.ASK, existing_pending.reason or None)
             if existing_pending is not None
-            else evaluate_policy(
+            else evaluate_with_reason(
                 tool_name,
                 params,
                 policy,
@@ -291,6 +357,7 @@ class PermissionManager:
                 mode=mode,
             )
         )
+        static_decision = evaluation.decision
         # Full Access 只自动放行 evaluate 已确认安全的调用；workspace 外 bash
         # 会返回 ASK，必须继续走正常审批而不是被静默改写成 policy deny。
         if (
@@ -302,7 +369,38 @@ class PermissionManager:
         if static_decision == PermissionDecision.ALLOW:
             return True, "auto_allow"
         if static_decision == PermissionDecision.DENY:
+            if evaluation.reason is not None:
+                self._remember_terminal_reason(
+                    tool_use_id=tool_use_id,
+                    tool_name=tool_name,
+                    params=params,
+                    session_id=session_id,
+                    decision="policy",
+                    reason=evaluation.reason,
+                    run_id=run_id,
+                    checkpoint_path=checkpoint_path,
+                )
             return False, "policy"
+
+        # 无人值守运行不能创建一个永远没有 TUI/客户端回答的 Future；已有
+        # pending 必须继续等待原审批，保证交互模式切换不会偷偷批准或取消它。
+        if (
+            existing_pending is None
+            and static_decision == PermissionDecision.ASK
+            and interaction == PermissionInteraction.UNATTENDED
+        ):
+            if evaluation.reason is not None:
+                self._remember_terminal_reason(
+                    tool_use_id=tool_use_id,
+                    tool_name=tool_name,
+                    params=params,
+                    session_id=session_id,
+                    decision="unattended",
+                    reason=evaluation.reason,
+                    run_id=run_id,
+                    checkpoint_path=checkpoint_path,
+                )
+            return False, "unattended"
 
         loop = asyncio.get_running_loop()
         request = self._pending.get(tool_use_id)
@@ -317,6 +415,7 @@ class PermissionManager:
                 param_preview=param_preview(tool_name, params),
                 created_at=_now(),
                 expires_at=None,
+                reason=evaluation.reason or "",
                 checkpoint_path=str(checkpoint_path) if checkpoint_path is not None else "",
             )
             if self._timeout_s > 0:

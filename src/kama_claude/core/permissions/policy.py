@@ -27,6 +27,13 @@ class PermissionMode(StrEnum):
     FULL_ACCESS = "full_access"
 
 
+class PermissionInteraction(StrEnum):
+    """权限交互方式：可等待人工回复，或在无人值守场景立即拒绝 ASK。"""
+
+    INTERACTIVE = "interactive"
+    UNATTENDED = "unattended"
+
+
 # 将配置和 IPC 输入统一为内部权限模式，并兼容旧的 auto 配置值
 def normalize_permission_mode(value: str | PermissionMode) -> PermissionMode:
     """规范化权限模式；旧 auto 映射到 full_access 并记录弃用告警。"""
@@ -49,6 +56,14 @@ class PermissionDecision(StrEnum):
     ASK = "ask"
 
 
+@dataclass(frozen=True)
+class PolicyEvaluation:
+    """保存策略决定及其可选的稳定原因，不扩展 PermissionDecision 状态机。"""
+
+    decision: PermissionDecision
+    reason: str | None = None
+
+
 # 检测 bash 命令是否操作 cwd 之外路径的正则规则列表（强制触发 ASK，不可被 allow_patterns 绕过）
 OUTSIDE_CWD_HEURISTICS: list[str] = [
     r"(^|\s)/[^\s]",              # absolute path
@@ -61,6 +76,73 @@ OUTSIDE_CWD_HEURISTICS: list[str] = [
 
 _OUTSIDE_CWD_RE: list[re.Pattern[str]] = [re.compile(p) for p in OUTSIDE_CWD_HEURISTICS]
 
+# 只从 shell token 起点提取根路径；带空格的引号路径必须作为完整 token 解析。
+_ABSOLUTE_PATH_TOKEN_RE = re.compile(
+    r'''(?:^|[\s;&|<>])(?:
+        "(?P<double>(?:[A-Za-z]:[\\/]|/|~)[^"]*)"
+        | '(?P<single>(?:[A-Za-z]:[\\/]|/|~)[^']*)'
+        | (?P<bare>(?:[A-Za-z]:[\\/]|/|~)[^"'\s;&|<>]*)
+    )''',
+    re.VERBOSE,
+)
+_HEREDOC_MARKER_RE = re.compile(
+    r'''<<-?\s*(?P<quote>["']?)(?P<delimiter>[A-Za-z_][A-Za-z0-9_]*)(?P=quote)(?:\s|$)'''
+)
+
+
+# 只过滤 heredoc 中的注释行，保留数据体里的明显绝对路径以维持保守边界。
+def _shell_text_without_heredocs(command: str) -> str:
+    """过滤已闭合 heredoc 的注释行；未闭合时保留原文以维持保守判定。"""
+    visible_lines: list[str] = []
+    delimiter: str | None = None
+    for line in command.splitlines(keepends=True):
+        if delimiter is not None:
+            if line.strip() == delimiter:
+                delimiter = None
+            elif not line.lstrip().startswith("#"):
+                visible_lines.append(line)
+            continue
+        visible_lines.append(line)
+        marker = _HEREDOC_MARKER_RE.search(line)
+        if marker is not None:
+            delimiter = marker.group("delimiter")
+    return command if delimiter is not None else "".join(visible_lines)
+
+
+def _absolute_path_candidates(command: str) -> list[str]:
+    """提取自身以 POSIX、Windows 根或 tilde 开头的 shell 路径 token。"""
+    shell_text = _shell_text_without_heredocs(command)
+    return [
+        next(
+            value
+            for value in (
+                match.group("double"),
+                match.group("single"),
+                match.group("bare"),
+            )
+            if value is not None
+        )
+        for match in _ABSOLUTE_PATH_TOKEN_RE.finditer(shell_text)
+    ]
+
+
+def _resolve_literal_workspace_path(
+    raw: str,
+    workspace: Path | None,
+    cwd: Path | None,
+) -> Path | None:
+    """解析不含动态展开或 glob 的字面路径；不能证明在 workspace 内则返回 None。"""
+    if workspace is None:
+        return None
+    candidate = raw.strip("'\"")
+    if (
+        not candidate
+        or candidate.startswith(("~", "$", "${"))
+        or any(char in candidate for char in "*?[]")
+    ):
+        return None
+    return resolve_workspace_path(candidate, workspace, base=cwd)
+
 
 # 判断一个 shell 路径是否能被证明仍在会话 workspace 内
 def _path_is_inside_workspace(
@@ -69,12 +151,7 @@ def _path_is_inside_workspace(
     cwd: Path | None,
 ) -> bool:
     """解析字面路径并检查最终真实路径是否位于 workspace 内。"""
-    if workspace is None:
-        return False
-    candidate = raw.strip("'\"")
-    if not candidate or candidate.startswith(("~", "$", "${")):
-        return False
-    return resolve_workspace_path(candidate, workspace, base=cwd) is not None
+    return _resolve_literal_workspace_path(raw, workspace, cwd) is not None
 
 
 # 判断简单 cd 是否只在 workspace 内移动；动态或复合 shell 语法一律不放宽
@@ -87,19 +164,26 @@ def _simple_cd_is_inside(
     if workspace is None:
         return False
     match = re.match(
-        r"^\s*cd(?:\s+([^\s;&|]+))?(?:\s*(?:&&|;)\s+(.+))?\s*$",
+        r'''^\s*cd\s+("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s;&|]+)
+        (?:\s*(?:&&|;)\s*([\s\S]*))?\s*$''',
         command,
+        re.VERBOSE,
     )
     if match is None:
         return False
     target = match.group(1)
     # 无参数 cd 会跳到用户 home，cd - 会跳到 shell 的历史目录，二者都无法证明在 workspace 内。
-    if target is None or target == "-":
+    if target == "-":
         return False
-    if not _path_is_inside_workspace(target, workspace, cwd):
+    resolved_target = _resolve_literal_workspace_path(target, workspace, cwd)
+    if resolved_target is None:
         return False
     suffix = match.group(2)
-    return suffix is None or not matches_outside_cwd(suffix, workspace=workspace, cwd=cwd)
+    return suffix is None or not matches_outside_cwd(
+        suffix,
+        workspace=workspace,
+        cwd=resolved_target,
+    )
 
 
 # 判断 bash 命令是否命中 workspace 外启发式规则；可证明在 workspace 内的字面路径和简单 cd 放行
@@ -132,11 +216,10 @@ def matches_outside_cwd(
 
     # 检查命令中的绝对/根路径字面量。路径在 workspace 内时不再制造误报，
     # 但无法可靠分词的复杂 shell 仍保守保留 ASK。
-    path_tokens = re.findall(
-        r"(?<![A-Za-z0-9_.-])(?:[A-Za-z]:[\\/]|/|~)[^\s;&|]+",
-        command,
-    )
-    for token in path_tokens:
+    for token in _absolute_path_candidates(command):
+        # /dev/null 是 shell 的标准 discard sink；其它 /dev 路径仍按越界处理。
+        if token == "/dev/null":
+            continue
         if token.startswith("~") or not _path_is_inside_workspace(token, workspace, cwd):
             return True
     if re.search(r"(^|\s)\.\.(?:/|\\|$|\s)", command):
@@ -236,8 +319,8 @@ def param_preview(tool_name: str, params: dict[str, Any]) -> str:
     return snippet[:_PREVIEW_MAX] if len(snippet) > _PREVIEW_MAX else snippet
 
 
-# 对工具 + 参数执行 5 层静态策略评估，返回 ALLOW/DENY/ASK
-def evaluate(
+# 对工具 + 参数执行 5 层静态策略评估，同时保留上层反馈所需的稳定原因
+def evaluate_with_reason(
     tool_name: str,
     params: dict[str, Any],
     policy: ToolPolicy | None = None,
@@ -245,21 +328,21 @@ def evaluate(
     workspace: Path | None = None,
     cwd: Path | None = None,
     mode: PermissionMode | str = PermissionMode.ASK,
-) -> PermissionDecision:
-    """在唯一入口按固定优先级返回 ALLOW、DENY 或 ASK。"""
+) -> PolicyEvaluation:
+    """按固定优先级返回决定及原因；原因不改变权限决策本身。"""
     mode = normalize_permission_mode(mode)
     effective_policy = policy if policy is not None else DEFAULT_POLICIES.get(tool_name)
     command = str(params.get("command", "")) if tool_name == "bash" else ""
 
     # Tier 0: 基线危险命令黑名单（全档硬生效，先于任何自定义策略与模式）
     if command and matches_baseline_deny(command):
-        return PermissionDecision.DENY
+        return PolicyEvaluation(PermissionDecision.DENY, "policy")
 
     # Tier 1: deny_patterns (bash only)
     if command and effective_policy is not None:
         for pat in effective_policy.deny_patterns:
             if re.search(pat, command):
-                return PermissionDecision.DENY
+                return PolicyEvaluation(PermissionDecision.DENY, "policy")
 
     # Tier 2: workspace 外命令强制 ASK；Full Access 也不能越过 bash 的目录边界。
     outside_cwd = bool(
@@ -274,17 +357,44 @@ def evaluate(
         )
     )
     if outside_cwd:
-        return PermissionDecision.ASK
+        return PolicyEvaluation(PermissionDecision.ASK, "workspace_boundary")
+
+    # 未登记工具没有安全的 Full Access 默认策略，必须先回到 ASK，随后由
+    # PermissionManager 根据交互方式决定等待人工审批还是直接拒绝。
+    if effective_policy is None:
+        return PolicyEvaluation(_UNKNOWN_TOOL_DEFAULT)
 
     # Full Access 只越过普通询问；基线拒绝、显式 deny 和 workspace 边界已生效。
     if mode == PermissionMode.FULL_ACCESS:
-        return PermissionDecision.ALLOW
+        return PolicyEvaluation(PermissionDecision.ALLOW)
 
     # Tier 3: allow_patterns (bash only)
     if command and effective_policy is not None:
         for pat in effective_policy.allow_patterns:
             if re.search(pat, command):
-                return PermissionDecision.ALLOW
+                return PolicyEvaluation(PermissionDecision.ALLOW)
 
-    # Tier 4: tool default；未登记工具保持 ASK。
-    return effective_policy.default if effective_policy is not None else _UNKNOWN_TOOL_DEFAULT
+    # Tier 4: 已登记工具使用其默认策略。
+    reason = "policy" if effective_policy.default == PermissionDecision.DENY else None
+    return PolicyEvaluation(effective_policy.default, reason)
+
+
+# 兼容旧调用方：已有代码只需要 PermissionDecision 时继续使用此 wrapper。
+def evaluate(
+    tool_name: str,
+    params: dict[str, Any],
+    policy: ToolPolicy | None = None,
+    *,
+    workspace: Path | None = None,
+    cwd: Path | None = None,
+    mode: PermissionMode | str = PermissionMode.ASK,
+) -> PermissionDecision:
+    """在唯一策略入口按固定优先级返回 ALLOW、DENY 或 ASK。"""
+    return evaluate_with_reason(
+        tool_name,
+        params,
+        policy,
+        workspace=workspace,
+        cwd=cwd,
+        mode=mode,
+    ).decision

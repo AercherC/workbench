@@ -1,0 +1,23 @@
+--- a/records/parser.py
++++ b/records/parser.py
+@@ -1,9 +1,17 @@
+-"""CSV record parser with a deliberately ignored delimiter argument."""
++"""CSV record parser that honours the caller-supplied delimiter."""
+ 
+ import csv
+ 
+ 
+ def parse_record(text: str, delimiter: str = ",") -> list[str]:
+-    """解析一条记录；当前缺陷是 reader 始终使用默认逗号。"""
++    """Parse a single CSV record, using ``delimiter`` as the field separator.
+ 
+-    return next(csv.reader([text]))
++    The parsing is delegated to :mod:`csv` so that quoting rules are kept:
++    a delimiter that appears inside a quoted field (e.g. ``"alpha;beta"``)
++    stays part of the field value instead of splitting the record.
++    """
++
++    if not isinstance(delimiter, str) or len(delimiter) != 1:
++        raise ValueError("delimiter must be a 1-character string")
++
++    return next(csv.reader([text], delimiter=delimiter))

@@ -1,0 +1,50 @@
+--- a/settings/merge.py
++++ b/settings/merge.py
+@@ -1,10 +1,43 @@
+-"""Settings merge implementation seeded with a shallow-update bug."""
++"""Recursive, case-insensitive merge of settings dictionaries."""
+ 
++import copy
+ from typing import Any
+ 
+ 
+-# 合并两份配置；当前浅层 update 未满足递归、大小写和删除语义。
++def _fold_key(key: Any) -> Any:
++    """Return the comparison form of a mapping key.
++
++    Keys are matched case-insensitively, so string keys are lower-cased at
++    every nesting level. Non-string keys cannot be case-folded and are kept
++    unchanged.
++    """
++    return key.lower() if isinstance(key, str) else key
++
++
+ def merge_settings(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+-    result = dict(base)
+-    result.update(override)
++    """Merge ``override`` into ``base`` and return a new settings dictionary.
++
++    Semantics:
++    - keys are compared case-insensitively and every emitted key is lower-cased;
++    - when both values are dictionaries they are merged recursively;
++    - a ``None`` value in ``override`` removes the matching key;
++    - lists, strings, numbers, booleans and any other non-dict value from
++      ``override`` replace the base value as a whole;
++    - neither input is mutated: nested dictionaries and lists are copied, so
++      the result never aliases the caller's objects.
++    """
++    result: dict[str, Any] = {}
++    for key, value in base.items():
++        result[_fold_key(key)] = copy.deepcopy(value)
++
++    for key, value in override.items():
++        folded = _fold_key(key)
++        if value is None:
++            # ``None`` in the override deletes the (already present) key.
++            result.pop(folded, None)
++        elif folded in result and isinstance(result[folded], dict) and isinstance(value, dict):
++            result[folded] = merge_settings(result[folded], value)
++        else:
++            result[folded] = copy.deepcopy(value)
++
+     return result

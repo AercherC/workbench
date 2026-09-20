@@ -20,8 +20,17 @@ from kama_claude.core.config import get_config
 from kama_claude.core.logging_setup import setup_logging
 
 
+# 配置 CLI 进程的 stdout/stderr 为 UTF-8，并兼容测试替换的文本流
+def _configure_cli_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            reconfigure(encoding="utf-8")
+
+
 # CLI 主入口：解析命令行参数并分发到对应子命令
 def main() -> None:
+    _configure_cli_stdio()
     parser = argparse.ArgumentParser(prog="kama", description="KamaClaude CLI")
     parser.add_argument("--version", action="store_true", help="Print version and exit")
     subparsers = parser.add_subparsers(dest="command")
@@ -29,6 +38,14 @@ def main() -> None:
     subparsers.add_parser("ping", help="Ping the core daemon")
     run_parser = subparsers.add_parser("run", help="Run an agent task")
     run_parser.add_argument("--goal", required=True, help="Goal for the agent to accomplish")
+    run_parser.add_argument(
+        "--permission-policy",
+        choices=("ask", "local-rta"),
+        default="ask",
+        help=(
+            "Run with the unattended Local RTA permission profile"
+        ),
+    )
 
     core_parser = subparsers.add_parser("core", help="Manage the core daemon")
     core_sub = core_parser.add_subparsers(dest="core_command")
@@ -58,7 +75,7 @@ def main() -> None:
     if args.command == "ping":
         cmd_ping(config)
     elif args.command == "run":
-        cmd_run(args.goal, config)
+        cmd_run(args.goal, config, local_rta_permissions=args.permission_policy == "local-rta")
     elif args.command == "core":
         if args.core_command == "start":
             cmd_core_start(config)

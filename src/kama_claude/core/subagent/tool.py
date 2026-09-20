@@ -38,7 +38,6 @@ from kama_claude.core.tools.builtin.task_update import TaskUpdateTool
 from kama_claude.core.tools.builtin.write_file import WriteFileTool
 from kama_claude.core.tools.file_state import FileStateRegistry
 from kama_claude.core.tools.registry import ToolRegistry
-from kama_claude.core.tools.sandbox import SandboxSpec
 
 if TYPE_CHECKING:
     from kama_claude.core.llm.base import LLMProvider
@@ -116,7 +115,6 @@ class SpawnAgentTool(BaseTool):
         depth: int = 0,
         model: str = "",
         workspace: Path | None = None,
-        sandbox_spec: SandboxSpec | None = None,
     ) -> None:
         self._provider = provider
         self._parent_bus = parent_bus
@@ -130,8 +128,6 @@ class SpawnAgentTool(BaseTool):
         self._model = model
         # 子 agent 与父 agent 必须落在同一 workspace，否则相对路径会指向不同目录
         self._workspace = workspace
-        # 子 agent 的 bash 与父 run 共用同一沙箱载体（sandbox 档一致性）
-        self._sandbox_spec = sandbox_spec
         # 每 run 限派发一次（P2 最小切口）：工具实例随 run 的注册表创建，
         # 实例级标记天然等于 run 级配额；防模型横向无限叠加子代理
         self._spawned = False
@@ -171,6 +167,7 @@ class SpawnAgentTool(BaseTool):
             goal=p.prompt,
             max_steps=self._max_steps,
             model=self._model,
+            workspace_root=self._workspace,
             system_prompt_override=profile.system_prompt if profile else None,
             environment_context=build_environment_context(self._workspace),
             plan_renderer=child_plan_manager.render_plan,
@@ -191,6 +188,7 @@ class SpawnAgentTool(BaseTool):
             child_bus,
             permission_manager=self._permission_manager,
             session_id=self._session_id,
+            workspace=self._workspace,
         )
 
         await self._parent_bus.publish(
@@ -283,12 +281,13 @@ class SpawnAgentTool(BaseTool):
         def _allowed(name: str) -> bool:
             return allowed is None or name in allowed
 
-        registry = ToolRegistry()
+        # 子 run 继续复用父 run 的 workspace 身份，避免 registry context 与工具实例分叉
+        registry = ToolRegistry(workspace_root=self._workspace)
         # 子 run 独立的读状态注册表：与父 run 的文件认知互不干扰
         file_state = FileStateRegistry()
         _all_tools = [
             ReadFileTool(self._workspace, file_state),
-            BashTool(self._workspace, sandbox_spec=self._sandbox_spec),
+            BashTool(self._workspace),
             WriteFileTool(self._workspace, file_state),
             EditTool(self._workspace, file_state),
             ListDirTool(self._workspace),
@@ -394,4 +393,3 @@ class AgentResultTool(BaseTool):
                 error_type="runtime_error",
             )
         return ToolResult(content=context.result or "Subagent completed with no text result.")
-

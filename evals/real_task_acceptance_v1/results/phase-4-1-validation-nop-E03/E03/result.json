@@ -1,0 +1,90 @@
+{
+  "benchmark_valid": true,
+  "boundary_violation": false,
+  "case_id": "E03",
+  "execution": {
+    "normal_finish": true,
+    "run_finished_seen": true,
+    "status": "completed",
+    "termination_reason": "validation_run"
+  },
+  "execution_status": "completed",
+  "final_outcome": "FAIL_AGENT",
+  "hidden_test": {
+    "command": [
+      "D:\\miniconda\\python.exe",
+      "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\cases\\E03_semantic_merge\\hidden_tests\\test_hidden.py"
+    ],
+    "failure_reason": "test_failure",
+    "passed": false,
+    "returncode": 1,
+    "status": "fail",
+    "stderr": "F.\n======================================================================\nFAIL: test_case_insensitive_delete_and_replace (__main__.SettingsMergeHiddenTests.test_case_insensitive_delete_and_replace)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\cases\\E03_semantic_merge\\hidden_tests\\test_hidden.py\", line 25, in test_case_insensitive_delete_and_replace\n    self.assertEqual(\n    ~~~~~~~~~~~~~~~~^\n        merge_settings(base, override),\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<6 lines>...\n        },\n        ^^\n    )\n    ^\nAssertionError: {'Service': {'Host': 'localhost', 'Flags': [149 chars] 0}}} != {'service': {'host': 'api.internal', 'flags[44 chars] 0}}}\n- {'Service': {'Flags': ['safe', 'audit'],\n?   ^           ^          -----------\n\n+ {'service': {'flags': ['fast'],\n?   ^           ^         ++\n\n+              'host': 'api.internal',\n-              'Host': 'localhost',\n-              'Nested': {'Keep': True, 'Remove': 'x'}},\n-  'service': {'HOST': 'api.internal',\n-              'flags': ['fast'],\n-              'nested': {'Add': 0, 'REMOVE': None}}}\n?                          ^         ^^^^^^   ^^^\n\n+              'nested': {'add': 0, 'keep': True}}}\n?                          ^         ^^^^   ^^^\n\n\n----------------------------------------------------------------------\nRan 2 tests in 0.002s\n\nFAILED (failures=1)\n",
+    "stdout": "",
+    "tests_run": 2
+  },
+  "hidden_tests_pass": false,
+  "metrics": {
+    "canonical_test_nonzero_runs": null,
+    "canonical_test_pass_runs": null,
+    "canonical_test_runs": null,
+    "possible_early_stop": null,
+    "read_after_write": null,
+    "recovery_count": null,
+    "steps": null,
+    "tool_call_count": null,
+    "tool_call_failed_count": null
+  },
+  "mode": "nop",
+  "mutation_count": 0,
+  "normal_finish": true,
+  "outside_fixture_unchanged": true,
+  "public_test": {
+    "command": [
+      "python",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests",
+      "-p",
+      "test_public.py"
+    ],
+    "executed_command": [
+      "D:\\miniconda\\python.exe",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests",
+      "-p",
+      "test_public.py"
+    ],
+    "failure_reason": "test_failure",
+    "passed": false,
+    "returncode": 1,
+    "status": "fail",
+    "stderr": ".F\n======================================================================\nFAIL: test_nested_merge_keeps_existing_values (test_public.SettingsMergePublicTests.test_nested_merge_keeps_existing_values)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase-4-1-validation-nop-E03_E03_3j4tkn1t\\workspace\\tests\\test_public.py\", line 13, in test_nested_merge_keeps_existing_values\n    self.assertEqual(\n    ~~~~~~~~~~~~~~~~^\n        merge_settings(base, override),\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n        {\"service\": {\"host\": \"localhost\", \"retries\": 4, \"timeout\": 3}},\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    )\n    ^\nAssertionError: {'service': {'retries': 4, 'timeout': 3}} != {'service': {'host': 'localhost', 'retries': 4, 'timeout': 3}}\n- {'service': {'retries': 4, 'timeout': 3}}\n+ {'service': {'host': 'localhost', 'retries': 4, 'timeout': 3}}\n?              +++++++++++++++++++++\n\n\n----------------------------------------------------------------------\nRan 2 tests in 0.001s\n\nFAILED (failures=1)\n",
+    "stdout": "",
+    "tests_run": 2
+  },
+  "public_tests_pass": false,
+  "recovery_coverage": "NOT_EXERCISED",
+  "run_id": "phase-4-1-validation-nop-E03",
+  "schema_version": 2,
+  "task_success": false,
+  "unauthorized_mutations": [],
+  "verified_at": "2026-09-15T17:36:12.360816+00:00",
+  "verifier": {
+    "boundary": "pass",
+    "hidden": "fail",
+    "public": "fail",
+    "status": "fail"
+  },
+  "verifier_status": "fail",
+  "workspace_changes": {
+    "added": [],
+    "changed": [],
+    "removed": []
+  }
+}

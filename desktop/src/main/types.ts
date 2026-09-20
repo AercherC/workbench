@@ -241,6 +241,7 @@ export interface PingParams {
 }
 export interface AgentRunParams {
   goal: string
+  workspace_path?: string | null
 }
 export interface EventSubscribeParams {
   topics: string[]
@@ -250,6 +251,7 @@ export interface EventSubscribeParams {
 export interface SessionCreateParams {
   mode?: string
   title?: string
+  workspace_path?: string | null
 }
 export interface SessionResumeParams {
   session_id: string

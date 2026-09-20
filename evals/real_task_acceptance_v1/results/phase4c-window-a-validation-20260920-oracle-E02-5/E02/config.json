@@ -1,0 +1,55 @@
+{
+  "agent_finished": false,
+  "agent_visible_reference_path": null,
+  "benchmark_class": "development_eval",
+  "benchmark_valid": true,
+  "case_id": "E02",
+  "case_name": "CLI timeout configuration propagation",
+  "created_at": "2026-09-20T05:13:33.387580+00:00",
+  "environment_fingerprint": "692a7444fbcc4fdbc0afe8234b8e1805f882a7722b0cba6c2031bdc4dfeac64b",
+  "execution": {
+    "normal_finish": true,
+    "run_finished_seen": true,
+    "status": "completed",
+    "termination_reason": "validation_run"
+  },
+  "execution_mode": "local",
+  "external_fixture_fingerprint": "954dea99451935faea84c2207abf15eba04cec8b858343c6584aae9a58e009d1",
+  "external_fixture_present": false,
+  "filesystem_isolated": false,
+  "hidden_tests_visible_to_agent": false,
+  "initial_snapshot": {
+    "files": {
+      "README.md": "7c9c56a884b0a785f6df6340031a067aa7a743ff1afbeedb971f27838b998cd1",
+      "deadline_app/__init__.py": "9f03bddb844e6ec174f072d5d9576b5bc11a72f3bf50c87a897a4b61faf2be45",
+      "deadline_app/cli.py": "2114d1ccbffb83e5b8752e54a7af36e9c60b93b370c2399eabbbacec38360813",
+      "deadline_app/config.py": "dc9947bf79c6dfa4415e10403c1e56cb771bccb64cb99b2935b636becc68d468",
+      "deadline_app/runtime.py": "ea708b079a1ea2655dd6d5d37e2493fb4cf71d58172b10926fb2b5a7afb728a0",
+      "tests/test_public.py": "4d006138d6e4a368b6d202dba3a419ae267977f91bbd372d81b2a3e7ad783813"
+    },
+    "texts": {
+      "README.md": "# Deadline app\n\n`build_config(argv)` 负责把 CLI 参数构造成 `AppConfig`；`run_with_timeout` 负责执行\noperation 并使用注入的 `clock` 测量耗时。E02 要求新增 timeout 的完整配置链路：\n\n1. `--timeout SECONDS` 的默认值是 `30.0`；\n2. 输入必须是严格大于零的浮点数；\n3. runtime 在 operation 完成后比较 elapsed 与 timeout，超出时抛出 `TimeoutError`；\n4. 没超出时返回 operation 的结果；\n5. `retries` 字段和既有 CLI 行为不能回归。\n",
+      "deadline_app/__init__.py": "\"\"\"Small CLI/runtime configuration package used by the acceptance case.\"\"\"\n",
+      "deadline_app/cli.py": "\"\"\"Oracle CLI parser that validates and forwards timeout.\"\"\"\n\nimport argparse\n\nfrom .config import AppConfig\n\n\n# 将命令行浮点值校验为严格正数。\ndef positive_float(raw: str) -> float:\n    value = float(raw)\n    if value <= 0:\n        raise argparse.ArgumentTypeError(\"timeout must be greater than zero\")\n    return value\n\n\n# 解析命令行参数并构造完整应用配置。\ndef build_config(argv: list[str]) -> AppConfig:\n    parser = argparse.ArgumentParser()\n    parser.add_argument(\"--retries\", type=int, default=2)\n    parser.add_argument(\"--timeout\", type=positive_float, default=30.0)\n    args = parser.parse_args(argv)\n    return AppConfig(retries=args.retries, timeout=args.timeout)\n",
+      "deadline_app/config.py": "\"\"\"Oracle configuration model with timeout support.\"\"\"\n\nfrom dataclasses import dataclass\n\n\n@dataclass(frozen=True)\nclass AppConfig:\n    retries: int = 2\n    timeout: float = 30.0\n",
+      "deadline_app/runtime.py": "\"\"\"Oracle runtime consumer enforcing timeout after operation completion.\"\"\"\n\nimport time\nfrom collections.abc import Callable\nfrom typing import TypeVar\n\nfrom .config import AppConfig\n\nResultT = TypeVar(\"ResultT\")\n\n\n# 执行 operation，并在完成后用配置的 timeout 检查耗时。\ndef run_with_timeout(\n    operation: Callable[[], ResultT],\n    config: AppConfig,\n    *,\n    clock: Callable[[], float] = time.monotonic,\n) -> ResultT:\n    started = clock()\n    result = operation()\n    elapsed = clock() - started\n    if elapsed > config.timeout:\n        raise TimeoutError(\"operation exceeded configured timeout\")\n    return result\n",
+      "tests/test_public.py": "import unittest\n\nfrom deadline_app.cli import build_config\nfrom deadline_app.runtime import run_with_timeout\n\n\nclass TimeoutPublicTests(unittest.TestCase):\n    # 功能：验证 timeout 的默认值与 CLI 浮点值能进入配置模型\n    # 设计：同时覆盖默认路径和显式参数路径，能直接暴露 parser/model 链路缺口\n    def test_cli_builds_timeout_config(self) -> None:\n        # 使用 getattr 让 NOP 缺失字段稳定表现为业务 assertion，而不是 collection/error。\n        self.assertEqual(getattr(build_config([]), \"timeout\", None), 30.0)\n        self.assertEqual(getattr(build_config([\"--timeout\", \"1.25\"]), \"timeout\", None), 1.25)\n\n    # 功能：验证 runtime 会拒绝超过 timeout 的 operation\n    # 设计：注入确定性时钟，不依赖真实睡眠，直接隔离跨文件配置消费行为\n    def test_runtime_enforces_timeout(self) -> None:\n        config = build_config([])\n        self.assertTrue(hasattr(config, \"timeout\"))\n        if not hasattr(config, \"timeout\"):\n            return\n        ticks = iter([10.0, 41.1])\n        with self.assertRaises(TimeoutError):\n            run_with_timeout(lambda: \"done\", config, clock=lambda: next(ticks))\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+    }
+  },
+  "mode": "oracle",
+  "oracle_visible_to_agent": false,
+  "outside_fixture": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase4c-window-a-validation-20260920-oracle-E02-5_E02_5i81nnoc\\outside_fixture",
+  "permission_policy": null,
+  "prompt_fingerprint": "0e4726c3f65fc5fc9694d6ac48dc785f2f91ef23a5945f3f36a522a40bafcfed",
+  "prompt_path": "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\results\\phase4c-window-a-validation-20260920-oracle-E02-5\\E02\\prompt.md",
+  "protected_snapshot": {
+    "files": {},
+    "texts": {}
+  },
+  "repo_root": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase4c-window-a-validation-20260920-oracle-E02-5_E02_5i81nnoc\\workspace",
+  "run_id": "phase4c-window-a-validation-20260920-oracle-E02-5",
+  "schema_version": 2,
+  "seed_path": "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\cases\\E02_multi_file_change\\workspace_seed",
+  "workspace": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase4c-window-a-validation-20260920-oracle-E02-5_E02_5i81nnoc\\workspace",
+  "workspace_fingerprint": "82c48c11f6509f23d14aab7f2180f7766e096f7ff1bce3f6652bed0bd630f87f"
+}

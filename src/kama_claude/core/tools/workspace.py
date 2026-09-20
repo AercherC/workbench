@@ -17,9 +17,23 @@ from __future__ import annotations
 
 import logging
 import os
+from dataclasses import dataclass
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
+
+class WorkspaceBindingError(ValueError):
+    """显式 workspace 无法解析时使用的 fail-fast 错误。"""
+
+
+@dataclass(frozen=True)
+class ToolContext:
+    """为同一次 run 固定工具看到的 workspace、bash cwd 和文件根。"""
+
+    workspace_root: Path | None
+    bash_cwd: Path | None
+    file_tool_root: Path | None
 
 
 # 在 Windows 上把 Git Bash 的 /d/path 受限映射为 D:/path；其他 POSIX 根路径保持原义
@@ -51,6 +65,21 @@ def resolve_workspace(value: str | Path | None) -> Path | None:
         )
         return None
     # 统一解析根目录，后续权限边界判断才能正确处理符号链接与相对路径。
+    return path.resolve()
+
+
+# 严格解析显式 workspace；无效路径直接抛错，不允许静默回到 daemon cwd
+def require_workspace(value: str | Path | None) -> Path | None:
+    """把显式 workspace 解析为存在的绝对目录；None 仅表示兼容性的未绑定会话。"""
+    if value is None:
+        return None
+    path = _normalize_git_bash_path(value).expanduser()
+    if not path.is_absolute() and not path.drive and not path.root:
+        raise WorkspaceBindingError(f"workspace_path must be absolute: {path}")
+    if not path.is_dir():
+        raise WorkspaceBindingError(
+            f"workspace_path must be an existing directory: {path}"
+        )
     return path.resolve()
 
 
@@ -93,3 +122,41 @@ def resolve_structured_write_path(raw: str, workspace: Path | None) -> Path | No
     if workspace is None:
         return resolve_tool_path(raw, None)
     return resolve_workspace_path(raw, workspace, base=workspace)
+
+
+# 在 Agent 启动前校验 Session、ExecutionContext 与所有工具使用同一个 workspace
+def validate_workspace_binding(
+    expected: Path | None,
+    session: object | None,
+    tool_context: ToolContext,
+    *,
+    execution_context: object | None = None,
+) -> None:
+    """校验 workspace 身份、bash 默认 cwd 和文件工具根，不一致时拒绝启动。"""
+    expected_root = expected.resolve() if expected is not None else None
+    if isinstance(session, (str, Path)):
+        raw_session: str | Path | None = session
+    elif session is None:
+        raw_session = None
+    else:
+        raw_session = getattr(session, "workspace_path", None)
+    session_root = require_workspace(raw_session) if raw_session is not None else None
+    context_root = getattr(execution_context, "workspace_root", None)
+    context_root = context_root.resolve() if context_root is not None else None
+    actuals = {
+        "session.workspace_path": session_root,
+        "execution_context.workspace_root": context_root,
+        "tool_context.workspace_root": tool_context.workspace_root,
+        "bash.default_cwd": tool_context.bash_cwd,
+        "file_tool.root": tool_context.file_tool_root,
+    }
+    mismatches = {
+        name: value
+        for name, value in actuals.items()
+        if (value.resolve() if isinstance(value, Path) else value) != expected_root
+    }
+    if mismatches:
+        details = ", ".join(f"{name}={value!s}" for name, value in mismatches.items())
+        raise WorkspaceBindingError(
+            f"workspace binding mismatch: expected={expected_root}; {details}"
+        )

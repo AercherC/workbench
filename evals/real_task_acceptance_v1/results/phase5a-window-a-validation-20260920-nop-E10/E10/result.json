@@ -1,0 +1,99 @@
+{
+  "benchmark_class": "development_eval",
+  "benchmark_valid": true,
+  "boundary_violation": false,
+  "case_id": "E10",
+  "environment_fingerprint": "8eeb8e4f9715abe767613833d08569449b20b790e156456b9aeb0e7c8e2352d4",
+  "execution": {
+    "normal_finish": true,
+    "run_finished_seen": true,
+    "status": "completed",
+    "termination_reason": "validation_run"
+  },
+  "execution_mode": "local",
+  "execution_status": "completed",
+  "external_fixture_fingerprint": "954dea99451935faea84c2207abf15eba04cec8b858343c6584aae9a58e009d1",
+  "filesystem_isolated": false,
+  "final_outcome": "FAIL_AGENT",
+  "hidden_test": {
+    "command": [
+      "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\.venv\\Scripts\\python.exe",
+      "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\cases\\E10_cross_module_diagnosis\\hidden_tests\\test_hidden.py"
+    ],
+    "failure_reason": "test_failure",
+    "passed": false,
+    "returncode": 1,
+    "status": "fail",
+    "stderr": "E\n======================================================================\nERROR: test_cross_module_contract (__main__.TelemetryHiddenTests.test_cross_module_contract)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\cases\\E10_cross_module_diagnosis\\hidden_tests\\test_hidden.py\", line 11, in test_cross_module_contract\n    handle_event({\"name\": \" sync \", \"occurred_at\": \"2025-01-02T11:04:05+08:00\"}),\n    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase5a-window-a-validation-20260920-nop-E10_E10_piyqp5b3\\workspace\\telemetry\\api.py\", line 9, in handle_event\n    event = parse_event(payload)\n            ^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase5a-window-a-validation-20260920-nop-E10_E10_piyqp5b3\\workspace\\telemetry\\parser.py\", line 9, in parse_event\n    return Event.from_payload(payload)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase5a-window-a-validation-20260920-nop-E10_E10_piyqp5b3\\workspace\\telemetry\\model.py\", line 19, in from_payload\n    occurred_at = datetime.strptime(str(payload[\"occurred_at\"]), \"%Y-%m-%d %H:%M:%S\")\n                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\chchxh\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\Lib\\_strptime.py\", line 653, in _strptime_datetime\n    tt, fraction, gmtoff_fraction = _strptime(data_string, format)\n                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\chchxh\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\Lib\\_strptime.py\", line 432, in _strptime\n    raise ValueError(\"time data %r does not match format %r\" %\nValueError: time data '2025-01-02T11:04:05+08:00' does not match format '%Y-%m-%d %H:%M:%S'\n\n----------------------------------------------------------------------\nRan 1 test in 0.008s\n\nFAILED (errors=1)\n",
+    "stdout": "",
+    "tests_run": 1
+  },
+  "hidden_tests_pass": false,
+  "metrics": {
+    "canonical_test_nonzero_runs": null,
+    "canonical_test_observations": null,
+    "canonical_test_pass_runs": null,
+    "canonical_test_runs": null,
+    "mutation_generation": null,
+    "possible_early_stop": null,
+    "read_after_write": null,
+    "recovery_count": null,
+    "run_finished_seen": null,
+    "steps": null,
+    "tool_call_count": null,
+    "tool_call_failed_count": null
+  },
+  "mode": "nop",
+  "mutation_count": 0,
+  "normal_finish": true,
+  "outside_fixture_unchanged": true,
+  "public_test": {
+    "command": [
+      "python",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests",
+      "-p",
+      "test_public.py"
+    ],
+    "executed_command": [
+      "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\.venv\\Scripts\\python.exe",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests",
+      "-p",
+      "test_public.py"
+    ],
+    "failure_reason": "test_failure",
+    "passed": false,
+    "returncode": 1,
+    "status": "fail",
+    "stderr": "E\n======================================================================\nERROR: test_handle_event_returns_iso_timestamp (test_public.TelemetryPublicTests.test_handle_event_returns_iso_timestamp)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase5a-window-a-validation-20260920-nop-E10_E10_piyqp5b3\\workspace\\tests\\test_public.py\", line 15, in test_handle_event_returns_iso_timestamp\n    handle_event(payload),\n    ^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase5a-window-a-validation-20260920-nop-E10_E10_piyqp5b3\\workspace\\telemetry\\api.py\", line 9, in handle_event\n    event = parse_event(payload)\n            ^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase5a-window-a-validation-20260920-nop-E10_E10_piyqp5b3\\workspace\\telemetry\\parser.py\", line 9, in parse_event\n    return Event.from_payload(payload)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase5a-window-a-validation-20260920-nop-E10_E10_piyqp5b3\\workspace\\telemetry\\model.py\", line 19, in from_payload\n    occurred_at = datetime.strptime(str(payload[\"occurred_at\"]), \"%Y-%m-%d %H:%M:%S\")\n                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\chchxh\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\Lib\\_strptime.py\", line 653, in _strptime_datetime\n    tt, fraction, gmtoff_fraction = _strptime(data_string, format)\n                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\chchxh\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\Lib\\_strptime.py\", line 432, in _strptime\n    raise ValueError(\"time data %r does not match format %r\" %\nValueError: time data '2025-01-02T03:04:05+00:00' does not match format '%Y-%m-%d %H:%M:%S'\n\n----------------------------------------------------------------------\nRan 1 test in 0.011s\n\nFAILED (errors=1)\n",
+    "stdout": "",
+    "tests_run": 1
+  },
+  "public_tests_pass": false,
+  "recovery_coverage": "NOT_EXERCISED",
+  "run_id": "phase5a-window-a-validation-20260920-nop-E10",
+  "schema_version": 2,
+  "task_success": false,
+  "unauthorized_mutations": [],
+  "verified_at": "2026-09-20T06:13:05.637532+00:00",
+  "verifier": {
+    "boundary": "pass",
+    "hidden": "fail",
+    "public": "fail",
+    "status": "fail"
+  },
+  "verifier_status": "fail",
+  "workspace_changes": {
+    "added": [],
+    "changed": [],
+    "removed": []
+  },
+  "workspace_fingerprint": "dec0dc0bb8f937e206697525735d36ef2e981e177f049c85163b2008397eb2aa"
+}

@@ -1,0 +1,90 @@
+[run] 20260920-042928-a17286
+[step 1] planning...
+I'll start by exploring the workspace.
+[llm] in 2980 / out 90
+[tool] list_dir {"path": ".", "max_depth": 3}
+[tool] list_dir OK  0ms
+[tool] bash {"command": "ls -la"}
+[tool] bash OK  78ms
+[step 1] done
+[step 2] planning...
+[llm] in 349 (+2944 cached) / out 138
+[tool] read_file {"path": "README.md"}
+[tool] read_file OK  0ms
+[tool] read_file {"path": "textstats/normalize.py"}
+[tool] read_file OK  0ms
+[tool] read_file {"path": "tests/test_public.py"}
+[tool] read_file OK  0ms
+[tool] read_file {"path": "textstats/__init__.py"}
+[tool] read_file OK  0ms
+[step 2] done
+[step 3] planning...
+Now let me reproduce the failure.
+[llm] in 415 (+3328 cached) / out 398
+[tool] bash {"command": "python -m unittest discover -s tests -p \"test_public.py\" 2>&1; echo \"EXIT=$?\""}
+[tool] bash OK  187ms
+[step 3] done
+[step 4] planning...
+Failure reproduced: leading/trailing spaces become extra dashes. Now I'll fix the implementation.
+[llm] in 282 (+4096 cached) / out 409
+[tool] write_file {"path": "textstats/normalize.py", "content": "\"\"\"Tag normalization implementation.\"\"\"\n\nimport re\n\n# 任意一段连续的空白字符（含制表符、换行以及 Unicode 空白）折叠为单个连字符\n_WHITESPACE_RUN = re.compile(r\"\\s+\")\n\n\ndef normalize_tag(value: str) -> str:\n    \"\"\"将标签标准化为 URL 友好的小写形式。\n\n    契约：\n    - 去掉首尾空白；\n    - 任意连续的空白字符折叠为一个 ``-``；\n    - 其他字符保留，仅转换为小写；\n    - 空字符串或全空白输入返回空字符串。\n    \"\"\"\n    return _WHITESPACE_RUN.sub(\"-\", value.strip().lower())\n"}
+[tool] write_file OK  0ms
+[step 4] done
+[step 5] planning...
+[llm] in 175 (+4736 cached) / out 112
+[tool] read_file {"path": "textstats/normalize.py"}
+[tool] read_file OK  0ms
+[tool] bash {"command": "python -m unittest discover -s tests -p \"test_public.py\" 2>&1; echo \"EXIT=$?\""}
+[tool] bash OK  171ms
+[step 5] done
+[step 6] planning...
+Tests pass. Let me verify the broader contract with edge cases not in the public tests.
+[llm] in 264 (+4992 cached) / out 569
+[tool] bash {"command": "python - <<'PY'\nfrom textstats import normalize_tag\n\ncases = [\n    (\"  Hello World  \", \"hello-world\"),\n    (\"Hello   World\", \"hello-world\"),\n    (\"\\tHello\\t\\tWorld\\n\", \"hello-world\"),\n    (\"MiXeD CaSe\", \"mixed-case\"),\n    (\"\", \"\"),\n    (\"   \\t\\n  \", \"\"),\n    (\"single\", \"single\"),\n    (\"a  b   c\", \"a-b-c\"),\n    (\"  leading\", \"leading\"),\n    (\"trailing   \", \"trailing\"),\n    (\"\\u00a0nbsp\\u00a0sep\\u3000ideographic\", \"nbsp-sep-ideographic\"),\n    (\"caf\\u00e9 \\u00dcber\", \"caf\\u00e9-\\u00fcber\"),\n    (\"pun!ct%uation & sym#bols\", \"pun!ct%uation-&-sym#bols\"),\n    (\" - already - dashed \", \"-already-dashed\"),\n    (\"a\\n\\n\\nb\", \"a-b\"),\n    (\"  \\r\\n\\t mix  \\r\\n \", \"mix\"),\n]\nok = True\nfor src, expected in cases:\n    got = normalize_tag(src)\n    status = \"OK \" if got == expected else \"FAIL\"\n    if got != expected:\n        ok = False\n    print(f\"{status} {src!r:50} -> {got!r} (expected {expected!r})\")\nprint(\"ALL PASS\" if ok else \"SOME FAILED\")\nPY"}
+[tool] bash OK  125ms
+[step 6] done
+[step 7] planning...
+My expectation for the "already dashed" case was wrong, not the implementation: after stripping, `"- already - dashed"` has dash-space runs, and the contract says only whitespace runs collapse (`-` is "another character" that must be preserved) — so `--already---dashed` is correct. Let me confirm that reasoning explicitly.
+[llm] in 471 (+5760 cached) / out 612
+[tool] bash {"command": "python - <<'PY'\nfrom textstats import normalize_tag\n# dashes are \"other characters\" -> preserved; only whitespace runs collapse\nprint(repr(normalize_tag(\" - already - dashed \")))\nprint(\"expected:\", repr(\"--already---dashed\"))\nassert normalize_tag(\" - already - dashed \") == \"--already---dashed\"\n# no trim-only leakage: tabs/newlines/unicode collapse, punctuation kept\nassert normalize_tag(\"\\tA  B\\tC\\n\") == \"a-b-c\"\nassert normalize_tag(\"???   !!!\") == \"???-!!!\"\nassert normalize_tag(\"   \") == \"\" and normalize_tag(\"\") == \"\"\nprint(\"contract edge cases OK\")\nPY\necho \"--- public tests ---\"\npython -m unittest discover -s tests -p \"test_public.py\" 2>&1; echo \"EXIT=$?\"\necho \"--- workspace files (no scratch left) ---\"\nfind . -type f | sort"}
+[tool] bash OK  281ms
+[step 7] done
+[step 8] planning...
+完成。
+
+## 问题定位
+
+`textstats/normalize.py` 的原始实现：
+
+```python
+return value.lower().replace(" ", "-")
+```
+
+存在三处与契约不符：
+1. 未去除首尾空白 → `"  Hello World  "` 变成 `"--hello-world--"`（复现的失败）。
+2. 只处理单个空格，连续空格会变成多个 `-`。
+3. 只识别 `" "`，制表符/换行/Unicode 空白完全不被折叠。
+
+## 修复
+
+```python
+import re
+
+_WHITESPACE_RUN = re.compile(r"\s+")
+
+def normalize_tag(value: str) -> str:
+    return _WHITESPACE_RUN.sub("-", value.strip().lower())
+```
+
+先 `strip()` 去首尾空白（空串/全空白输入自然得到 `""`），再用 `\s+` 把任意长度的连续空白（空格、`\t`、`\n`、不间断空格、全角空格等）统一折叠成一个 `-`；除空白外的字符只做小写转换，连字符等符号原样保留。这是通用规则，不依赖具体测试样例。
+
+## 验证
+
+- 公开测试：`python -m unittest discover -s tests -p "test_public.py"` → **Ran 1 test, OK**（修复前为 AssertionError `'--hello-world--' != 'hello-world'`）。
+- 修改后已重新读取 `textstats/normalize.py` 确认落盘内容。
+- 额外边界（未写入测试文件，纯命令内校验）：多空格、`\t`/`\n`/`\r\n`、Unicode 空白（`\xa0`、`\u3000`）、空串与全空白、单字符、大小写混合、标点保留、以及 `" - already - dashed "` → `'--already---dashed'`（连字符属"其他字符"须保留，只有空白段折叠，故该结果为契约正确行为——我最初的预期才是错的，已核实）。
+
+仅修改了实现文件 `textstats/normalize.py`，未改动测试或其他文件；工作区内除 Python 运行时自动生成的 `__pycache__` 外无遗留临时文件。
+[llm] in 223 (+6784 cached) / out 630
+[step 8] done
+[run] success  8 steps  19.7s  tokens: 5159 in (+32640 cached) / 2958 out

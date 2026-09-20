@@ -1,0 +1,73 @@
+--- a/settings/merge.py
++++ b/settings/merge.py
+@@ -1,10 +1,65 @@
+-"""Settings merge implementation seeded with a shallow-update bug."""
++"""Settings merge implementation.
+ 
++``merge_settings`` merges a user supplied settings ``override`` onto a ``base``
++configuration following the contract documented in ``README.md``:
++
++* keys are compared case-insensitively at every level and every key in the
++  returned structure is lower-cased;
++* two dictionaries are merged recursively;
++* a ``None`` value inside ``override`` removes the matching key;
++* lists and scalars are replaced as a whole by the ``override`` value;
++* neither input (including nested dictionaries and lists) is mutated.
++"""
++
++import copy
+ from typing import Any
+ 
++_MISSING = object()
+ 
+-# 合并两份配置；当前浅层 update 未满足递归、大小写和删除语义。
++
++def _normalized_key(key: Any) -> Any:
++    """Return the case-folded comparison form of a mapping key."""
++    return key.lower() if isinstance(key, str) else key
++
++
++def _copy_value(value: Any) -> Any:
++    """Deep-copy a replacement value, normalising keys of nested mapping."""
++    if isinstance(value, dict):
++        # Route dictionaries through the merge machinery so that nested keys
++        # are lower-cased and the result shares no state with the input.
++        return _merge_mappings(value, {})
++    if isinstance(value, list):
++        return [_copy_value(item) for item in value]
++    return copy.deepcopy(value)
++
++
++def _merge_mappings(base: dict[Any, Any], override: dict[Any, Any]) -> dict[Any, Any]:
++    """Merge ``override`` onto ``base`` without touching either argument."""
++    result: dict[Any, Any] = {}
++
++    # Start from a normalised, defensive copy of base so later writes never
++    # reach the caller's objects.
++    for key, value in base.items():
++        result[_normalized_key(key)] = _copy_value(value)
++
++    for key, value in override.items():
++        normalized = _normalized_key(key)
++
++        if value is None:
++            # An explicit None deletes an existing key and is a no-op when the
++            # key is absent.
++            result.pop(normalized, None)
++            continue
++
++        current = result.get(normalized, _MISSING)
++        if isinstance(current, dict) and isinstance(value, dict):
++            result[normalized] = _merge_mappings(current, value)
++        else:
++            result[normalized] = _copy_value(value)
++
++    return result
++
++
+ def merge_settings(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+-    result = dict(base)
+-    result.update(override)
+-    return result
++    """Return a new merged configuration for ``base`` and ``override``."""
++    return _merge_mappings(base, override)

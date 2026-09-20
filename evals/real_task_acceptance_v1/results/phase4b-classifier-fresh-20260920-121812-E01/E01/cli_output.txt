@@ -1,0 +1,64 @@
+[run] 20260920-041818-fef650
+[step 1] planning...
+I'll start by exploring the workspace.
+[llm] in 2983 / out 73
+[tool] list_dir {}
+[tool] list_dir OK  0ms
+[tool] bash {"command": "find . -type f -not -path \"*/.git/*\" | head -50"}
+[tool] bash OK  125ms
+[step 1] done
+[step 2] planning...
+[llm] in 234 (+2944 cached) / out 138
+[tool] read_file {"path": "README.md"}
+[tool] read_file OK  0ms
+[tool] read_file {"path": "textstats/normalize.py"}
+[tool] read_file OK  0ms
+[tool] read_file {"path": "tests/test_public.py"}
+[tool] read_file OK  0ms
+[tool] read_file {"path": "textstats/__init__.py"}
+[tool] read_file OK  0ms
+[step 2] done
+[step 3] planning...
+[llm] in 428 (+3200 cached) / out 133
+[tool] bash {"command": "python -m unittest discover -s tests -p \"test_public.py\" 2>&1 | tail -20"}
+[tool] bash OK  171ms
+[step 3] done
+[step 4] planning...
+[llm] in 282 (+3712 cached) / out 370
+[tool] write_file {"path": "textstats/normalize.py", "content": "\"\"\"Tag normalization implementation.\"\"\"\n\nimport re\n\n_WHITESPACE_RUN = re.compile(r\"\\s+\")\n\n\n# 将标签转为 URL 友好的小写形式：\n# 1. 去掉首尾空白；\n# 2. 把任意连续的空白字符折叠为单个 \"-\"；\n# 3. 其余字符仅做小写转换；\n# 4. 空字符串或全空白输入返回空字符串。\ndef normalize_tag(value: str) -> str:\n    return _WHITESPACE_RUN.sub(\"-\", value.strip()).lower()\n"}
+[tool] write_file OK  0ms
+[step 4] done
+[step 5] planning...
+[llm] in 137 (+4352 cached) / out 93
+[tool] read_file {"path": "textstats/normalize.py"}
+[tool] read_file OK  0ms
+[tool] bash {"command": "python -m unittest discover -s tests -p \"test_public.py\" 2>&1 | tail -20"}
+[tool] bash OK  171ms
+[step 5] done
+[step 6] planning...
+Public tests pass. Let me verify edge cases outside the public test suite (in-memory, no scratch files left behind):
+[llm] in 301 (+4480 cached) / out 308
+[tool] bash {"command": "python - <<'EOF'\nfrom textstats import normalize_tag\ncases = {\n    \"  Hello World  \": \"hello-world\",\n    \"Hello\\t\\tWorld\": \"hello-world\",\n    \"a \\n b\\r\\nc\": \"a-b-c\",\n    \"\": \"\",\n    \"   \\t\\n \": \"\",\n    \"MiXeD CaSe\": \"mixed-case\",\n    \"no-spaces\": \"no-spaces\",\n    \"  Ünïcode  TAGS  \": \"ünïcode-tags\",\n    \"sym!bols@kept#as$is\": \"sym!bols@kept#as$is\",\n    \"\\u00a0nbsp\\u00a0tag\\u00a0\": \"nbsp-tag\",\n    \"trailing   \": \"trailing\",\n    \"   leading\": \"leading\",\n}\nfor src, want in cases.items():\n    got = normalize_tag(src)\n    print(\"OK \" if got == want else \"FAIL\", repr(src), \"->\", repr(got), \"want\", repr(want))\nEOF"}
+[tool] bash OK  125ms
+[step 6] done
+[step 7] planning...
+## 完成
+
+**问题复现**：原实现 `value.lower().replace(" ", "-")` 只替换单个 ASCII 空格，导致 `"  Hello World  "` → `"--hello-world--"`（公开测试失败），且无法处理制表符、换行等空白。
+
+**修复**（仅改实现文件 `textstats/normalize.py`，未动测试）：
+```python
+_WHITESPACE_RUN = re.compile(r"\s+")
+
+def normalize_tag(value: str) -> str:
+    return _WHITESPACE_RUN.sub("-", value.strip()).lower()
+```
+先 `strip()` 去首尾空白，再用 `\s+` 把任意连续空白折叠为单个 `-`（正则量词天然避免重复连字符），最后 `lower()` 小写化，其余字符原样保留。
+
+**验证**：
+- 已重新读取修改后的文件确认内容。
+- `python -m unittest discover -s tests -p "test_public.py"` → `Ran 1 test ... OK`。
+- 额外用未出现在公开测试中的输入在内存中核验契约（无遗留临时文件）：制表符/换行/`\r\n` 混合折叠、空串与全空白返回 `""`、混合大小写、无空白标签、Unicode 字符与不换行空格 `\u00a0`、符号保留、首尾空白单侧 —— 全部通过。
+[llm] in 379 (+4992 cached) / out 315
+[step 7] done
+[run] success  7 steps  12.2s  tokens: 4744 in (+23680 cached) / 1430 out

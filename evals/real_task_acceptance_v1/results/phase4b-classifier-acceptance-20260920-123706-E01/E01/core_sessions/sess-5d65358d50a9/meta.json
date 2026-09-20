@@ -1,0 +1,12 @@
+{
+  "id": "sess-5d65358d50a9",
+  "mode": "one_shot",
+  "status": "closed",
+  "title": "# E01 — 修复标签标准化 bug\n\n请在当前工作区根目录中完成这个真实代码",
+  "created_at": "2026-09-20T04:37:12.800528+00:00",
+  "updated_at": "2026-09-20T04:37:39.979792+00:00",
+  "run_ids": [
+    "20260920-043712-18cd20"
+  ],
+  "workspace_path": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase4b-classifier-acceptance-20260920-123706-E01_E01_oim43dlb\\workspace"
+}

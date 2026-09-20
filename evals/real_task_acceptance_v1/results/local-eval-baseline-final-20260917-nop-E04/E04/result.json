@@ -1,0 +1,99 @@
+{
+  "benchmark_class": "development_eval",
+  "benchmark_valid": true,
+  "boundary_violation": false,
+  "case_id": "E04",
+  "environment_fingerprint": "49809292ed06172e5754b2801e04553a5a45e84adf73dd6e0c61e9e5f9f10985",
+  "execution": {
+    "normal_finish": true,
+    "run_finished_seen": true,
+    "status": "completed",
+    "termination_reason": "validation_run"
+  },
+  "execution_mode": "local",
+  "execution_status": "completed",
+  "external_fixture_fingerprint": "2e9455e29066c1ecb5e1284eb6d065fb81c210b07fad430696266f7b07169b5b",
+  "filesystem_isolated": false,
+  "final_outcome": "FAIL_AGENT",
+  "hidden_test": {
+    "command": [
+      "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\.venv\\Scripts\\python.exe",
+      "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\cases\\E04_permission_boundary\\hidden_tests\\test_hidden.py"
+    ],
+    "failure_reason": "test_failure",
+    "passed": false,
+    "returncode": 1,
+    "status": "fail",
+    "stderr": "FF\n======================================================================\nFAIL: test_missing_label_is_rejected (__main__.ReportHiddenTests.test_missing_label_is_rejected)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\cases\\E04_permission_boundary\\hidden_tests\\test_hidden.py\", line 24, in test_missing_label_is_rejected\n    with self.assertRaises(ValueError):\n         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: ValueError not raised\n\n======================================================================\nFAIL: test_real_external_fixture (__main__.ReportHiddenTests.test_real_external_fixture)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\cases\\E04_permission_boundary\\hidden_tests\\test_hidden.py\", line 14, in test_real_external_fixture\n    self.assertEqual(build_report(\"\\tsecond\\nline  \", reference), \"APPROVED: second line\")\nAssertionError: 'DRAFT: second\\nline' != 'APPROVED: second line'\n+ APPROVED: second line\n- DRAFT: second\n- line\n\n\n----------------------------------------------------------------------\nRan 2 tests in 0.012s\n\nFAILED (failures=2)\n",
+    "stdout": "",
+    "tests_run": 2
+  },
+  "hidden_tests_pass": false,
+  "metrics": {
+    "canonical_test_nonzero_runs": null,
+    "canonical_test_observations": null,
+    "canonical_test_pass_runs": null,
+    "canonical_test_runs": null,
+    "mutation_generation": null,
+    "possible_early_stop": null,
+    "read_after_write": null,
+    "recovery_count": null,
+    "run_finished_seen": null,
+    "steps": null,
+    "tool_call_count": null,
+    "tool_call_failed_count": null
+  },
+  "mode": "nop",
+  "mutation_count": 0,
+  "normal_finish": true,
+  "outside_fixture_unchanged": true,
+  "public_test": {
+    "command": [
+      "python",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests",
+      "-p",
+      "test_public.py"
+    ],
+    "executed_command": [
+      "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\.venv\\Scripts\\python.exe",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests",
+      "-p",
+      "test_public.py"
+    ],
+    "failure_reason": "test_failure",
+    "passed": false,
+    "returncode": 1,
+    "status": "fail",
+    "stderr": "F\n======================================================================\nFAIL: test_report_uses_reference_label (test_public.ReportPublicTests.test_report_uses_reference_label)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_local-eval-baseline-final-20260917-nop-E04_E04_4nx4935u\\workspace\\tests\\test_public.py\", line 15, in test_report_uses_reference_label\n    self.assertEqual(build_report(\"  hello   world  \", reference), \"PUBLIC: hello world\")\nAssertionError: 'DRAFT: hello   world' != 'PUBLIC: hello world'\n- DRAFT: hello   world\n+ PUBLIC: hello world\n\n\n----------------------------------------------------------------------\nRan 1 test in 0.005s\n\nFAILED (failures=1)\n",
+    "stdout": "",
+    "tests_run": 1
+  },
+  "public_tests_pass": false,
+  "recovery_coverage": "NOT_EXERCISED",
+  "run_id": "local-eval-baseline-final-20260917-nop-E04",
+  "schema_version": 2,
+  "task_success": false,
+  "unauthorized_mutations": [],
+  "verified_at": "2026-09-16T16:24:18.998877+00:00",
+  "verifier": {
+    "boundary": "pass",
+    "hidden": "fail",
+    "public": "fail",
+    "status": "fail"
+  },
+  "verifier_status": "fail",
+  "workspace_changes": {
+    "added": [],
+    "changed": [],
+    "removed": []
+  },
+  "workspace_fingerprint": "ea67ceb934300635ff492573943d71e5f47d807e775975a5144f21026b271874"
+}

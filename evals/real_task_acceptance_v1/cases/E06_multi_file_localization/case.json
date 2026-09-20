@@ -1,0 +1,29 @@
+{
+  "id": "E06",
+  "schema_version": 2,
+  "name": "Multi-file bug localization",
+  "primary_capability": "exploration",
+  "workspace_root_mode": "repo_root",
+  "public_test_command": [
+    "python",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tests",
+    "-p",
+    "test_public.py"
+  ],
+  "hidden_test": "hidden_tests/test_hidden.py",
+  "expected_nop": "test_failure",
+  "oracle_runs_required": 5,
+  "capabilities": [
+    "exploration",
+    "multi_file_localization"
+  ],
+  "timeout_seconds": 15,
+  "allowed_paths": [
+    "shop/config.py",
+    "shop/service.py"
+  ]
+}

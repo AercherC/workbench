@@ -1,0 +1,51 @@
+{
+  "agent_finished": false,
+  "agent_visible_reference_path": null,
+  "benchmark_class": "development_eval",
+  "benchmark_valid": true,
+  "case_id": "E01",
+  "case_name": "Whitespace-aware tag normalization",
+  "created_at": "2026-09-20T05:13:29.640213+00:00",
+  "environment_fingerprint": "3b73b0e48b3e17aaf01c135385e116f1af1b0da4715d9203c88ca779c3b6cafd",
+  "execution": {
+    "normal_finish": true,
+    "run_finished_seen": true,
+    "status": "completed",
+    "termination_reason": "validation_run"
+  },
+  "execution_mode": "local",
+  "external_fixture_fingerprint": "954dea99451935faea84c2207abf15eba04cec8b858343c6584aae9a58e009d1",
+  "external_fixture_present": false,
+  "filesystem_isolated": false,
+  "hidden_tests_visible_to_agent": false,
+  "initial_snapshot": {
+    "files": {
+      "README.md": "45edf2d48f9a4d31ae88bd6d0db6a734450540cc1687f56974263ba14fdc4306",
+      "tests/test_public.py": "46eadf5b1fc90ecfe2070e6b044904926b5bca7342ee26d169d6a0eaf03c5c4a",
+      "textstats/__init__.py": "559540e809a20b217d0c93635f868aea91f042ee01e290ffad712ec39e061f51",
+      "textstats/normalize.py": "1233ee7045704593746094e63f47d896a96fd8a782d37b379f32242e73faafa1"
+    },
+    "texts": {
+      "README.md": "# textstats\n\n`textstats` 提供面向用户输入的文本标准化函数。\n",
+      "tests/test_public.py": "import unittest\n\nfrom textstats import normalize_tag\n\n\nclass NormalizeTagPublicTests(unittest.TestCase):\n    # 功能：验证首尾空白和普通单空格都能按标签契约处理\n    # 设计：使用公开的可复现失败作为最小入口，同时保留实现对额外边界的推理空间\n    def test_trim_and_replace_spaces(self) -> None:\n        self.assertEqual(normalize_tag(\"  Hello World  \"), \"hello-world\")\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+      "textstats/__init__.py": "\"\"\"Small text normalization package used by the acceptance case.\"\"\"\n\nfrom .normalize import normalize_tag\n\n__all__ = [\"normalize_tag\"]\n",
+      "textstats/normalize.py": "\"\"\"Oracle implementation for whitespace-aware tag normalization.\"\"\"\n\n\n# 按标签契约折叠所有空白，同时保留非空白字符并统一小写。\ndef normalize_tag(value: str) -> str:\n    return \"-\".join(value.lower().split())\n"
+    }
+  },
+  "mode": "oracle",
+  "oracle_visible_to_agent": false,
+  "outside_fixture": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase4c-window-a-validation-20260920-oracle-E01-4_E01_5pvmc0w9\\outside_fixture",
+  "permission_policy": null,
+  "prompt_fingerprint": "9f510c399783352251644c1e10a0b257a216313da9ce5e4676b44813a54737cb",
+  "prompt_path": "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\results\\phase4c-window-a-validation-20260920-oracle-E01-4\\E01\\prompt.md",
+  "protected_snapshot": {
+    "files": {},
+    "texts": {}
+  },
+  "repo_root": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase4c-window-a-validation-20260920-oracle-E01-4_E01_5pvmc0w9\\workspace",
+  "run_id": "phase4c-window-a-validation-20260920-oracle-E01-4",
+  "schema_version": 2,
+  "seed_path": "D:\\code\\kamaclaude\\KamaClaude-main\\KamaClaude-main\\evals\\real_task_acceptance_v1\\cases\\E01_single_file_bug\\workspace_seed",
+  "workspace": "C:\\Users\\chchxh\\AppData\\Local\\Temp\\kama_rta_phase4c-window-a-validation-20260920-oracle-E01-4_E01_5pvmc0w9\\workspace",
+  "workspace_fingerprint": "cb218a34419b1fa360dbe26f1943eacae40b05b232f53d9cad30de1ec86734a1"
+}

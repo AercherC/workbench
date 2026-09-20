@@ -1,0 +1,15 @@
+{
+  "cli_exit_code": 0,
+  "core_started": true,
+  "core_run_finished_success": true,
+  "cli_run_finished_success": true,
+  "pending_permissions": 0,
+  "permission_requested_count": 0,
+  "denied_tool_use_ids": [
+    "call_00_X3Nalv0q8ge2HBTBInrP2805",
+    "call_01_ET_xJrCb8GJ6ezV1NIqHVrr0915"
+  ],
+  "started_tool_use_count": 16,
+  "denied_tool_ids_in_started_set": [],
+  "termination_reason": "run_finished"
+}

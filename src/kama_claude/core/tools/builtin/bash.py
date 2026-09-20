@@ -25,7 +25,6 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field
 
 from kama_claude.core.tools.base import BaseTool, ToolResult
-from kama_claude.core.tools.sandbox import SandboxSpec, sandbox_command_args
 from kama_claude.core.tools.workspace import resolve_workspace_path
 
 _MAX_OUTPUT_BYTES = 64 * 1024  # 64 KB
@@ -39,11 +38,11 @@ _CHILD_CREATION_FLAGS = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" e
 
 # 定位一个真实的 POSIX bash；找不到返回 None（回退系统 shell）
 def _resolve_bash() -> Path | None:
-    """解析顺序：PATH 上的 bash（排除 WSL 的 System32/WindowsApps 启动器，其路径语义完全不同）
+    """解析顺序：PATH 上的 bash（排除 Windows System32/WindowsApps 启动器，其路径语义完全不同）
     → 由 git.exe 反推同仓 bash → Windows 常见安装位兜底。"""
     found = shutil.which("bash")
-    # WindowsApps\\bash.exe 也是 WSL 别名；不能只排除旧版 System32 路径，否则会把
-    # Git Bash 语义误切到 WSL，Windows 路径与 UTF-16 控制台输出都会随之失真。
+    # WindowsApps\\bash.exe 也是系统兼容别名；不能只排除旧版 System32 路径，
+    # 否则会把 Git Bash 语义误切到系统 shim，Windows 路径与 UTF-16 控制台输出都会失真。
     if found and not any(marker in found.lower() for marker in ("system32", "windowsapps")):
         return Path(found)
     git = shutil.which("git")
@@ -138,44 +137,13 @@ class BashTool(BaseTool):
     }
 
     # workspace 为会话绑定的命令执行目录；None 表示维持 daemon cwd 的既有语义。
-    # sandbox 载体存在时命令执行落隔离环境（WSL2/Docker），权限决策不受影响
     def __init__(
         self,
         workspace: Path | None = None,
-        *,
-        sandbox_spec: SandboxSpec | None = None,
     ) -> None:
         self._workspace = workspace
         # 构造时解析一次；None 表示回退系统 shell（Windows = cmd.exe，POSIX = /bin/sh）
         self._bash = _resolve_bash()
-        # D1 sandbox：载体在 runner 装配期已 fail-fast 校验，此处只解析一次落定
-        self._sandbox_carrier: str | None = None
-        self._sandbox_spec: SandboxSpec | None = None
-        if sandbox_spec is not None:
-            from kama_claude.core.tools.sandbox import resolve_sandbox_carrier
-
-            carrier = resolve_sandbox_carrier(sandbox_spec)
-            if carrier is None:
-                raise RuntimeError(
-                    "sandbox carrier (WSL2/Docker) not available; "
-                    "refusing to construct a sandboxed bash tool without isolation"
-                )
-            self._sandbox_carrier = carrier
-            self._sandbox_spec = sandbox_spec
-            # 模型唯一能力感知来源（ACI 结论）：执行落点变化必须写进描述
-            carrier_note = (
-                "Commands execute inside a WSL2 Linux sandbox"
-                if carrier == "wsl"
-                else "Commands execute inside a Docker Linux sandbox"
-            )
-            self.description = (
-                f"Execute a shell command and return its output (stdout + stderr combined). "
-                f"{carrier_note}; the working directory is the workspace and relative "
-                f"paths work as usual; use structured cwd for another directory inside it. "
-                f"Non-interactive only — commands requiring user "
-                f"input will hang and time out. Prefer short, focused commands. "
-                f"Output is truncated at 64 KB."
-            )
 
     # 在子进程中执行 shell 命令，合并 stdout/stderr，超时或非零退出码时返回错误
     async def invoke(self, params: dict[str, object]) -> ToolResult:
@@ -200,24 +168,7 @@ class BashTool(BaseTool):
                     )
 
         try:
-            if self._sandbox_carrier is not None:
-                # D1 sandbox：命令经载体落隔离环境（WSL2/Docker），Linux UTF-8 输出。
-                # 文件工具仍在宿主进程内跑，workspace 靠 --cd / 卷挂载保持一致
-                assert self._sandbox_spec is not None  # 载体非空时 spec 必已落定
-                argv = sandbox_command_args(
-                    self._sandbox_carrier,
-                    self._sandbox_spec,
-                    command,
-                    self._workspace,
-                    cwd=execution_cwd,
-                )
-                proc = await asyncio.create_subprocess_exec(
-                    *argv,
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.STDOUT,
-                    creationflags=_CHILD_CREATION_FLAGS,
-                )
-            elif self._bash is not None:
+            if self._bash is not None:
                 # bash -c：与工具名、模型习惯一致 —— POSIX 语法（/d/ 路径、tail、
                 # pwd、heredoc）全部可用。argv 列表传参，不受空格/引号影响。
                 # PYTHONUTF8=1 让 python 子进程在管道下也输出 UTF-8，与解码策略一致。
@@ -254,10 +205,10 @@ class BashTool(BaseTool):
         except Exception as exc:
             return ToolResult(content=str(exc), is_error=True, error_type="runtime_error")
 
-        # 沙箱（Linux 环境）与真实 bash 都输出 UTF-8，本地编码优先仅适用于 cmd.exe 回退
+        # 真实 bash 输出 UTF-8；本地编码优先仅适用于 cmd.exe 回退
         output = _decode_output(
             stdout_bytes,
-            prefer_local=(self._sandbox_carrier is None and self._bash is None),
+            prefer_local=self._bash is None,
         )
         truncated = len(stdout_bytes) > _MAX_OUTPUT_BYTES
         if truncated:

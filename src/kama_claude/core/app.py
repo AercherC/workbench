@@ -59,7 +59,7 @@ from kama_claude.core.bus.commands import (
     WorkspaceRewindCommand,
     WorkspaceRewindResult,
 )
-from kama_claude.core.bus.envelope import EventPushEnvelope
+from kama_claude.core.bus.envelope import EventPushEnvelope, HandlerError
 from kama_claude.core.checkpoints import list_checkpoints, rewind_to_checkpoint
 from kama_claude.core.config import KamaConfig, get_config
 from kama_claude.core.events.activity import ActivityTranslator
@@ -73,7 +73,7 @@ from kama_claude.core.permissions.policy import PermissionMode
 from kama_claude.core.runner import AgentRunner
 from kama_claude.core.runs import new_run_id
 from kama_claude.core.session import SessionManager, SessionStore
-from kama_claude.core.tools.workspace import resolve_workspace
+from kama_claude.core.tools.workspace import WorkspaceBindingError, require_workspace
 from kama_claude.core.transport.ipc_broadcaster import IpcEventBroadcaster
 from kama_claude.core.transport.socket_server import SocketServer, get_connection_writer
 
@@ -141,7 +141,15 @@ class CoreApp:
     async def _agent_run_handler(self, params: dict[str, Any]) -> AgentRunResult:
         assert self._sessions is not None
         cmd = AgentRunCommand.model_validate(params)
-        session = await self._sessions.create(mode="one_shot", title=cmd.goal[:40])
+        session = await self._sessions.create(
+            mode="one_shot",
+            title=cmd.goal[:40],
+            workspace_path=cmd.workspace_path,
+        )
+        # profile 必须在启动后台 run 前安装，避免第一个工具调用抢先进入旧的默认 ASK。
+        assert self._permission_manager is not None
+        self._permission_manager.set_mode(session.id, cmd.permission_mode)
+        self._permission_manager.set_interaction(session.id, cmd.permission_interaction)
         run_id = new_run_id()
         run_task = asyncio.create_task(
             self._sessions.send_message(session.id, cmd.goal, run_id=run_id)
@@ -150,10 +158,17 @@ class CoreApp:
         run_task.add_done_callback(self._running_runs.discard)
         return AgentRunResult(run_id=run_id)
 
-    # 解析会话绑定的 workspace；无绑定或会话不可见时返回 None（daemon cwd 语义）
+    # 解析会话绑定的 workspace；显式路径失效时返回结构化错误而非回退 daemon cwd
     def _session_workspace(self, session_id: str) -> Path | None:
         assert self._sessions is not None
-        return resolve_workspace(self._sessions.workspace_path(session_id))
+        raw = self._sessions.workspace_path(session_id)
+        try:
+            return require_workspace(raw)
+        except WorkspaceBindingError as exc:
+            raise HandlerError(
+                -32013,
+                f"workspace_binding_error: {exc}",
+            ) from exc
 
     # 列出会话工作区内的 kama checkpoint（D3 /rewind 数据面）
     async def _workspace_checkpoints_handler(
@@ -329,6 +344,7 @@ class CoreApp:
         # 只有空 session 被真正从磁盘删除时才丢弃内存模式；普通 close 仍可 resume。
         if deleted and self._permission_manager is not None:
             self._permission_manager.clear_mode(cmd.session_id)
+            self._permission_manager.clear_interaction(cmd.session_id)
         return SessionCloseResult(status="closed")
 
     # 读取生效配置摘要（D4.1）：前端用以推断真实可用模型，绝不回传密钥明文
@@ -428,7 +444,8 @@ class CoreApp:
         # 行为观测层（旁路）：只读订阅原始事件，识别重复失败/失败恢复/提前结束等行为模式，
         # 以 agent.observer 事件追加诊断。同样不改变既有事件协议与 Agent 执行逻辑；
         # 未挂载时（如 KamaEval 直接使用 AgentRunner 自带 bus）行为与改造前完全一致。
-        Observer(self._bus).subscribe()
+        observer = Observer(self._bus)
+        observer.subscribe()
         store = SessionStore(sessions_root)
         self._store = store
         # 刻意不在启动时清理空会话目录：daemon 启动路径不得包含删除文件这类副作用。
@@ -457,6 +474,7 @@ class CoreApp:
                 bus=self._bus,
                 permission_manager=self._permission_manager,
                 mcp_manager=self._mcp_manager,
+                observer=observer,
             ),
             bus=self._bus,
             provider=compact_provider,

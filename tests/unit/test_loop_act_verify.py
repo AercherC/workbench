@@ -11,6 +11,7 @@ AgentLoop act/verify 闭环单元测试。
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 
 import pytest
 
@@ -433,6 +434,34 @@ async def test_end_turn_verified_terminates_immediately() -> None:
     await loop.run(ctx)
     assert ctx.status == "success"
     assert ctx.step == 2
+    assert _reminder_count(ctx, _END_VERIFY_REMINDER) == 0
+
+
+# 功能：验证同一路径 read-back 后 A2 直接放行，不再额外拉起验证 step
+# 设计：写入使用相对路径、读取使用 workspace 下绝对路径，覆盖真实 Smoke Test 的路径形态；
+#       step=3 表示 write/read/final 三步，若 A2 误判则会变成额外的一轮模型调用
+async def test_same_path_readback_avoids_extra_finalization_step(tmp_path: Path) -> None:
+    ledger: list[str] = []
+    tracker = ActionSemanticsTracker(workspace=tmp_path)
+    provider = _MockProvider([
+        LlmResponse(
+            stop_reason="tool_use",
+            tool_calls=[_tc("write_file", "t1", {"path": ".\\value.txt"})],
+        ),
+        LlmResponse(
+            stop_reason="tool_use",
+            tool_calls=[_tc("read_file", "t2", {"path": str(tmp_path / "value.txt")})],
+        ),
+        LlmResponse(stop_reason="end_turn", text="done"),
+    ])
+    loop = _make_loop(provider, _probe_registry(ledger), tracker=tracker)
+    ctx = _ctx()
+
+    await loop.run(ctx)
+
+    assert ctx.status == "success"
+    assert ctx.step == 3
+    assert tracker.mutated_without_verify() is False
     assert _reminder_count(ctx, _END_VERIFY_REMINDER) == 0
 
 

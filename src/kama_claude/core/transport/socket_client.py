@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -19,6 +20,7 @@ from kama_claude.core.bus.envelope import JsonRpcRequest
 type EventHandler = Callable[[dict[str, Any]], Awaitable[None]]
 
 _MAX_LINE_BYTES = 64 * 1024 * 1024  # 64 MB per frame，兼容 MCP 大文件工具结果
+logger = logging.getLogger(__name__)
 
 
 class IpcError(RuntimeError):
@@ -40,6 +42,62 @@ class SocketClient:
         self._writer: asyncio.StreamWriter | None = None
         self._pending: dict[str, asyncio.Future[dict[str, Any]]] = {}
         self._event_handlers: list[EventHandler] = []
+        # 保存 reader 终止诊断，避免上层只看到一个永不完成的 finished Event。
+        self._termination_reason: str | None = None
+        self._termination_exception_type: str | None = None
+        self._termination_exception_message: str | None = None
+        self._event_count = 0
+        self._last_event_type: str | None = None
+        self._last_run_id: str | None = None
+        self._run_finished_received = False
+
+    @property
+    def termination_reason(self) -> str | None:
+        """返回 reader 最近一次终止原因，例如 eof 或 dispatch_error。"""
+        return self._termination_reason
+
+    @property
+    def event_count(self) -> int:
+        """返回已成功解码并进入事件分发的事件数量。"""
+        return self._event_count
+
+    @property
+    def last_event_type(self) -> str | None:
+        """返回最近一个已接收事件的 type。"""
+        return self._last_event_type
+
+    @property
+    def last_run_id(self) -> str | None:
+        """返回最近一个已接收事件携带的 run_id。"""
+        return self._last_run_id
+
+    @property
+    def termination_exception(self) -> str | None:
+        """返回终止异常的类型和消息；无异常终止时返回 None。"""
+        if self._termination_exception_type is None:
+            return None
+        return f"{self._termination_exception_type}: {self._termination_exception_message}"
+
+    def _record_termination(self, reason: str, exc: BaseException | None = None) -> None:
+        """记录 reader 终止事实，供 CLI 快速失败和日志诊断共同使用。"""
+        self._termination_reason = reason
+        if exc is not None:
+            self._termination_exception_type = type(exc).__name__
+            self._termination_exception_message = str(exc)
+        log = (
+            logger.debug
+            if reason == "cancelled" and self._run_finished_received
+            else logger.warning
+        )
+        log(
+            "socket client event loop terminated reason=%s events=%d "
+            "last_event_type=%s last_run_id=%s exception=%s",
+            reason,
+            self._event_count,
+            self._last_event_type,
+            self._last_run_id,
+            self.termination_exception,
+        )
 
     # 建立到 core 守护进程的 TCP 连接
     async def connect(self) -> None:
@@ -80,14 +138,28 @@ class SocketClient:
             while True:
                 try:
                     line = await self._reader.readline()
-                except (ConnectionResetError, OSError):
-                    break
-                except (ValueError, asyncio.LimitOverrunError):
-                    # 单行超出 limit；丢弃本行，继续读取后续消息
-                    continue
+                except ConnectionResetError as e:
+                    self._record_termination("connection_reset", e)
+                    return
+                except (OSError, ValueError, asyncio.LimitOverrunError) as e:
+                    self._record_termination("read_error", e)
+                    return
                 if not line:
-                    break
-                await self._dispatch(line)
+                    self._record_termination("eof")
+                    return
+                try:
+                    await self._dispatch(line)
+                except json.JSONDecodeError as e:
+                    self._record_termination("json_decode_error", e)
+                    return
+                except Exception as e:
+                    # presentation handler 失败时必须让 CLI 看到 reader 已终止，
+                    # 不能把异常留在后台 task 中再让主协程永久等待。
+                    self._record_termination("dispatch_error", e)
+                    return
+        except asyncio.CancelledError:
+            self._record_termination("cancelled")
+            raise
         finally:
             for fut in self._pending.values():
                 if not fut.done():
@@ -96,10 +168,7 @@ class SocketClient:
 
     # 解析单行消息并路由到 pending future（RPC 响应）或 event handler（服务器推送）
     async def _dispatch(self, line: bytes) -> None:
-        try:
-            msg: dict[str, Any] = json.loads(line)
-        except json.JSONDecodeError:
-            return
+        msg: dict[str, Any] = json.loads(line)
 
         if "jsonrpc" in msg:
             req_id: str | None = msg.get("id")
@@ -115,6 +184,10 @@ class SocketClient:
                         fut.set_result(msg.get("result") or {})
         elif msg.get("kind") == "event":
             event_data: dict[str, Any] = msg.get("event", {})
+            self._event_count += 1
+            self._last_event_type = event_data.get("type")
+            self._last_run_id = event_data.get("run_id")
+            if self._last_event_type == "run.finished":
+                self._run_finished_received = True
             for handler in self._event_handlers:
                 await handler(event_data)
-

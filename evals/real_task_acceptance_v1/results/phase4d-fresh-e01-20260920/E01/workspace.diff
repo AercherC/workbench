@@ -1,0 +1,27 @@
+--- a/textstats/normalize.py
++++ b/textstats/normalize.py
+@@ -1,6 +1,21 @@
+-"""Tag normalization implementation containing the seeded bug."""
++"""Tag normalization implementation.
++
++Contract for :func:`normalize_tag`:
++
++* leading and trailing whitespace is stripped;
++* every run of consecutive whitespace characters is collapsed to a single ``-``;
++* all other characters are preserved, lowercased only;
++* empty or all-whitespace input yields the empty string.
++"""
+ 
+ 
+-# 将标签转为 URL 友好的小写形式；当前实现未处理所有空白边界。
+ def normalize_tag(value: str) -> str:
+-    return value.lower().replace(" ", "-")
++    """Return a lowercase, URL-friendly tag for ``value``.
++
++    ``str.split()`` with no arguments splits on *any* run of whitespace
++    characters (including tabs, newlines and Unicode whitespace) and drops
++    leading/trailing runs, so joining the result with ``"-"`` performs the
++    trim, collapse and replace operations in one step.  Non-whitespace
++    characters are left untouched apart from lowercasing.
++    """
++    return "-".join(value.lower().split())

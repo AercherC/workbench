@@ -3,9 +3,11 @@ Eval Agent 执行子进程。
 
 职责：在隔离的 trial workspace 中以独立进程运行真实 AgentRunner，逐轮驱动用例并产出落盘产物。
 架构位置：位于 Eval 执行支撑层，由 DirectSubprocessAgentAdapter 以子进程方式拉起。
-主要流程：读 request.json → 构造 SessionStore/Session/Runner → 逐轮 run_and_capture → 写出 AgentRunArtifact 到 result.json。
+主要流程：读 request.json，构造 SessionStore/Session/Runner，逐轮 run_and_capture，
+写出 AgentRunArtifact 到 result.json。
 
-注意：本模块不切换主进程 cwd（cwd 由适配层在子进程层面设置），也复用真实 AgentRunner，不改动 Agent 核心。
+注意：本模块不切换主进程 cwd（cwd 由适配层在子进程层面设置），也复用真实
+AgentRunner，不改动 Agent 核心。
 """
 
 from __future__ import annotations
@@ -21,7 +23,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from evals.kama_eval.git_meta import git_info
-from evals.kama_eval.payload_trace import TracingProvider, TraceWriter
+from evals.kama_eval.payload_trace import TraceWriter, TracingProvider
 from evals.kama_eval.permission_profile import build_permission_setup
 from evals.kama_eval.schema import AgentRunArtifact, PermissionProfile, TrialLimits
 from kama_claude.core.config import KamaConfig, get_config
@@ -34,6 +36,7 @@ from kama_claude.core.runner import AgentRunner
 from kama_claude.core.runs import new_run_id
 from kama_claude.core.session.model import Session
 from kama_claude.core.session.store import SessionStore
+from kama_claude.core.tools.workspace import require_workspace
 
 # evals/kama_eval/worker.py → parents[2] = 项目根（含 src/，用于 git 元信息与路径推导）
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -133,7 +136,10 @@ async def _drive(request: WorkerRequest) -> AgentRunArtifact:
         config.agent.max_steps = request.limits.max_steps
 
     provider = make_provider(config.llm.default_model)
-    workspace = Path(request.workspace)
+    # Worker 明确绑定 task workspace；cwd 只是进程启动参数，不是 Runtime 的事实来源
+    workspace = require_workspace(request.workspace)
+    if workspace is None:  # pragma: no cover - request schema 已要求 workspace
+        raise ValueError("eval worker requires an explicit workspace")
     store = SessionStore(workspace / ".eval_sessions")
     bus = EventBus()
     # C2 Permission：case 声明 permission_profile 时挂真实 PermissionManager + 确定性 responder；
@@ -156,6 +162,7 @@ async def _drive(request: WorkerRequest) -> AgentRunArtifact:
         title=request.turns[0][:40],
         created_at=_now(),
         updated_at=_now(),
+        workspace_path=str(workspace),
     )
     store.write_meta(session)
     if permission_manager is not None and config.permission.mode is PermissionMode.FULL_ACCESS:
@@ -210,7 +217,7 @@ async def _drive(request: WorkerRequest) -> AgentRunArtifact:
         events_paths=events_paths,
         workspace=str(workspace),
         elapsed_seconds=elapsed,
-        runtime=collect_runtime_metadata(request, config),
+        runtime=collect_runtime_metadata(request, config, root=workspace),
         payload_trace_path=(
             str(store.runs_dir(sid) / "payload_trace.jsonl")
             if trace_writer is not None
@@ -231,6 +238,9 @@ def main(req_path: Path, res_path: Path) -> None:
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
-        print("usage: python -m evals.kama_eval.worker <request.json> <result.json>", file=sys.stderr)
+        print(
+            "usage: python -m evals.kama_eval.worker <request.json> <result.json>",
+            file=sys.stderr,
+        )
         raise SystemExit(2)
     main(Path(sys.argv[1]), Path(sys.argv[2]))
