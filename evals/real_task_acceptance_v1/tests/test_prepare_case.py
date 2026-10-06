@@ -66,9 +66,9 @@ class PrepareCaseTests(unittest.TestCase):
                 second["environment_fingerprint"],
             )
             first_config = json.loads(
-                (
-                    RESULTS_ROOT / "unit-env-fingerprint-a" / "E04" / "config.json"
-                ).read_text(encoding="utf-8")
+                (RESULTS_ROOT / "unit-env-fingerprint-a" / "E04" / "config.json").read_text(
+                    encoding="utf-8"
+                )
             )
             self.assertTrue(first_config["external_fixture_present"])
             self.assertEqual(

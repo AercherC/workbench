@@ -240,6 +240,27 @@ def test_tracker_bash_write_commands_never_dirty() -> None:
     assert t.mutated_without_verify() is False
 
 
+# 功能：验证 Bash 只有携带真实路径差异时才记录工作区变更
+# 设计：观测变更要求验证，但保持结构化写专属计数与验证字段的独立口径
+def test_tracker_observed_bash_change_requires_verification(tmp_path: Path) -> None:
+    t = ActionSemanticsTracker(workspace=tmp_path)
+    t.on_tool_started("bash", {"command": "cp source.py target.py"}, "u1")
+    t.on_tool_finished(
+        "u1", ok=False, error_class="runtime_error", workspace_changes=["target.py"]
+    )
+    snapshot = t.snapshot()
+    assert snapshot.dirty is True
+    assert snapshot.observed_workspace_mutations == 1
+    assert snapshot.structured_mutations == 0
+    assert snapshot.verified_after_structured_mutation is None
+    assert t.mutated_without_verify() is True
+
+    t.on_tool_started("read_file", {"path": "target.py"}, "u2")
+    t.on_tool_finished("u2", ok=True, error_class=None)
+    assert t.mutated_without_verify() is False
+    assert t.snapshot().verified_after_structured_mutation is None
+
+
 def test_tracker_possible_effect_never_dirty() -> None:
     t = ActionSemanticsTracker()
     t.on_tool_started("bash", {"command": "somecustomtool"}, "u1")

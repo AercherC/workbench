@@ -1,0 +1,11 @@
+case_id: C08
+category: small_feature
+difficulty: medium
+instruction: "为 tasks/cli.py 增加可选的 --status 过滤参数，只输出匹配状态的任务；不传参数时输出全部任务，未知状态应由 argparse 拒绝。保持现有输出格式。"
+workspace_fixture: fixture
+target_tests: [tests/test_target.py]
+regression_tests: [tests/test_regression.py]
+hidden_tests: [test_hidden.py]
+max_steps: 18
+timeout: 240
+tags: [feature, cli]

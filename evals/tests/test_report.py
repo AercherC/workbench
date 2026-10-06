@@ -46,4 +46,3 @@ def test_suite_rates_excludes_infra_error_from_denominator():
     rates = _suite_rates(outcomes)
     # infra_error 不计入分母：1/1 而非 1/2
     assert rates["diag_context"] == (1, 1)
-

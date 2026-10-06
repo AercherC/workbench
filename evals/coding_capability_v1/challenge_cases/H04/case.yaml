@@ -1,0 +1,19 @@
+case_id: H04
+category: cross_file_change
+instruction: 实现规则授权：Rule 支持 subject/action 的精确值或 '*'，effect 仅 allow/deny；匹配规则中 deny
+  优先于 allow，无匹配默认拒绝。codec 必须校验 payload，audit 返回决定及实际命中的规则索引，顺序保持输入顺序。
+workspace_fixture: fixture
+target_tests:
+- tests/test_target.py
+regression_tests:
+- tests/test_regression.py
+hidden_tests:
+- test_hidden.py
+max_steps: 30
+timeout: 120
+difficulty: hard
+tags:
+- model-codec-service
+- deny-precedence
+protected_paths: []
+version: 1

@@ -8,7 +8,7 @@ Trace 归一化层（双维度评测 Phase A）。
 设计约束：
 - 事件映射只做「改名与结构对齐」，不推断、不丢弃事实；无法归一化的事件按原 type 透传；
 - test.started / test.finished 是补充视角：对判定为 VERIFYING 的 bash 调用额外派生一条
-  验证事件（复用 activity.classify_tool 的唯一语义表），tool.* 记录仍然保留；
+  验证事件（复用 core.actions.semantics.profile_action 的唯一验证语义），tool.* 记录仍然保留；
 - llm.request 由 step.started 派生（一次 step = 一次 LLM 请求，AgentLoop 语义等价），
   llm.response 由 llm.usage 派生（携带 token 用量）；
 - duration_ms 优先取源事件的 elapsed_ms，缺失时由 ts 差值回填。
@@ -22,7 +22,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from kama_claude.core.events.activity import ActivityKind, classify_tool
+from kama_claude.core.actions.semantics import profile_action
+from kama_claude.core.events.activity import classify_tool
 
 # 归一化事件类型集合（新增事件类型无需在此登记，透传即可）
 TRACE_TOOL_EVENTS = ("tool.called", "tool.finished", "tool.failed")
@@ -37,7 +38,7 @@ class TraceRecord(BaseModel):
     run_id: str
     type: str
     task_id: int | None = None
-    action: str | None = None       # 工具语义类别（planning/exploring/executing/verifying）
+    action: str | None = None  # 工具语义类别（planning/exploring/executing/verifying）
     tool: str | None = None
     success: bool | None = None
     duration_ms: int | None = None
@@ -61,6 +62,11 @@ def _record(seq: int, ev: dict[str, Any], **fields: Any) -> TraceRecord:
     return TraceRecord(id=seq, type=str(fields.pop("type", ev.get("type", ""))), **fields)
 
 
+def _source_payload(ev: dict[str, Any]) -> dict[str, Any]:
+    """返回未被统一顶层字段消费的源事件 payload，保证未知事件无损透传。"""
+    return {key: value for key, value in ev.items() if key not in {"type", "ts", "run_id"}}
+
+
 def normalize_events(events: list[dict[str, Any]]) -> list[TraceRecord]:
     """把一次 run 的原始事件流归一化为统一 trace 记录。
 
@@ -75,14 +81,20 @@ def normalize_events(events: list[dict[str, Any]]) -> list[TraceRecord]:
         etype = ev.get("type", "")
 
         if etype == "run.started":
-            records.append(_record(seq, ev, type="agent.started", extra={"goal": ev.get("goal", "")}))
+            records.append(
+                _record(seq, ev, type="agent.started", extra={"goal": ev.get("goal", "")})
+            )
         elif etype == "run.finished":
             status = ev.get("status", "")
-            records.append(_record(
-                seq, ev, type="agent.finished",
-                success=status == "success",
-                extra={"status": status, "reason": ev.get("reason"), "steps": ev.get("steps")},
-            ))
+            records.append(
+                _record(
+                    seq,
+                    ev,
+                    type="agent.finished",
+                    success=status == "success",
+                    extra={"status": status, "reason": ev.get("reason"), "steps": ev.get("steps")},
+                )
+            )
         elif etype == "step.started":
             records.append(_record(seq, ev, type="llm.request", extra={"step": ev.get("step")}))
         elif etype == "step.finished":
@@ -91,15 +103,33 @@ def normalize_events(events: list[dict[str, Any]]) -> list[TraceRecord]:
             uid = str(ev.get("tool_use_id", ""))
             started_info[uid] = (str(ev.get("ts", "")), dict(ev.get("params", {})))
             tool = str(ev.get("tool_name", ""))
-            kind = classify_tool(tool, ev.get("params", {}))
-            records.append(_record(
-                seq, ev, type="tool.called", tool=tool, action=kind.value,
-                extra={"tool_use_id": uid, "params_keys": sorted(ev.get("params", {}).keys())},
-            ))
-            # VERIFYING 的 bash 调用额外派生验证事件（唯一语义表，不另立标准）
-            if kind is ActivityKind.VERIFYING:
+            params = ev.get("params", {})
+            semantics = profile_action(tool, params)
+            kind = classify_tool(tool, params)
+            records.append(
+                _record(
+                    seq,
+                    ev,
+                    type="tool.called",
+                    tool=tool,
+                    action=kind.value,
+                    extra={"tool_use_id": uid, "params_keys": sorted(ev.get("params", {}).keys())},
+                )
+            )
+            # 验证语义由 canonical profile_action 判定；UI 阶段仍沿用既有 action 值。
+            if semantics.is_verification:
+                records[-1].action = "verifying"
                 seq += 1
-                records.append(_record(seq, ev, type="test.started", tool=tool, action="verifying"))
+                records.append(
+                    _record(
+                        seq,
+                        ev,
+                        type="test.started",
+                        tool=tool,
+                        action="verifying",
+                        extra={"tool_use_id": uid},
+                    )
+                )
         elif etype == "tool.call_finished":
             tool = str(ev.get("tool_name", ""))
             uid = str(ev.get("tool_use_id", ""))
@@ -107,52 +137,113 @@ def normalize_events(events: list[dict[str, Any]]) -> list[TraceRecord]:
             duration = ev.get("elapsed_ms")
             if duration is None:
                 duration = _iso_diff_ms(start_ts, ev.get("ts"))
-            records.append(_record(
-                seq, ev, type="tool.finished", tool=tool, success=True,
-                duration_ms=int(duration) if duration is not None else None,
-                extra={"tool_use_id": uid},
-            ))
-            kind = classify_tool(tool, params)
-            if kind is ActivityKind.VERIFYING:
-                seq += 1
-                records.append(_record(
-                    seq, ev, type="test.finished", tool=tool, success=True,
+            records.append(
+                _record(
+                    seq,
+                    ev,
+                    type="tool.finished",
+                    tool=tool,
+                    success=True,
                     duration_ms=int(duration) if duration is not None else None,
-                ))
+                    extra={
+                        "tool_use_id": uid,
+                        "workspace_changes": ev.get("workspace_changes"),
+                    },
+                )
+            )
+            if profile_action(tool, params).is_verification:
+                seq += 1
+                records.append(
+                    _record(
+                        seq,
+                        ev,
+                        type="test.finished",
+                        tool=tool,
+                        success=True,
+                        duration_ms=int(duration) if duration is not None else None,
+                        extra={"tool_use_id": uid, "exit_code": ev.get("exit_code")},
+                    )
+                )
         elif etype == "tool.call_failed":
-            records.append(_record(
-                seq, ev, type="tool.failed", tool=str(ev.get("tool_name", "")), success=False,
-                duration_ms=ev.get("elapsed_ms"),
-                extra={
-                    "tool_use_id": ev.get("tool_use_id"),
-                    "error_class": ev.get("error_class"),
-                    "error_message": ev.get("error_message"),
-                },
-            ))
+            uid = str(ev.get("tool_use_id", ""))
+            tool = str(ev.get("tool_name", ""))
+            start_ts, params = started_info.get(uid, ("", {}))
+            duration = ev.get("elapsed_ms")
+            if duration is None:
+                duration = _iso_diff_ms(start_ts, ev.get("ts"))
+            records.append(
+                _record(
+                    seq,
+                    ev,
+                    type="tool.failed",
+                    tool=tool,
+                    success=False,
+                    duration_ms=int(duration) if duration is not None else None,
+                    extra={
+                        "tool_use_id": uid,
+                        "error_class": ev.get("error_class"),
+                        "error_message": ev.get("error_message"),
+                        "exit_code": ev.get("exit_code"),
+                        "workspace_changes": ev.get("workspace_changes"),
+                    },
+                )
+            )
+            # 只有进程型验证命令提供非零退出码时，才能确定“测试已执行但失败”。
+            # timeout/权限/异常等 tool failure 不派生 test.finished，避免混淆事实层。
+            exit_code = ev.get("exit_code")
+            if (
+                profile_action(tool, params).is_verification
+                and isinstance(exit_code, int)
+                and exit_code != 0
+            ):
+                seq += 1
+                records.append(
+                    _record(
+                        seq,
+                        ev,
+                        type="test.finished",
+                        tool=tool,
+                        success=False,
+                        duration_ms=int(duration) if duration is not None else None,
+                        extra={"tool_use_id": uid, "exit_code": exit_code},
+                    )
+                )
         elif etype in ("plan.created", "plan.updated"):
-            records.append(_record(
-                seq, ev, type=etype,
-                extra={"version": ev.get("version"), "task_count": ev.get("task_count")},
-            ))
+            records.append(
+                _record(
+                    seq,
+                    ev,
+                    type=etype,
+                    extra={"version": ev.get("version"), "task_count": ev.get("task_count")},
+                )
+            )
         elif etype in ("task.started", "task.completed"):
             task_id = ev.get("task_id")
-            records.append(_record(
-                seq, ev, type=etype,
-                task_id=int(task_id) if task_id is not None else None,
-                extra={"subject": ev.get("subject", "")},
-            ))
+            records.append(
+                _record(
+                    seq,
+                    ev,
+                    type=etype,
+                    task_id=int(task_id) if task_id is not None else None,
+                    extra={"subject": ev.get("subject", "")},
+                )
+            )
         elif etype == "llm.usage":
-            records.append(_record(
-                seq, ev, type="llm.response",
-                extra={
-                    "input_tokens": ev.get("input_tokens", 0),
-                    "output_tokens": ev.get("output_tokens", 0),
-                    "context_pct": ev.get("context_pct", 0.0),
-                },
-            ))
+            records.append(
+                _record(
+                    seq,
+                    ev,
+                    type="llm.response",
+                    extra={
+                        "input_tokens": ev.get("input_tokens", 0),
+                        "output_tokens": ev.get("output_tokens", 0),
+                        "context_pct": ev.get("context_pct", 0.0),
+                    },
+                )
+            )
         else:
             # permission.* / subagent.* / context.compacted / log.line 等：透传保留事实
-            records.append(_record(seq, ev, type=etype))
+            records.append(_record(seq, ev, type=etype, extra=_source_payload(ev)))
 
         seq += 1
     return records

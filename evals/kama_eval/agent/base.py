@@ -20,4 +20,3 @@ class AgentAdapter(ABC):
     @abstractmethod
     async def run(self, case: EvalCase, env: TrialEnvironment) -> AgentRunArtifact:
         """在 env.workspace 内运行用例并返回 Agent 实际产出。"""
-

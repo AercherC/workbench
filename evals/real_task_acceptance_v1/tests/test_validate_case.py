@@ -35,17 +35,19 @@ class ValidateCaseTests(unittest.TestCase):
         try:
             oracle_case = {
                 "public_test_command": [
-                    "python", "-m", "unittest", "discover", "-s", "tests",
-                    "-p", "test_public.py",
+                    "python",
+                    "-m",
+                    "unittest",
+                    "discover",
+                    "-s",
+                    "tests",
+                    "-p",
+                    "test_public.py",
                 ],
                 "timeout_seconds": 15,
             }
-            oracle_result = run_public_test(
-                oracle_case, Path(str(prepared_oracle["workspace"]))
-            )
-            nop_result = run_public_test(
-                oracle_case, Path(str(prepared_nop["workspace"]))
-            )
+            oracle_result = run_public_test(oracle_case, Path(str(prepared_oracle["workspace"])))
+            nop_result = run_public_test(oracle_case, Path(str(prepared_nop["workspace"])))
             self.assertEqual(oracle_result["status"], "pass")
             self.assertGreater(oracle_result["tests_run"], 0)
             self.assertEqual(nop_result["status"], "fail")

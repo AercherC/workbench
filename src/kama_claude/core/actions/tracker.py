@@ -7,8 +7,8 @@
 设计边界（Phase 3 方案 §3.4，拍板确认）：
 - **只记录与查询，不设阈值、不做任何干预**：查询接口在 Phase 3 运行时没有任何调用方，
   是留给 Recovery Controller（下一阶段）的触发器输入；
-- 改动口径与 Observer/evals 一致：只有结构化写（DEFINITE）算 dirty，bash 黑盒不计
-  （2026-09-11 清理：原"bash 高置信 DEFINITE"超集口径随 shell effect 剖析一并退役）；
+- 改动口径：结构化写仍按语义表计数；Bash 只有 ToolResult 携带实际文件状态差异时才计入 dirty，
+  不解析任意命令文本推测写盘；
 - 按 tool_use_id 幂等：同一次调用的重复 finished 事件只计一次（与 invoke 内部重试
   多次发布 tool.call_failed 的事实对齐，按调用去重）；
 - tracker 为 None 时（config 关闭）loop/runner 零开销、零行为差异。
@@ -60,10 +60,11 @@ class ActionSemanticsTracker:
         self._signatures: deque[tuple[str, str]] = deque(maxlen=self._window)
         self._total_failures = 0
         self._control_denials = 0
-        # --- mutate→verify 状态机（口径：只有结构化写算改动） ---
+        # --- mutate→verify 状态机（结构化写与已观测工作区差异均算实际改动） ---
         self._dirty = False
         self._verified_since_mutation = False
         self._structured_mutations = 0
+        self._observed_workspace_mutations = 0
         self._structured_attempts = 0
         self._verified_after_structured: bool | None = None
         # 成功结构化写入后必须逐文件 read-back；强验证（如 pytest）可整体清空。
@@ -86,7 +87,14 @@ class ActionSemanticsTracker:
             self._verified_after_structured = False
 
     # 工具调用收尾调用（成功或最终失败各一次；按 tool_use_id 幂等）
-    def on_tool_finished(self, tool_use_id: str, *, ok: bool, error_class: str | None) -> None:
+    def on_tool_finished(
+        self,
+        tool_use_id: str,
+        *,
+        ok: bool,
+        error_class: str | None,
+        workspace_changes: list[str] | None = None,
+    ) -> None:
         if tool_use_id in self._finished:
             return  # 同一次调用的重复收尾（内部重试等）只计一次
         record = self._pending.pop(tool_use_id, None)
@@ -94,11 +102,24 @@ class ActionSemanticsTracker:
             return  # 未知调用（如 tracker 中途挂载）：防御性忽略
         tool_name, sem, params = record
         self._finished.add(tool_use_id)
+        changed_paths = [
+            canonical
+            for raw in (workspace_changes or [])
+            if (canonical := self._canonical_path(raw)) is not None
+        ]
+        observed_change = bool(workspace_changes)
+        if observed_change:
+            self._dirty = True
+            self._verified_since_mutation = False
+            self._observed_workspace_mutations += 1
+            self._pending_verification_paths.update(changed_paths)
+            if self._structured_attempts > 0:
+                self._verified_after_structured = False
         if ok:
             # 任何成功打断严格链与同工具链
             self._strict_streak = 0
             self._chain_tool, self._chain_len = None, 0
-            if sem.is_verification:
+            if sem.is_verification and not observed_change:
                 self._verification_events += 1
                 self._verified_since_mutation = True
                 if self._structured_attempts > 0:
@@ -113,9 +134,9 @@ class ActionSemanticsTracker:
                     self._verification_events += 1
                     if not self._pending_verification_paths:
                         self._verified_since_mutation = True
-                        self._verified_after_structured = True
+                        if self._structured_attempts > 0:
+                            self._verified_after_structured = True
             if sem.workspace_effect is WorkspaceEffect.DEFINITE:
-                # 只有结构化写可达此处（黑盒口径：bash 恒为 POSSIBLE）
                 self._dirty = True
                 self._verified_since_mutation = False
                 if sem.kind is ActionKind.WRITE:
@@ -171,13 +192,16 @@ class ActionSemanticsTracker:
         except (OSError, RuntimeError, ValueError):
             return None
 
-    # A2 查询：出现过 DEFINITE 改动、且其后没有任何验证成功
+    # A2 查询：出现过结构化写或已观测文件变更、且其后没有验证成功
     def mutated_without_verify(self) -> bool:
         return self._dirty and not self._verified_since_mutation
 
-    # 会话结束仪式查询：出现过 DEFINITE 改动（无论是否已验证）——
-    # 交接（提交产物/更新计划）对已验证的改动同样有意义
+    # 查询是否发生过成功的结构化写入，供只针对该类写入的调用方使用。
     def has_structured_mutations(self) -> bool:
+        return self._structured_mutations > 0
+
+    # 会话收尾查询：出现过结构化写或 Bash 文件状态快照确认的工作区变更
+    def has_workspace_mutations(self) -> bool:
         return self._dirty
 
     # 固化为可序列化快照（供 semantics.snapshot 事件与对账使用）
@@ -197,6 +221,7 @@ class ActionSemanticsTracker:
             dirty=self._dirty,
             verified_since_mutation=self._verified_since_mutation,
             structured_mutations=self._structured_mutations,
+            observed_workspace_mutations=self._observed_workspace_mutations,
             structured_mutation_attempts=self._structured_attempts,
             verified_after_structured_mutation=self._verified_after_structured,
             verification_events=self._verification_events,

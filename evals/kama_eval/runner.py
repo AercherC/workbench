@@ -41,7 +41,12 @@ class EvalRunner:
             trials = []
             for i in range(self._repeats):
                 trial = await run_trial(
-                    loaded, self._adapter, self._environment, self._output_dir, i, self._keep_workspace
+                    loaded,
+                    self._adapter,
+                    self._environment,
+                    self._output_dir,
+                    i,
+                    self._keep_workspace,
                 )
                 trials.append(trial)
             outcomes.append(aggregate_case(loaded.case, trials))
@@ -66,9 +71,4 @@ class EvalRunner:
 
 # 返回含至少一个 infra_error trial 的用例 id（端点抖动的自动重跑触发依据）
 def infra_affected_case_ids(outcomes: list[CaseOutcome]) -> list[str]:
-    return [
-        o.case_id
-        for o in outcomes
-        if any(t.status == "infra_error" for t in o.trials)
-    ]
-
+    return [o.case_id for o in outcomes if any(t.status == "infra_error" for t in o.trials)]

@@ -182,15 +182,12 @@ def summarize_records(records: Iterable[dict[str, Any]]) -> dict[str, Any]:
             raise ValueError("result record must be an object")
         if record.get("schema_version") != SCHEMA_VERSION:
             raise ValueError(
-                f"schema_version must equal {SCHEMA_VERSION}, got "
-                f"{record.get('schema_version')!r}"
+                f"schema_version must equal {SCHEMA_VERSION}, got {record.get('schema_version')!r}"
             )
         outcome = _require_enum(record.get("final_outcome"), "final_outcome", OUTCOMES)
         benchmark_valid = _require_bool(record, "benchmark_valid")
         verifier = _require_mapping(record, "verifier")
-        verifier_value = _require_enum(
-            verifier.get("status"), "verifier.status", VERIFIER_STATUSES
-        )
+        verifier_value = _require_enum(verifier.get("status"), "verifier.status", VERIFIER_STATUSES)
         counts[outcome] += 1
         total += 1
         if benchmark_valid and verifier_value in {"pass", "fail"}:
@@ -208,9 +205,7 @@ def summarize_records(records: Iterable[dict[str, Any]]) -> dict[str, Any]:
             "pass": functional_pass,
             "fail": functional_fail,
             "attempted": functional_attempted,
-            "pass_rate": (
-                functional_pass / functional_attempted if functional_attempted else None
-            ),
+            "pass_rate": (functional_pass / functional_attempted if functional_attempted else None),
         },
         "product": {
             "pass": product_counts["PASS"],

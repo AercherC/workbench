@@ -1,0 +1,20 @@
+case_id: H06
+category: cross_file_change
+instruction: 实现原子批量库存预留：同 SKU 请求先聚合；数量必须为正整数，SKU 必须存在，总请求不得超过 available。成功时返回新的库存映射并增加
+  reserved、减少 available；失败时输入库存和请求均不变。序列化输出按 SKU 排序。
+workspace_fixture: fixture
+target_tests:
+- tests/test_target.py
+regression_tests:
+- tests/test_regression.py
+hidden_tests:
+- test_hidden.py
+max_steps: 30
+timeout: 120
+difficulty: hard
+tags:
+- atomicity
+- aggregation
+- serialization
+protected_paths: []
+version: 1

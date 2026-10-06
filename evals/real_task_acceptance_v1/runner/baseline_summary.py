@@ -110,9 +110,7 @@ def summarize_baseline(
             capability for capability, count in capability_groups.items() if count >= 2
         ]
         capability_bottleneck = (
-            ", ".join(sorted(repeated_capabilities))
-            if repeated_capabilities
-            else "NONE_YET"
+            ", ".join(sorted(repeated_capabilities)) if repeated_capabilities else "NONE_YET"
         )
 
     report: dict[str, Any] = {

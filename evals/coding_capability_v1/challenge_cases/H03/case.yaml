@@ -1,0 +1,21 @@
+case_id: H03
+category: repository_navigation
+instruction: 修复 crawler 使用的 canonical_url authoritative owner：scheme/host 小写，移除 http:80
+  与 https:443，删除 fragment，解析 path 的 . 和 ..，保留根斜杠；query 按 key 再 value 排序且保留重复项与空值。只接受
+  http/https 且必须有 host。不要修改 legacy compatibility normalizer。
+workspace_fixture: fixture
+target_tests:
+- tests/test_target.py
+regression_tests:
+- tests/test_regression.py
+hidden_tests:
+- test_hidden.py
+max_steps: 32
+timeout: 120
+difficulty: hard
+tags:
+- authoritative-owner
+- url-semantics
+- distractor
+protected_paths: []
+version: 1

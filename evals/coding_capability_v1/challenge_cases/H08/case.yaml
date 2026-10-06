@@ -1,0 +1,19 @@
+case_id: H08
+category: regression_sensitive_fix
+instruction: 实现 layered settings 合并：mapping 递归合并，标量和 list 由后层整体替换，None 删除对应键；输入层不得被修改。resolve
+  必须返回可 JSON 序列化的新对象。保留零层返回空 dict 的行为。
+workspace_fixture: fixture
+target_tests:
+- tests/test_target.py
+regression_tests:
+- tests/test_regression.py
+hidden_tests:
+- test_hidden.py
+max_steps: 30
+timeout: 120
+difficulty: hard
+tags:
+- recursive-merge
+- immutability
+protected_paths: []
+version: 1

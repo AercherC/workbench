@@ -39,3 +39,9 @@ tmp/
 # 评测运行产物与源码备份（生成物，不入库）
 eval_output/
 src.zip
+
+# 本地评测历史结果保留在磁盘，但由每次运行生成，不纳入源码版本。
+evals/real_task_acceptance_v1/results/
+
+# 可按锁文件重建的 LangChain Python 3.12 实验环境。
+experiments/framework_spike_langchain/.venv312/

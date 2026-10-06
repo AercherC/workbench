@@ -104,8 +104,7 @@ def validate_fresh_copy(case_id: str, run_id: str) -> dict[str, Any]:
                 first.get("prompt_fingerprint") == second.get("prompt_fingerprint")
             ),
             "same_environment_fingerprint": (
-                first.get("environment_fingerprint")
-                == second.get("environment_fingerprint")
+                first.get("environment_fingerprint") == second.get("environment_fingerprint")
             ),
             "external_fixture_visible_input": bool(first.get("external_fixture_present")),
             "isolation_ok": isolation_ok,
@@ -151,8 +150,7 @@ def validate_benchmark(run_id: str) -> dict[str, Any]:
     public_command_validity = {
         case_id: {
             "oracle_public_pass": all(
-                item["verifier"]["public"] == "pass"
-                and item["public_test"].get("tests_run", 0) > 0
+                item["verifier"]["public"] == "pass" and item["public_test"].get("tests_run", 0) > 0
                 for item in runs
             ),
             "nop_public_business_failure": (

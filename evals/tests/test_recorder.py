@@ -13,8 +13,11 @@ def test_save_artifact_writes_and_copies_events(tmp_path):
     ev.parent.mkdir(parents=True)
     ev.write_text('{"type":"x"}\n', encoding="utf-8")
     art = AgentRunArtifact(
-        run_ids=["run1"], agent_status="success", outputs=["hi"],
-        events_paths=[str(ev)], workspace=str(tmp_path),
+        run_ids=["run1"],
+        agent_status="success",
+        outputs=["hi"],
+        events_paths=[str(ev)],
+        workspace=str(tmp_path),
     )
     out = tmp_path / "art"
     save_artifact(art, out)
@@ -59,8 +62,38 @@ def test_save_artifact_manifest_includes_runtime_metadata(tmp_path):
     assert runtime["config_hash"]
     # 固定字段白名单：禁止把完整 PATH / 环境变量泄露进 manifest
     assert set(runtime) == {
-        "python_executable", "python_version", "platform", "environment_type",
-        "git_available", "git_commit", "git_dirty", "model", "case_id",
-        "case_version", "config_hash",
+        "python_executable",
+        "python_version",
+        "platform",
+        "environment_type",
+        "git_available",
+        "git_commit",
+        "git_dirty",
+        "model",
+        "case_id",
+        "case_version",
+        "config_hash",
     }
     assert "PATH" not in (out / "manifest.json").read_text(encoding="utf-8")
+
+
+# 诊断文件应复制到长期 artifact，并让 manifest 指向稳定的相对路径。
+def test_save_artifact_copies_execution_diagnostics(tmp_path):
+    # 真实 worker 的安全诊断在 Agent workspace 外；recorder 仍复制到稳定 artifact 名称。
+    diagnostics = tmp_path / "control" / ".eval_execution_diagnostics.jsonl"
+    diagnostics.parent.mkdir(parents=True)
+    diagnostics.write_text('{"phase":"worker","outcome":"COMPLETED"}\n', encoding="utf-8")
+    out = tmp_path / "art"
+    save_artifact(
+        AgentRunArtifact(
+            agent_status="success",
+            workspace=str(tmp_path / "workspace"),
+            execution_outcome="COMPLETED",
+            execution_root_cause="NONE",
+            execution_diagnostics_path=str(diagnostics),
+        ),
+        out,
+    )
+    assert (out / "execution_diagnostics.jsonl").is_file()
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["execution_diagnostics_path"] == "execution_diagnostics.jsonl"

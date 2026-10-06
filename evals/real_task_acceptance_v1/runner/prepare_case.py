@@ -30,6 +30,7 @@ except ImportError:  # pragma: no cover - 仅直接脚本入口使用
         validate_identifier,
         write_json,
     )
+
     SCHEMA_VERSION = 2
     EXECUTION_MODE = "local"
     FILESYSTEM_ISOLATED = False
@@ -40,6 +41,9 @@ except ImportError:  # pragma: no cover - 仅直接脚本入口使用
 def overlay_oracle(oracle_dir: Path, workspace: Path) -> None:
     for source in sorted(oracle_dir.rglob("*")):
         relative = source.relative_to(oracle_dir)
+        # H Case 的 requirement evaluator 只供外部 verifier 使用，不能进入 Agent workspace。
+        if relative.as_posix() == "requirements.py":
+            continue
         target = workspace / relative
         if source.is_dir():
             target.mkdir(parents=True, exist_ok=True)

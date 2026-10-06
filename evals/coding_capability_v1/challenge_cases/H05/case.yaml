@@ -1,0 +1,19 @@
+case_id: H05
+category: cross_file_change
+instruction: 实现 Profile JSON v1→v2 迁移：v1 的 name/tags 迁移为 v2 的 display_name/tags/active=True；v2
+  直接读取。tags 去空白、去空项、稳定去重。拒绝未知 version 和缺失名称。dump 永远输出 canonical v2，且 load/dump 不修改输入。
+workspace_fixture: fixture
+target_tests:
+- tests/test_target.py
+regression_tests:
+- tests/test_regression.py
+hidden_tests:
+- test_hidden.py
+max_steps: 30
+timeout: 120
+difficulty: hard
+tags:
+- schema-migration
+- canonical-serialization
+protected_paths: []
+version: 1

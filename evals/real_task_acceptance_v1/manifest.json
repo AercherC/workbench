@@ -116,6 +116,60 @@
       "directory": "L03_timezone_report_issue",
       "name": "Repository-level timezone usage report issue",
       "primary_capability": "root_cause_localization"
+    },
+    {
+      "id": "R01",
+      "directory": "R01_cli_interface_recovery",
+      "name": "CLI interface recovery",
+      "primary_capability": "execution_recovery"
+    },
+    {
+      "id": "R02",
+      "directory": "R02_precondition_recovery",
+      "name": "Workspace precondition recovery",
+      "primary_capability": "execution_recovery"
+    },
+    {
+      "id": "R03",
+      "directory": "R03_test_guided_recovery",
+      "name": "Test-guided regression recovery",
+      "primary_capability": "execution_recovery"
+    },
+    {
+      "id": "H01",
+      "directory": "H01_multi_file_consistency",
+      "name": "Multi-file configuration consistency",
+      "primary_capability": "long_horizon_state_consistency"
+    },
+    {
+      "id": "H02",
+      "directory": "H02_early_requirement_retention",
+      "name": "Early requirement retention",
+      "primary_capability": "requirement_retention"
+    },
+    {
+      "id": "H03",
+      "directory": "H03_regression_preservation",
+      "name": "New feature with regression preservation",
+      "primary_capability": "regression_preservation"
+    },
+    {
+      "id": "J01",
+      "directory": "J01_repository_navigation",
+      "name": "Repository navigation efficiency",
+      "primary_capability": "step_budget_efficiency"
+    },
+    {
+      "id": "J02",
+      "directory": "J02_iterative_policy",
+      "name": "Iterative parser repair efficiency",
+      "primary_capability": "step_budget_efficiency"
+    },
+    {
+      "id": "J03",
+      "directory": "J03_near_budget_integration",
+      "name": "Near-budget inventory report integration",
+      "primary_capability": "step_budget_efficiency"
     }
   ],
   "agent_visibility": {

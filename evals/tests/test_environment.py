@@ -22,6 +22,9 @@ def test_prepare_copies_fixture_and_snapshots(tmp_path):
     env1 = asyncio.run(LocalEnvironment().prepare(case, tmp_path))
     assert (env1.workspace / "a.txt").is_file()
     assert env1.initial_snapshot.get("a.txt") == "AAA"
+    # 控制目录与 workspace 分离，避免评测器元数据被快照或 Agent 工具看到。
+    assert env1.control_dir is not None
+    assert not env1.control_dir.resolve().is_relative_to(env1.workspace.resolve())
 
     # 第二个 Trial 从同一原始 fixture 完整重建，互不影响
     env2 = asyncio.run(LocalEnvironment().prepare(case, tmp_path))
@@ -30,6 +33,7 @@ def test_prepare_copies_fixture_and_snapshots(tmp_path):
     asyncio.run(LocalEnvironment().cleanup(env1))
     asyncio.run(LocalEnvironment().cleanup(env2))
     assert not env1.workspace.exists()
+    assert env1.control_dir is not None and not env1.control_dir.exists()
 
 
 def test_prepare_generates_per_trial_nonce(tmp_path):
@@ -56,9 +60,7 @@ def test_prepare_renders_nonce_placeholder_in_fixture(tmp_path):
     """fixture 文件中的 {{nonce}} 占位符被替换为当前 trial 的真实 nonce。"""
     fx = tmp_path / "fx"
     fx.mkdir()
-    (fx / "data.txt").write_text(
-        f"PROJECT_CODE={NONCE_PLACEHOLDER}\n", encoding="utf-8"
-    )
+    (fx / "data.txt").write_text(f"PROJECT_CODE={NONCE_PLACEHOLDER}\n", encoding="utf-8")
     case = EvalCase(id="T", suite="smoke", turns=[], fixture="fx")
 
     env = asyncio.run(LocalEnvironment().prepare(case, tmp_path))
@@ -88,7 +90,9 @@ def test_prepare_snapshot_keys_use_forward_slashes(tmp_path):
     fx = tmp_path / "fx"
     (fx / "src").mkdir(parents=True)
     (fx / "src" / "session").mkdir(parents=True)
-    (fx / "src" / "session" / "defaults.py").write_text("DEFAULT_SESSION_TTL = 1739\n", encoding="utf-8")
+    (fx / "src" / "session" / "defaults.py").write_text(
+        "DEFAULT_SESSION_TTL = 1739\n", encoding="utf-8"
+    )
     case = EvalCase(id="T", suite="smoke", turns=[], fixture="fx")
 
     env = asyncio.run(LocalEnvironment().prepare(case, tmp_path))

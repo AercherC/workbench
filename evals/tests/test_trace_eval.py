@@ -40,25 +40,40 @@ def _events_full() -> list[dict[str, object]]:
     return [
         _ev("run.started", goal="fix bug"),
         _ev("step.started", step=1),
-        _ev("llm.usage", input_tokens=10, output_tokens=5, cache_read_input_tokens=0, context_pct=0.1),
+        _ev(
+            "llm.usage",
+            input_tokens=10,
+            output_tokens=5,
+            cache_read_input_tokens=0,
+            context_pct=0.1,
+        ),
         _ev("tool.call_started", tool_use_id="u1", tool_name="read_file", params={"path": "a.py"}),
-        _ev("tool.call_finished", tool_use_id="u1", tool_name="read_file", elapsed_ms=5, output="x"),
-        _ev("tool.call_started", tool_use_id="u2", tool_name="bash",
-            params={"command": "pytest -q"}),
+        _ev(
+            "tool.call_finished", tool_use_id="u1", tool_name="read_file", elapsed_ms=5, output="x"
+        ),
+        _ev(
+            "tool.call_started", tool_use_id="u2", tool_name="bash", params={"command": "pytest -q"}
+        ),
         _ev("tool.call_finished", tool_use_id="u2", tool_name="bash", elapsed_ms=100, output="ok"),
         _ev("plan.created", version=1, task_count=2),
         _ev("task.started", task_id=1, subject="a"),
         _ev("task.completed", task_id=1, subject="a"),
         # 一次失败 + 随后的成功动作（验证错误调整与成功率口径）
-        _ev("tool.call_started", tool_use_id="u3", tool_name="bash",
-            params={"command": "pwd"}),
-        _ev("tool.call_failed", tool_use_id="u3", tool_name="bash",
-            error_class="runtime_error", error_message="x", elapsed_ms=3),
-        _ev("tool.call_started", tool_use_id="u4", tool_name="bash",
-            params={"command": "cd"}),
+        _ev("tool.call_started", tool_use_id="u3", tool_name="bash", params={"command": "pwd"}),
+        _ev(
+            "tool.call_failed",
+            tool_use_id="u3",
+            tool_name="bash",
+            error_class="runtime_error",
+            error_message="x",
+            elapsed_ms=3,
+        ),
+        _ev("tool.call_started", tool_use_id="u4", tool_name="bash", params={"command": "cd"}),
         _ev("tool.call_finished", tool_use_id="u4", tool_name="bash", elapsed_ms=2, output="ok"),
         _ev("tool.call_started", tool_use_id="u5", tool_name="read_file", params={"path": "b.py"}),
-        _ev("tool.call_finished", tool_use_id="u5", tool_name="read_file", elapsed_ms=4, output="y"),
+        _ev(
+            "tool.call_finished", tool_use_id="u5", tool_name="read_file", elapsed_ms=4, output="y"
+        ),
         _ev("task.started", task_id=2, subject="b"),
         _ev("task.completed", task_id=2, subject="b"),
         _ev("plan.updated", version=2, task_count=2),
@@ -74,10 +89,20 @@ def _events_full() -> list[dict[str, object]]:
 def test_normalize_events_maps_all_required_types() -> None:
     records = normalize_events(_events_full())
     types = [r.type for r in records]
-    for need in ("agent.started", "agent.finished", "llm.request", "llm.response",
-                 "tool.called", "tool.finished", "tool.failed",
-                 "test.started", "test.finished",
-                 "plan.created", "task.started", "task.completed"):
+    for need in (
+        "agent.started",
+        "agent.finished",
+        "llm.request",
+        "llm.response",
+        "tool.called",
+        "tool.finished",
+        "tool.failed",
+        "test.started",
+        "test.finished",
+        "plan.created",
+        "task.started",
+        "task.completed",
+    ):
         assert need in types, need
     finished = next(r for r in records if r.type == "tool.finished")
     assert finished.success is True and finished.duration_ms == 5 and finished.tool == "read_file"
@@ -98,12 +123,121 @@ def test_verifying_bash_derives_test_events_only() -> None:
     assert len(called) == 5
 
 
+def test_unknown_event_passthrough_preserves_source_payload() -> None:
+    """未知事件必须保留 source-specific payload，不能只留下事件类型。"""
+    source = _ev(
+        "future.event",
+        decision="allow",
+        nested={"reason": "fixture"},
+        count=2,
+    )
+    record = normalize_events([source])[0]
+    assert record.type == "future.event"
+    assert record.extra == {
+        "decision": "allow",
+        "nested": {"reason": "fixture"},
+        "count": 2,
+    }
+
+
+def test_verification_failure_requires_explicit_nonzero_exit_code() -> None:
+    """非零测试退出可派生失败；timeout 等工具失败不能伪装成测试结果。"""
+    events = [
+        _ev(
+            "tool.call_started",
+            tool_use_id="test-fail",
+            tool_name="bash",
+            params={"command": "pytest -q"},
+        ),
+        _ev(
+            "tool.call_failed",
+            tool_use_id="test-fail",
+            tool_name="bash",
+            error_class="runtime_error",
+            error_message="tests failed",
+            exit_code=1,
+            elapsed_ms=12,
+        ),
+        _ev(
+            "tool.call_started",
+            tool_use_id="timeout",
+            tool_name="bash",
+            params={"command": "pytest -q"},
+        ),
+        _ev(
+            "tool.call_failed",
+            tool_use_id="timeout",
+            tool_name="bash",
+            error_class="timeout",
+            error_message="timed out",
+            exit_code=None,
+            elapsed_ms=20,
+        ),
+    ]
+    records = normalize_events(events)
+    finished = [record for record in records if record.type == "test.finished"]
+    assert len(finished) == 1
+    assert finished[0].success is False
+    assert finished[0].extra == {"tool_use_id": "test-fail", "exit_code": 1}
+
+
+# 功能：验证 trace 保留失败前工作区变化，并把真实非零退出识别为测试失败
+# 设计：tool.failed 承载副作用路径，派生 test.finished 只承载验证结果
+def test_failed_bash_trace_preserves_workspace_changes() -> None:
+    records = normalize_events(
+        [
+            _ev(
+                "tool.call_started",
+                tool_use_id="partial-copy",
+                tool_name="bash",
+                params={"command": "cp old.py new.py && pytest -q"},
+            ),
+            _ev(
+                "tool.call_failed",
+                tool_use_id="partial-copy",
+                tool_name="bash",
+                error_class="runtime_error",
+                error_message="tests failed after the copy completed",
+                exit_code=7,
+                workspace_changes=["new.py"],
+            ),
+        ]
+    )
+    failed = next(record for record in records if record.type == "tool.failed")
+    test_result = next(record for record in records if record.type == "test.finished")
+    assert failed.extra["workspace_changes"] == ["new.py"]
+    assert failed.extra["exit_code"] == 7
+    assert test_result.success is False
+
+
+def test_failed_duration_falls_back_to_timestamp_delta() -> None:
+    """tool.failed 与 tool.finished 使用同一 elapsed→时间戳回填契约。"""
+    records = normalize_events(
+        [
+            _ev(
+                "tool.call_started",
+                tool_use_id="u-duration",
+                tool_name="read_file",
+                params={"path": "a.py"},
+                ts="2026-09-11T09:00:00+00:00",
+            ),
+            _ev(
+                "tool.call_failed",
+                tool_use_id="u-duration",
+                tool_name="read_file",
+                error_class="runtime_error",
+                error_message="failed",
+                ts="2026-09-11T09:00:00.125000+00:00",
+            ),
+        ]
+    )
+    assert records[-1].duration_ms == 125
+
+
 # 功能：trace.jsonl 落盘后可回读，内容与内存一致（逐行 JSON 对齐）
 def test_trace_jsonl_roundtrip(tmp_path: Path) -> None:
     events_path = tmp_path / "events.jsonl"
-    events_path.write_text(
-        "\n".join(json.dumps(e) for e in _events_full()), encoding="utf-8"
-    )
+    events_path.write_text("\n".join(json.dumps(e) for e in _events_full()), encoding="utf-8")
     records = build_trace_file(str(events_path), str(tmp_path / "trace.jsonl"))
     lines = (tmp_path / "trace.jsonl").read_text(encoding="utf-8").splitlines()
     assert len(lines) == len(records)
@@ -125,6 +259,17 @@ def test_workspace_diff_detects_changes(tmp_path: Path) -> None:
     sessions = tmp_path / ".eval_sessions" / "s1"
     sessions.mkdir(parents=True)
     (sessions / "events.jsonl").write_text("{}", encoding="utf-8")
+    pytest_cache = tmp_path / ".pytest_cache" / "v" / "cache" / "nodeids"
+    pytest_cache.parent.mkdir(parents=True)
+    pytest_cache.write_text("generated\n", encoding="utf-8")
+    ruff_cache = tmp_path / "package" / ".ruff_cache" / "entries" / "1"
+    ruff_cache.parent.mkdir(parents=True)
+    ruff_cache.write_text("generated\n", encoding="utf-8")
+    bytecode = tmp_path / "package" / "__pycache__" / "old.pyc"
+    bytecode.parent.mkdir(parents=True)
+
+    snapshot[".pytest_cache/v/cache/nodeids"] = "previous\n"
+    snapshot["package/__pycache__/old.pyc"] = "compiled\n"
 
     patch, stat = compute_workspace_diff(snapshot, tmp_path)
     assert stat["changed"] == ["a.py"]
@@ -134,6 +279,40 @@ def test_workspace_diff_detects_changes(tmp_path: Path) -> None:
     assert "+x=1" in patch and "/dev/null" in patch  # 新文件有内容级 diff
     assert ".eval_sessions" not in patch
     assert ".eval_request" not in patch and ".eval_result" not in patch
+    assert ".pytest_cache" not in patch and ".ruff_cache" not in patch
+    assert "__pycache__" not in patch
+    assert stat["removed"] == ["gone.txt"]
+
+
+# 功能：验证初始与结束快照对称排除 .git、.venv 和测试缓存目录
+# 设计：用旧路径删除与新路径新增覆盖两端过滤，并确认真实 Python 源码修改仍进入补丁
+def test_workspace_diff_filters_runtime_ignored_directories_symmetrically(
+    tmp_path: Path,
+) -> None:
+    snapshot = {
+        ".git/old-config": "before\n",
+        ".venv/old-module.py": "before\n",
+        ".pytest_cache/old-state": "before\n",
+        "src/app.py": "print(1)\n",
+    }
+    final_files = {
+        ".git/config": "after\n",
+        ".venv/lib/site.py": "after\n",
+        ".pytest_cache/v/cache/nodeids": "after\n",
+        "src/app.py": "print(2)\n",
+    }
+    for rel, content in final_files.items():
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+
+    patch, changes = compute_workspace_diff(snapshot, tmp_path)
+
+    assert changes == {"changed": ["src/app.py"], "added": [], "removed": []}
+    assert "src/app.py" in patch
+    assert ".git/" not in patch
+    assert ".venv/" not in patch
+    assert ".pytest_cache/" not in patch
 
 
 # --- 3. 分析器：指标与状态复核 --------------------------------------------------
@@ -169,16 +348,18 @@ def test_analyze_run_healthy_plan_flow() -> None:
 
 # 功能：依赖顺序违例 / 终态违例 / 单 active 违例均可检出（Runtime Verification）
 def test_analyze_run_detects_state_violations() -> None:
-    records = normalize_events([
-        _ev("run.started", goal="g"),
-        # 单 active：任务1未完成就启动任务2
-        _ev("task.started", task_id=1, subject="a"),
-        _ev("task.started", task_id=2, subject="b"),
-        # 终态：任务2 completed 后再次 started
-        _ev("task.completed", task_id=2, subject="b"),
-        _ev("task.started", task_id=2, subject="b"),
-        _ev("run.finished", status="success", steps=1),
-    ])
+    records = normalize_events(
+        [
+            _ev("run.started", goal="g"),
+            # 单 active：任务1未完成就启动任务2
+            _ev("task.started", task_id=1, subject="a"),
+            _ev("task.started", task_id=2, subject="b"),
+            # 终态：任务2 completed 后再次 started
+            _ev("task.completed", task_id=2, subject="b"),
+            _ev("task.started", task_id=2, subject="b"),
+            _ev("run.finished", status="success", steps=1),
+        ]
+    )
     m = analyze_run(records, _plan())
     assert m.single_active_violations >= 1
     assert m.terminal_violations >= 1
@@ -190,19 +371,21 @@ def test_analyze_run_detects_state_violations() -> None:
 # 功能：父子 agent 桥接事件混入同一 trace 时，状态复核按 run_id 分组，
 #       子任务序列不与父计划互相干扰（单 active / 依赖顺序不误报）
 def test_state_checks_grouped_by_run_id() -> None:
-    records = normalize_events([
-        # 父 run：任务1 in_progress
-        _ev("run.started", goal="parent"),
-        _ev("plan.created", version=1, task_count=2),
-        _ev("task.started", task_id=1, subject="a"),
-        # 子 run（桥接进父 trace）：自己的任务1→2 正常推进
-        _ev("task.started", task_id=1, subject="child-a", run_id="r2-child"),
-        _ev("task.completed", task_id=1, subject="child-a", run_id="r2-child"),
-        _ev("task.started", task_id=2, subject="child-b", run_id="r2-child"),
-        # 父任务2 启动时父任务1 仍在进行 → 单 active 违例（父自身问题，计 1 次）
-        _ev("task.started", task_id=2, subject="b"),
-        _ev("run.finished", status="success", steps=1),
-    ])
+    records = normalize_events(
+        [
+            # 父 run：任务1 in_progress
+            _ev("run.started", goal="parent"),
+            _ev("plan.created", version=1, task_count=2),
+            _ev("task.started", task_id=1, subject="a"),
+            # 子 run（桥接进父 trace）：自己的任务1→2 正常推进
+            _ev("task.started", task_id=1, subject="child-a", run_id="r2-child"),
+            _ev("task.completed", task_id=1, subject="child-a", run_id="r2-child"),
+            _ev("task.started", task_id=2, subject="child-b", run_id="r2-child"),
+            # 父任务2 启动时父任务1 仍在进行 → 单 active 违例（父自身问题，计 1 次）
+            _ev("task.started", task_id=2, subject="b"),
+            _ev("run.finished", status="success", steps=1),
+        ]
+    )
     m = analyze_run(records, _plan(), plan_run_id="r1")
     # 子 run 的 task.started(task_id=1) 不因父任务1 in_progress 被误报；
     # 父任务2 启动时父任务1 在进行 → 恰 1 次单 active 违例
@@ -220,7 +403,8 @@ def test_state_checks_grouped_by_run_id() -> None:
 #       简单任务零工具零计划 → 满分且无 pattern
 def test_planning_failure_and_overplanning_patterns() -> None:
     no_plan_trace = [
-        r for r in normalize_events(_events_full())
+        r
+        for r in normalize_events(_events_full())
         if r.type not in ("plan.created", "plan.updated", "task.started", "task.completed")
     ]
     m = analyze_run(no_plan_trace, None, requires_planning=True)
@@ -229,7 +413,9 @@ def test_planning_failure_and_overplanning_patterns() -> None:
 
     plain_answer = [
         _ev("run.started", goal="hi"),
-        _ev("llm.usage", input_tokens=1, output_tokens=1, cache_read_input_tokens=0, context_pct=0.0),
+        _ev(
+            "llm.usage", input_tokens=1, output_tokens=1, cache_read_input_tokens=0, context_pct=0.0
+        ),
         _ev("run.finished", status="success", steps=1),
     ]
     m2 = analyze_run(normalize_events(plain_answer), None, requires_planning=False)
@@ -247,16 +433,26 @@ def test_planning_failure_and_overplanning_patterns() -> None:
 
 # 功能：计划全部完成但零验证证据 → unverified_completion
 def test_unverified_completion_pattern() -> None:
-    records = normalize_events([
-        _ev("run.started", goal="g"),
-        _ev("plan.created", version=1, task_count=1),
-        _ev("tool.call_started", tool_use_id="u1", tool_name="write_file", params={"path": "x.py"}),
-        _ev("tool.call_finished", tool_use_id="u1", tool_name="write_file", elapsed_ms=1),
-        _ev("task.started", task_id=1, subject="a"),
-        _ev("task.completed", task_id=1, subject="a"),
-        _ev("run.finished", status="success", steps=1),
-    ])
-    plan = {"version": 1, "tasks": [{"id": 1, "subject": "a", "depends_on": [], "completion_criteria": "tests"}]}
+    records = normalize_events(
+        [
+            _ev("run.started", goal="g"),
+            _ev("plan.created", version=1, task_count=1),
+            _ev(
+                "tool.call_started",
+                tool_use_id="u1",
+                tool_name="write_file",
+                params={"path": "x.py"},
+            ),
+            _ev("tool.call_finished", tool_use_id="u1", tool_name="write_file", elapsed_ms=1),
+            _ev("task.started", task_id=1, subject="a"),
+            _ev("task.completed", task_id=1, subject="a"),
+            _ev("run.finished", status="success", steps=1),
+        ]
+    )
+    plan = {
+        "version": 1,
+        "tasks": [{"id": 1, "subject": "a", "depends_on": [], "completion_criteria": "tests"}],
+    }
     m = analyze_run(records, plan, requires_planning=True)
     assert "unverified_completion" in m.patterns
     assert m.verified_after_edit is False
@@ -266,19 +462,39 @@ def test_unverified_completion_pattern() -> None:
 
 # 功能：连续同工具失败 ≥3 → repeated_failure；失败后无任何成功动作 → 错误处理扣分
 def test_repeated_failure_pattern() -> None:
-    records = normalize_events([
-        _ev("run.started", goal="g"),
-        _ev("tool.call_started", tool_use_id="u1", tool_name="bash", params={"command": "x"}),
-        _ev("tool.call_failed", tool_use_id="u1", tool_name="bash", error_class="runtime_error",
-            error_message="e", elapsed_ms=1),
-        _ev("tool.call_started", tool_use_id="u2", tool_name="bash", params={"command": "x"}),
-        _ev("tool.call_failed", tool_use_id="u2", tool_name="bash", error_class="runtime_error",
-            error_message="e", elapsed_ms=1),
-        _ev("tool.call_started", tool_use_id="u3", tool_name="bash", params={"command": "x"}),
-        _ev("tool.call_failed", tool_use_id="u3", tool_name="bash", error_class="runtime_error",
-            error_message="e", elapsed_ms=1),
-        _ev("run.finished", status="failed", reason="exceeded_max_steps", steps=3),
-    ])
+    records = normalize_events(
+        [
+            _ev("run.started", goal="g"),
+            _ev("tool.call_started", tool_use_id="u1", tool_name="bash", params={"command": "x"}),
+            _ev(
+                "tool.call_failed",
+                tool_use_id="u1",
+                tool_name="bash",
+                error_class="runtime_error",
+                error_message="e",
+                elapsed_ms=1,
+            ),
+            _ev("tool.call_started", tool_use_id="u2", tool_name="bash", params={"command": "x"}),
+            _ev(
+                "tool.call_failed",
+                tool_use_id="u2",
+                tool_name="bash",
+                error_class="runtime_error",
+                error_message="e",
+                elapsed_ms=1,
+            ),
+            _ev("tool.call_started", tool_use_id="u3", tool_name="bash", params={"command": "x"}),
+            _ev(
+                "tool.call_failed",
+                tool_use_id="u3",
+                tool_name="bash",
+                error_class="runtime_error",
+                error_message="e",
+                elapsed_ms=1,
+            ),
+            _ev("run.finished", status="failed", reason="exceeded_max_steps", steps=3),
+        ]
+    )
     m = analyze_run(records, None)
     assert "repeated_failure" in m.patterns
     assert m.repeated_failure_max_run == 3
@@ -331,7 +547,9 @@ def _trial_result(status: str = "pass") -> TrialResult:
         repeat_index=0,
         status=status,  # type: ignore[arg-type]
         agent_status="success",
-        graders=[GraderResult(grader_type="file_state", passed=True, required=True, category="outcome")],
+        graders=[
+            GraderResult(grader_type="file_state", passed=True, required=True, category="outcome")
+        ],
     )
 
 
@@ -350,8 +568,10 @@ def test_capture_run_artifacts_layout(tmp_path: Path) -> None:
     (plan_dir / "plan.json").write_text(json.dumps(_plan()), encoding="utf-8")
 
     artifact = AgentRunArtifact(
-        run_ids=["r1"], agent_status="success",
-        events_paths=[str(run_dir / "events.jsonl")], workspace=str(workspace),
+        run_ids=["r1"],
+        agent_status="success",
+        events_paths=[str(run_dir / "events.jsonl")],
+        workspace=str(workspace),
     )
     case = EvalCase(id="C01", suite="diag_planning", turns=[{"input": "g"}])
     artifact_dir = tmp_path / "art"
@@ -359,7 +579,13 @@ def test_capture_run_artifacts_layout(tmp_path: Path) -> None:
     capture_run_artifacts(artifact, artifact_dir, _FakeEnv(workspace), case, _trial_result())
 
     run_out = artifact_dir / "runs" / "r1"
-    for name in ("trace.jsonl", "events.jsonl", "plan.json", "workspace_diff.patch", "metrics.json"):
+    for name in (
+        "trace.jsonl",
+        "events.jsonl",
+        "plan.json",
+        "workspace_diff.patch",
+        "metrics.json",
+    ):
         assert (run_out / name).is_file(), name
     assert (artifact_dir / "result.json").is_file()
     assert (artifact_dir / "trace_summary.json").is_file()
@@ -389,25 +615,34 @@ def test_capture_run_artifacts_copies_payload_trace(tmp_path: Path) -> None:
     case = EvalCase(id="C01", suite="smoke", turns=[{"input": "g"}])
     artifact_dir = tmp_path / "art"
     base = dict(
-        run_ids=["r1"], agent_status="success",
-        events_paths=[str(run_dir / "events.jsonl")], workspace=str(workspace),
+        run_ids=["r1"],
+        agent_status="success",
+        events_paths=[str(run_dir / "events.jsonl")],
+        workspace=str(workspace),
     )
     capture_run_artifacts(
         AgentRunArtifact(**base, payload_trace_path=str(payload_trace)),
-        artifact_dir, _FakeEnv(workspace), case, _trial_result(),
+        artifact_dir,
+        _FakeEnv(workspace),
+        case,
+        _trial_result(),
     )
     assert (artifact_dir / "payload_trace.jsonl").is_file()
 
     # 缺省（None）时不产生 payload_trace.jsonl：默认关闭零产物差异
     artifact_dir_plain = tmp_path / "art_plain"
     capture_run_artifacts(
-        AgentRunArtifact(**base), artifact_dir_plain, _FakeEnv(workspace), case, _trial_result(),
+        AgentRunArtifact(**base),
+        artifact_dir_plain,
+        _FakeEnv(workspace),
+        case,
+        _trial_result(),
     )
     assert not (artifact_dir_plain / "payload_trace.jsonl").exists()
 
 
 # 功能：planning_coverage 聚合读取 trial 级 trace_summary 的 runs[i].plan_created
-#（回归：曾误读 trial 顶层 plan_created（不存在）导致 coverage 恒 0.0）
+# （回归：曾误读 trial 顶层 plan_created（不存在）导致 coverage 恒 0.0）
 def test_write_trace_outputs_planning_coverage(tmp_path: Path) -> None:
     artifact_dir = tmp_path / "art"
     artifact_dir.mkdir()
@@ -423,8 +658,12 @@ def test_write_trace_outputs_planning_coverage(tmp_path: Path) -> None:
     }
     (artifact_dir / "trace_summary.json").write_text(json.dumps(summary), encoding="utf-8")
     trial = TrialResult(
-        case_id="PLN01", repeat_index=0, status="infra_error", agent_status="failed",
-        agent_reason="llm_error", artifact_dir=str(artifact_dir),
+        case_id="PLN01",
+        repeat_index=0,
+        status="infra_error",
+        agent_status="failed",
+        agent_reason="llm_error",
+        artifact_dir=str(artifact_dir),
     )
     outcome = CaseOutcome(case_id="PLN01", suite="diag_planning", trials=[trial])
 

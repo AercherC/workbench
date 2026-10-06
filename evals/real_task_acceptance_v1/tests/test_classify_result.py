@@ -226,19 +226,25 @@ class ClassifyResultTests(unittest.TestCase):
             ),
         ]
         summary = summarize_records(records)
-        self.assertEqual(summary["functional"], {
-            "pass": 2,
-            "fail": 2,
-            "attempted": 4,
-            "pass_rate": 0.5,
-        })
-        self.assertEqual(summary["product"], {
-            "pass": 1,
-            "fail_agent": 1,
-            "fail_runtime": 1,
-            "attempted": 3,
-            "reliability_rate": 1 / 3,
-        })
+        self.assertEqual(
+            summary["functional"],
+            {
+                "pass": 2,
+                "fail": 2,
+                "attempted": 4,
+                "pass_rate": 0.5,
+            },
+        )
+        self.assertEqual(
+            summary["product"],
+            {
+                "pass": 1,
+                "fail_agent": 1,
+                "fail_runtime": 1,
+                "attempted": 3,
+                "reliability_rate": 1 / 3,
+            },
+        )
         self.assertEqual(summary["infrastructure"]["infra_abort"], 1)
         self.assertEqual(summary["infrastructure"]["harness_invalid"], 1)
         self.assertEqual(summary["infrastructure"]["infra_abort_rate"], 0.2)

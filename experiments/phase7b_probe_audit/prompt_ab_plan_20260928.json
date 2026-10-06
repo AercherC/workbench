@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "experiment_id": "phase7b-probe-ab-hc02-20260928",
+  "prepared_at": "2026-09-28T11:58:13.899910+00:00",
+  "question": "同一 HC02、模型、评分器与预算下，附加工作区优先提示是否改变是否获得可评分 FULL？",
+  "design": "exploratory paired two-arm comparison; one fresh HC02 trial per arm",
+  "arm_order": [
+    "default",
+    "variant"
+  ],
+  "arms": {
+    "default": {
+      "prompt_kind": "default",
+      "prompt_source": "src/kama_claude/core/context.py::DEFAULT_AGENT_SYSTEM_PROMPT",
+      "effective_prompt_sha256": "f8d6d354cb4bbb8cd61efa600e61a709993d4bf141046e06c2b5be396db27587",
+      "appendix_sha256": null
+    },
+    "variant": {
+      "prompt_kind": "default_plus_probe_audit_appendix",
+      "prompt_source": "src/kama_claude/core/context.py::DEFAULT_AGENT_SYSTEM_PROMPT + experiments/phase7b_probe_audit/prompt_variant.txt",
+      "effective_prompt_sha256": "d502b174265019144f6f54df0da596983b65ca3c2a8e074b8b12ef79a091fd65",
+      "appendix_sha256": "5da57fd04bbb57a3bbfb904fbe434785b39f3e5247183612f77d791e85b40254"
+    }
+  },
+  "identity": {
+    "case_id": "HC02",
+    "case_hash": "c67ca30de8469b3812b5573d845dffbbce36a5a7f573c5b8b2c5cafd89ed2dd5",
+    "case_hash_algorithm": "sha256(sorted relative path NUL file bytes; v2 caches excluded)",
+    "grader_source": "evals/coding_capability_v1/grader.py",
+    "grader_source_sha256": "326f8390ff0dd571ccee6ba0e873b41e5273dd16e1916d28188a5c48ce824373",
+    "runtime_baseline_hash": "6a4b8f600ddcb1af3b976716fd38298a246f077350eb55ba97b73263a334112a",
+    "evaluation_protocol_hash": "7de0dfb8aa54675850908269f01865c5a99a49f3624876200bedd955d8904e99",
+    "prior_frozen_protocol_hash": "2c6f3583a2f4e40d49b3cc62695fce50dece72483f7371c7ca293cbef811a408",
+    "prior_frozen_runtime_hash": "6a4b8f600ddcb1af3b976716fd38298a246f077350eb55ba97b73263a334112a",
+    "protocol_hash_note": "The current evaluator protocol hash is recorded separately because the pre-existing evaluator tree and this minimal adapter/worker wiring differ from the 2026-09-27 frozen protocol.",
+    "runner_source": "experiments/phase7b_probe_audit/run_prompt_ab.py",
+    "runner_sha256": "eedbb1e6185cc93e4d5838aa4ff0c62d50ee0d5fece47aa55c00bc6c6f619fc1",
+    "plan_hash_algorithm": "sha256(canonical UTF-8 JSON; sorted keys, compact separators)"
+  },
+  "configuration": {
+    "model": "deepseek-flash",
+    "provider": "anthropic",
+    "credential_variable": "ANTHROPIC_API_KEY",
+    "credential_present": true,
+    "tool_whitelist": [
+      "read_file",
+      "write_file",
+      "edit",
+      "list_dir",
+      "glob",
+      "grep",
+      "bash",
+      "note_save",
+      "task_plan",
+      "task_update",
+      "task_list",
+      "task_get"
+    ],
+    "tool_profile": "coding-no-subagent",
+    "single_agent": true,
+    "max_steps": 34,
+    "wall_timeout_seconds": 120,
+    "provider_attempt_timeout_seconds": null,
+    "provider_stream_idle_timeout_seconds": null
+  },
+  "budget": {
+    "max_trial_launches_total": 2,
+    "max_trials_per_arm": 1,
+    "max_model_responses_per_arm": 39,
+    "max_tokens_per_arm_including_cache": 900000,
+    "max_tokens_total_including_cache": 1800000,
+    "usage_fields": [
+      "input_tokens",
+      "output_tokens",
+      "cache_read_input_tokens",
+      "cache_creation_input_tokens"
+    ],
+    "check_boundary": "after each completed provider response and before the next request",
+    "in_flight_response_may_cross_token_cap": true,
+    "oracle_runs_per_case": 5
+  },
+  "stopping_rules": [
+    "Do not launch either real arm unless the saved zero-API checks, HC02 case identity, grader/runtime/protocol identity, model/provider/credential presence, and validate_case(oracle_runs=5) all pass.",
+    "Run default then variant sequentially, one fresh fixture trial each, through the same run_benchmark/grader/worker chain.",
+    "Stop after any identity mismatch, incomplete usage, missing raw artifact, worker/provider/harness/grader infrastructure failure, or non-resource NOT_SCORED result.",
+    "If an arm is NOT_SCORED only because MODEL_CALL_LIMIT or TOKEN_LIMIT and usage plus identity are complete, record it as resource outcome and continue to the other arm once.",
+    "Never retry or resume either arm; never launch HC08; never use the historical HC02 run as the A/B control.",
+    "NOT_SCORED is not capability success; one pair is exploratory and cannot establish statistical evidence."
+  ],
+  "offline_evidence": {
+    "audit_traces_path": "experiments/phase7b_probe_audit/audit_traces_result_20260928.json",
+    "audit_traces_sha256": "77d3c74c26cf78c15f9b78639f6ea6e64cd5bb7e82e1f7b13c76394667e7d570",
+    "offline_wiring_path": "experiments/phase7b_probe_audit/offline_wiring_result_20260928.json",
+    "offline_wiring_sha256": "e9ac64273857102601410ade12e5029dd6049049a2dabd9bb3348bbe66a4f96b",
+    "real_api_called": false
+  },
+  "preflight": {
+    "case_id": "HC02",
+    "valid": true,
+    "baseline_target_fails": true,
+    "baseline_regression_passes": true,
+    "oracle_runs_passed": 5,
+    "oracle_runs_required": 5,
+    "workspace_isolation": true,
+    "hidden_isolation": true,
+    "nop_rejected": true,
+    "errors": []
+  },
+  "plan_fingerprint_sha256": "36ac0d05e1809d24bc4261036a8334c9f44b5de3595c6730aef9d567d1e54ed2"
+}

@@ -59,6 +59,8 @@ async def _fail(
     *,
     attempt: int = 1,
     permission_reason: str | None = None,
+    exit_code: int | None = None,
+    workspace_changes: list[str] | None = None,
 ) -> ToolResult:
     await bus.publish(
         ToolCallFailedEvent(
@@ -70,10 +72,18 @@ async def _fail(
             elapsed_ms=elapsed_ms,
             attempt=attempt,
             permission_reason=permission_reason,
+            exit_code=exit_code,
+            workspace_changes=workspace_changes,
             ts=_now(),
         )
     )
-    return ToolResult(content=error_message, is_error=True, error_type=error_class)
+    return ToolResult(
+        content=error_message,
+        is_error=True,
+        error_type=error_class,
+        exit_code=exit_code,
+        workspace_changes=workspace_changes,
+    )
 
 
 # 校验参数、检查权限、限时调用工具、发布进度事件，失败时指数退避重试，返回 ToolResult（不抛异常）
@@ -229,6 +239,8 @@ async def invoke_tool(
         t0 = None
         error_class: str | None = None
         error_message: str | None = None
+        result_exit_code: int | None = None
+        result_workspace_changes: list[str] | None = None
 
         try:
             if execution_phase_callback is not None:
@@ -250,11 +262,15 @@ async def invoke_tool(
             result = await asyncio.wait_for(
                 tool.invoke(dict(tool_call.input)), timeout=timeout
             )
+            result_workspace_changes = result.workspace_changes
+            # 测试专用 W4 故障点：真实工具副作用完成后，结果尚未进入事件/检查点链路。
+            crash_if("after_tool_execution_before_result")
             ms = elapsed()
 
             if result.is_error:
                 error_class = result.error_type or "runtime_error"
                 error_message = result.content
+                result_exit_code = result.exit_code
             else:
                 await bus.publish(
                     ToolCallFinishedEvent(
@@ -263,6 +279,8 @@ async def invoke_tool(
                         tool_name=tool_call.name,
                         elapsed_ms=ms,
                         output=result.content,
+                        exit_code=result.exit_code,
+                        workspace_changes=result.workspace_changes,
                         ts=_now(),
                     )
                 )
@@ -276,6 +294,7 @@ async def invoke_tool(
                 bus, run_id, tool_call,
                 "timeout", f"tool timed out after {timeout}s", elapsed(),
                 attempt=attempt,
+                workspace_changes=result_workspace_changes,
             )
         except Exception as exc:
             error_class = "runtime_error"
@@ -294,6 +313,8 @@ async def invoke_tool(
                     error_message=error_message,
                     elapsed_ms=ms,
                     attempt=attempt,
+                    exit_code=result_exit_code,
+                    workspace_changes=result_workspace_changes,
                     ts=_now(),
                 )
             )
@@ -304,6 +325,8 @@ async def invoke_tool(
             bus, run_id, tool_call,
             error_class, error_message, ms,
             attempt=attempt,
+            exit_code=result_exit_code,
+            workspace_changes=result_workspace_changes,
         )
 
     # unreachable, but keeps mypy happy

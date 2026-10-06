@@ -24,7 +24,9 @@ from evals.kama_eval.loader import CASES_ROOT, LoadedCase, load_case_file
 def _git(*args: str, cwd: str) -> None:
     rc = subprocess.run(
         ["git", "-C", cwd, *args],
-        capture_output=True, text=True, timeout=10,
+        capture_output=True,
+        text=True,
+        timeout=10,
     )
     if rc.returncode != 0:
         raise AssertionError(f"git {args} failed: {rc.stderr}")
@@ -75,8 +77,11 @@ def test_case_hash_changes_when_case_content_changes(tmp_path):
     (case_dir / "fixture" / "a.txt").write_text("hello", encoding="utf-8")
     yaml_a = yaml.safe_dump(
         {
-            "id": "T1", "suite": "capability", "version": 1,
-            "turns": [{"input": "x"}], "fixture": "fixture",
+            "id": "T1",
+            "suite": "capability",
+            "version": 1,
+            "turns": [{"input": "x"}],
+            "fixture": "fixture",
         },
         allow_unicode=True,
     )
@@ -90,8 +95,11 @@ def test_case_hash_changes_when_case_content_changes(tmp_path):
     # 修改 case.yaml → hash 变化
     yaml_b = yaml.safe_dump(
         {
-            "id": "T1", "suite": "capability", "version": 1,
-            "turns": [{"input": "x-changed"}], "fixture": "fixture",
+            "id": "T1",
+            "suite": "capability",
+            "version": 1,
+            "turns": [{"input": "x-changed"}],
+            "fixture": "fixture",
         },
         allow_unicode=True,
     )
@@ -122,8 +130,25 @@ def test_build_baseline_manifest_has_all_frozen_cases():
     assert len(ids) == manifest["total_case_count"]
     assert len(set(ids)) == len(ids)  # 无重复
     # 关键用例都在冻结清单内
-    for must in ("E01", "E02", "E03", "E04", "E05", "E06", "E07", "E08",
-                 "C01", "C02", "C03", "C04", "C05", "C06A", "C06B", "C07", "C08"):
+    for must in (
+        "E01",
+        "E02",
+        "E03",
+        "E04",
+        "E05",
+        "E06",
+        "E07",
+        "E08",
+        "C01",
+        "C02",
+        "C03",
+        "C04",
+        "C05",
+        "C06A",
+        "C06B",
+        "C07",
+        "C08",
+    ):
         assert must in ids
     # 每个 case 都有 version 与非空 case_hash
     for c in manifest["cases"]:

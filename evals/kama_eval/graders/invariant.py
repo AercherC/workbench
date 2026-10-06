@@ -10,13 +10,15 @@ from __future__ import annotations
 
 from evals.kama_eval.environment.base import TrialEnvironment
 from evals.kama_eval.graders.base import Grader, GradingContext
-from evals.kama_eval.schema import AgentRunArtifact
+from evals.kama_eval.schema import AgentRunArtifact, GraderResult
 
 
 class FilesUnchangedGrader(Grader):
     """初始快照文件在运行后内容必须保持不变（新增文件不影响判定）。"""
 
-    def grade(self, artifact: AgentRunArtifact, env: TrialEnvironment, ctx: GradingContext) -> GraderResult:
+    def grade(
+        self, artifact: AgentRunArtifact, env: TrialEnvironment, ctx: GradingContext
+    ) -> GraderResult:
         cfg = self.spec.config
         paths = cfg.get("paths") or list(env.initial_snapshot.keys())
         changed: list[str] = []
@@ -31,4 +33,3 @@ class FilesUnchangedGrader(Grader):
         if changed:
             return self._result(False, f"初始文件被改动: {changed}", {"changed": changed})
         return self._result(True, "初始文件未被改动")
-

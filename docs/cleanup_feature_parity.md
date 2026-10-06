@@ -34,8 +34,8 @@ ipc_broadcaster/runner/config 里的全部接线、`[trace]` 配置节与 `KAMA_
   cache_creation_input_tokens` 汇总字段（runner 订阅 `llm.usage` 累加，run 结束即退订）
 - `kama run` 控制台每步一行 `[llm] in 214 (+2944 cached) / out 69`，结束行
   `[run] success 7 steps 7.4s tokens: 3715 in (+17408 cached) / 637 out`
-- 计费口径注记：DeepSeek Anthropic 兼容端点的 `input_tokens` 为未缓存增量，
-  真实上下文 = input + cache_read，故 cache_read 单列
+- 用量口径注记：事件保留 provider 返回的 token 分类。评测累计 token 上限会按其
+  配置纳入缓存类别；上下文占用与计费仍分别遵循 provider 契约，token 数不直接代表金额。
 
 ## 二、保留判定（主流有对应物，不是过度设计）
 

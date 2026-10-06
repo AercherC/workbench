@@ -16,7 +16,12 @@ from kama_claude.core.config import KamaConfig, _apply_env, _apply_toml
 from kama_claude.core.context import ExecutionContext
 from kama_claude.core.events.bus import EventBus
 from kama_claude.core.llm.types import LlmResponse, ToolCallBlock
-from kama_claude.core.loop import _END_VERIFY_REMINDER, _SESSION_END_RITUAL, AgentLoop
+from kama_claude.core.loop import (
+    _END_VERIFY_REMINDER,
+    _SESSION_END_RITUAL,
+    _VERIFIED_CHANGES_CLOSEOUT,
+    AgentLoop,
+)
 from kama_claude.core.tools.base import BaseTool, ToolResult
 from kama_claude.core.tools.registry import ToolRegistry
 
@@ -148,6 +153,61 @@ async def test_ritual_relays_after_a2() -> None:
     assert ctx.step == 4
     assert sum(1 for t in _reminder_texts(ctx) if t == _SESSION_END_RITUAL) == 1
     assert sum(1 for t in _reminder_texts(ctx) if t == _END_VERIFY_REMINDER) == 1
+
+
+# 功能：验证 A2、验证后收尾和 D2 在同一 run 中按顺序接力且状态不跨 run 共享
+# 设计：同一五步脚本用两个全新 loop/tracker/provider/context 重放，筛选三种目标提醒断言顺序、次数、终态与消息协议
+async def test_completion_reminders_relay_and_reset_per_run() -> None:
+    contexts: list[ExecutionContext] = []
+    for index in range(2):
+        provider = _MockProvider([
+            LlmResponse(stop_reason="tool_use", tool_calls=[_tc("write_file", "t1")]),
+            LlmResponse(stop_reason="end_turn", text="a2"),
+            LlmResponse(
+                stop_reason="tool_use",
+                tool_calls=[_tc("bash", "t3", {"command": "pytest -q"})],
+            ),
+            LlmResponse(stop_reason="end_turn", text="d2"),
+            LlmResponse(stop_reason="end_turn", text="final answer"),
+        ])
+        tracker = ActionSemanticsTracker()
+        loop = _make_loop(
+            provider,
+            tracker=tracker,
+            verify_before_end=True,
+            session_end_ritual=True,
+        )
+        ctx = ExecutionContext(
+            run_id=f"completion-reminders-{index}",
+            goal="test goal",
+            max_steps=7,
+        )
+        await loop.run(ctx)
+        contexts.append(ctx)
+
+    expected_reminders = [
+        _END_VERIFY_REMINDER,
+        _VERIFIED_CHANGES_CLOSEOUT,
+        _SESSION_END_RITUAL,
+    ]
+    for ctx in contexts:
+        reminders = [
+            text
+            for text in _reminder_texts(ctx)
+            if text in {
+                _END_VERIFY_REMINDER,
+                _VERIFIED_CHANGES_CLOSEOUT,
+                _SESSION_END_RITUAL,
+            }
+        ]
+        assert reminders == expected_reminders
+        assert reminders.count(_END_VERIFY_REMINDER) == 1
+        assert reminders.count(_VERIFIED_CHANGES_CLOSEOUT) == 1
+        assert reminders.count(_SESSION_END_RITUAL) == 1
+        assert ctx.step == 5
+        assert ctx.status == "success"
+        assert ctx.result == "final answer"
+        assert [message["role"] for message in ctx.messages] == ["user", "assistant"] * 5
 
 
 # 功能：全程无结构化写（纯读）时仪式不触发，一步终止

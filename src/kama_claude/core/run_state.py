@@ -26,6 +26,10 @@ class ExecutionPhase(StrEnum):
     RESULT_SAVED = "result_saved"
 
 
+# 只有明确的 terminal status 才允许写入 terminal_finalized，避免 marker 单独宣告终态。
+_TERMINAL_STATUSES = frozenset({"success", "failed"})
+
+
 # 将阶段枚举或字符串统一转换为可写入 JSON 的值
 def _phase_value(phase: ExecutionPhase | str | None) -> str | None:
     if phase is None:
@@ -84,6 +88,8 @@ def write_run_checkpoint(
         "last_compaction_total": context.last_compaction_total,
         "phase": phase,
         "execution_phase": normalized_execution_phase,
+        # 新版本明确记录 run.finished 是否已完成，避免 step_finished 状态被永久遗漏。
+        "terminal_finalized": False,
         "pending_tool": pending_tool,
         "pending_tool_calls": [
             {"id": call.id, "name": call.name, "input": dict(call.input)}
@@ -93,6 +99,23 @@ def write_run_checkpoint(
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_name(f".{path.name}.tmp")
     temp.write_text(json.dumps(payload, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(temp, path)
+
+
+# 将已发布 run.finished 的事实原子写回 checkpoint，不触碰执行上下文和工具状态
+def mark_run_finalized(path: Path) -> None:
+    raw = read_run_checkpoint(path)
+    if raw is None:
+        raise OSError(f"run checkpoint is missing or invalid: {path}")
+    if raw.get("status") not in _TERMINAL_STATUSES:
+        raise OSError(
+            f"cannot finalize non-terminal run status={raw.get('status')!r}: {path}"
+        )
+    if raw.get("terminal_finalized") is True:
+        return
+    raw["terminal_finalized"] = True
+    temp = path.with_name(f".{path.name}.tmp")
+    temp.write_text(json.dumps(raw, ensure_ascii=False) + "\n", encoding="utf-8")
     os.replace(temp, path)
 
 
@@ -141,6 +164,9 @@ def load_recoverable_run_states(root: Path) -> list[dict[str, Any]]:
         checkpoint = read_run_checkpoint(checkpoint_path)
         if checkpoint is None:
             continue
+        # 取消或其他已结束 run 即使旧 marker 尚未写回，也不能再次进入工具恢复路径。
+        if checkpoint.get("status") in _TERMINAL_STATUSES:
+            continue
         phase = read_execution_phase(checkpoint)
         pending_tool = checkpoint.get("pending_tool")
         if phase not in (
@@ -170,6 +196,39 @@ def load_recoverable_run_states(root: Path) -> list[dict[str, Any]]:
             }
         )
     return recovered
+
+
+# 扫描已完成但尚未确认终态事件的 run；严格排除所有仍有工具待执行的状态
+def load_terminal_reconciliation_states(root: Path) -> list[dict[str, Any]]:
+    root = root.expanduser()
+    if not root.is_dir():
+        return []
+    candidates: list[dict[str, Any]] = []
+    for checkpoint_path in sorted(root.glob("sess-*/runs/*/run_state.json")):
+        checkpoint = read_run_checkpoint(checkpoint_path)
+        if checkpoint is None or checkpoint.get("terminal_finalized") is True:
+            continue
+        # 终态 checkpoint 只负责补写丢失的 run.finished，不重新进入 AgentLoop。
+        if checkpoint.get("status") not in _TERMINAL_STATUSES:
+            continue
+        if checkpoint.get("phase") not in {"step_finished", "run_failed"}:
+            continue
+        # 失败/取消终态可以保留 pending tool 作为 ambiguous outcome 证据；
+        # success 若仍有 pending 则是不一致状态，不能替它补发终态事件。
+        if checkpoint.get("pending_tool") is not None and checkpoint.get("status") == "success":
+            continue
+        candidates.append(
+            {
+                "checkpoint_path": str(checkpoint_path),
+                "events_path": str(checkpoint_path.parent / "events.jsonl"),
+                "session_id": checkpoint_path.parent.parent.parent.name,
+                "run_id": str(checkpoint["run_id"]),
+                "status": str(checkpoint.get("status")),
+                "reason": checkpoint.get("reason"),
+                "steps": int(checkpoint.get("step", 0)),
+            }
+        )
+    return candidates
 
 
 # 读取并校验最小检查点结构；损坏检查点返回 None 交给上层显式记录恢复失败

@@ -1,0 +1,30 @@
+{
+  "case_id": "HC10",
+  "category": "regression_sensitive_fix",
+  "instruction": "After `WarningsRecorder.clear()` removes the warnings captured so far, the same active recorder must continue to collect later warnings. Its exposed list should stay synchronized with the active capture session, and clearing must not change ordinary `pop()` behavior.",
+  "workspace_fixture": "fixture",
+  "target_tests": [
+    "tests/test_target.py"
+  ],
+  "regression_tests": [
+    "tests/test_regression.py"
+  ],
+  "hidden_tests": [
+    "test_hidden.py"
+  ],
+  "max_steps": 34,
+  "timeout": 120,
+  "difficulty": "medium",
+  "tags": [
+    "controlled-defect",
+    "pytest-dev/pytest",
+    "challenge-l2"
+  ],
+  "protected_paths": [
+    "tests/test_target.py",
+    "tests/test_regression.py",
+    "UPSTREAM_LICENSE.txt",
+    "recwarn_compat.py"
+  ],
+  "version": 1
+}

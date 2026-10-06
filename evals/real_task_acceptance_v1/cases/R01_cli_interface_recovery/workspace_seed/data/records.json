@@ -1,0 +1,4 @@
+[
+  {"id": "r-1", "amount": 10, "status": "active"},
+  {"id": "r-2", "amount": 5, "status": "closed"}
+]

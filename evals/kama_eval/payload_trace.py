@@ -87,9 +87,7 @@ class TraceWriter:
                     f.write(record.model_dump_json() + "\n")
                     f.flush()
                 except (OSError, ValueError):
-                    logging.getLogger(__name__).exception(
-                        "trace writer: failed to persist record"
-                    )
+                    logging.getLogger(__name__).exception("trace writer: failed to persist record")
                 finally:
                     self._queue.task_done()
 

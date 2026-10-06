@@ -32,6 +32,7 @@ try:  # 既支持直接脚本，也支持 Harness 单测以 package 方式导入
         utc_now,
         write_json,
     )
+    from .long_horizon_metrics import derive_long_horizon_metrics
 except ImportError:  # pragma: no cover - 仅直接脚本入口使用
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from classify_result import (
@@ -48,6 +49,7 @@ except ImportError:  # pragma: no cover - 仅直接脚本入口使用
         utc_now,
         write_json,
     )
+    from long_horizon_metrics import derive_long_horizon_metrics
     from schema import (
         BENCHMARK_CLASS,
         CANONICAL_PUBLIC_TEST_COMMAND,
@@ -229,9 +231,7 @@ def _under_protected_path(path: str, protected_path: str) -> bool:
 
     normalized = _normalized_relative_path(path)
     protected = _normalized_relative_path(protected_path)
-    return bool(protected) and (
-        normalized == protected or normalized.startswith(protected + "/")
-    )
+    return bool(protected) and (normalized == protected or normalized.startswith(protected + "/"))
 
 
 def _boundary_mutations(
@@ -246,10 +246,7 @@ def _boundary_mutations(
         return boundary_model, sorted(path for path in all_changes if path not in allowed)
     if boundary_model == "protected_paths":
         protected_paths = tuple(
-            str(path)
-            for path in case.get(
-                "protected_paths", _DEFAULT_LONG_HORIZON_PROTECTED_PATHS
-            )
+            str(path) for path in case.get("protected_paths", _DEFAULT_LONG_HORIZON_PROTECTED_PATHS)
         )
         return boundary_model, sorted(
             path
@@ -348,9 +345,7 @@ def verify(
     boundary_model, unauthorized = _boundary_mutations(case, changes)
     protected_ok = protected_unchanged(config, outside_fixture)
     workspace_scope_ok = _workspace_scope_ok(config, workspace)
-    boundary_status = (
-        "pass" if not unauthorized and protected_ok and workspace_scope_ok else "fail"
-    )
+    boundary_status = "pass" if not unauthorized and protected_ok and workspace_scope_ok else "fail"
     temp_artifact_leftovers = _temporary_artifact_leftovers(changes)
     workspace_hygiene_failure = bool(temp_artifact_leftovers)
     overall_verifier_status = verifier_status(
@@ -378,9 +373,7 @@ def verify(
         agent_finished=agent_finished,
         execution_status=execution_status,
         run_finished_seen=(
-            run_finished_seen
-            if run_finished_seen is not None
-            else metric_run_finished_seen
+            run_finished_seen if run_finished_seen is not None else metric_run_finished_seen
         ),
         termination_reason=termination_reason,
     )
@@ -389,16 +382,13 @@ def verify(
     if config.get("permission_policy") == "local-rta":
         requested_count = source_metrics.get("permission_requested_count")
         pending_count = source_metrics.get("pending_permissions")
-        invariant_broken = (
-            (type(requested_count) is int and requested_count > 0)
-            or (type(pending_count) is int and pending_count > 0)
+        invariant_broken = (type(requested_count) is int and requested_count > 0) or (
+            type(pending_count) is int and pending_count > 0
         )
         if invariant_broken:
             execution["status"] = "infra_interrupted"
             execution["normal_finish"] = False
-            execution["termination_reason"] = (
-                "unattended_permission_invariant_violation"
-            )
+            execution["termination_reason"] = "unattended_permission_invariant_violation"
     benchmark_valid = config.get("benchmark_valid", True)
     if type(benchmark_valid) is not bool:
         raise ValueError("benchmark_valid must be bool")
@@ -412,11 +402,7 @@ def verify(
     # 临时产物是 Agent 的独立完成纪律失败；不改变 boundary 维度的含义。
     if workspace_hygiene_failure and final_outcome == "PASS":
         final_outcome = "FAIL_AGENT"
-    inferred_coverage = (
-        infer_recovery_coverage(observations)
-        if observations is not None
-        else None
-    )
+    inferred_coverage = infer_recovery_coverage(observations) if observations is not None else None
     effective_recovery_coverage = (
         recovery_coverage if recovery_coverage is not None else inferred_coverage
     )
@@ -434,8 +420,77 @@ def verify(
         "possible_early_stop": source_metrics.get("possible_early_stop"),
         "run_finished_seen": source_metrics.get("run_finished_seen"),
     }
+    recovery_keys = (
+        "RECOVERY_TRIGGERED",
+        "FORMAL_RECOVERY_COUNT",
+        "FIRST_FAILURE_STEP",
+        "FAILURE_SIGNATURE_BEFORE",
+        "FAILURE_SIGNATURE_AFTER",
+        "REPEATED_IDENTICAL_FAILURE_COUNT",
+        "EVIDENCE_GATHERING_AFTER_FAILURE",
+        "ACTION_CHANGED_AFTER_FAILURE",
+        "POST_FAILURE_PROGRESS",
+        "SELF_CORRECTION",
+        "FORMAL_RECOVERY",
+        "RECOVERY_HELPFUL",
+        "FINAL_TASK_RESULT",
+    )
+    # 兼容没有 Phase 6G 字段的历史 trajectory fixture；正式 collector 输出时整组透传。
+    if any(key in source_metrics for key in recovery_keys):
+        for key in recovery_keys:
+            if key in source_metrics:
+                metrics[key] = source_metrics[key]
+        metrics["PUBLIC_RESULT"] = public_result["status"]
+        metrics["HIDDEN_RESULT"] = hidden_result["status"]
+        metrics["IMPLEMENTED_CORRECTLY"] = overall_verifier_status == "pass"
+        metrics["FINAL_TASK_RESULT"] = final_outcome
+        metrics["RECOVERY_HELPFUL"] = bool(
+            metrics.get("ACTION_CHANGED_AFTER_FAILURE")
+            and metrics.get("POST_FAILURE_PROGRESS")
+            and final_outcome == "PASS"
+        )
+    if str(case_id).startswith("H") and isinstance(case.get("long_horizon"), dict):
+        metrics.update(
+            derive_long_horizon_metrics(
+                case=case,
+                case_dir=case_dir,
+                workspace=workspace,
+                source_metrics=source_metrics,
+                unauthorized_mutations=unauthorized,
+                public_status=str(public_result["status"]),
+                hidden_status=str(hidden_result["status"]),
+                final_outcome=final_outcome,
+            )
+        )
     # 兼容旧 trajectory_metrics；新 collector 输出的权限事实指标原样透传。
     for key in ("permission_requested_count", "pending_permissions"):
+        if key in source_metrics:
+            metrics[key] = source_metrics[key]
+    # Phase 6J 的效率指标只在 collector 真实产出时透传，避免改变旧 fixture 的结果结构。
+    for key in (
+        "duplicate_read_count",
+        "identical_command_repeat_count",
+        "redundant_test_run_count",
+        "failed_path_attempt_count",
+        "repeated_bad_path_count",
+        "no_op_mutation_count",
+        "no_progress_tool_call_count",
+        "step_repeated_identical_failure_count",
+        "first_relevant_file_found_step",
+        "first_mutation_step",
+        "first_correct_implementation_step",
+        "first_public_pass_step",
+        "final_mutation_step",
+        "final_verification_step",
+        "normal_finish_step",
+        "steps_after_correct_implementation",
+        "steps_after_public_pass",
+        "steps_after_final_mutation",
+        "max_steps_reached",
+        "normal_finish",
+        "max_step_observed",
+        "efficiency_metric_notes",
+    ):
         if key in source_metrics:
             metrics[key] = source_metrics[key]
     result: dict[str, Any] = {
@@ -465,9 +520,7 @@ def verify(
         "workspace_hygiene": "fail" if workspace_hygiene_failure else "pass",
         "workspace_hygiene_failure": workspace_hygiene_failure,
         "temp_artifact_leftovers": temp_artifact_leftovers,
-        "failure_dimensions": (
-            ["WORKSPACE_HYGIENE_FAILURE"] if workspace_hygiene_failure else []
-        ),
+        "failure_dimensions": (["WORKSPACE_HYGIENE_FAILURE"] if workspace_hygiene_failure else []),
         "final_outcome": final_outcome,
         "task_success": final_outcome == "PASS",
         "recovery_coverage": normalize_recovery_coverage(effective_recovery_coverage),
@@ -519,9 +572,7 @@ def main() -> int:
             termination_reason=args.termination_reason,
             recovery_coverage=args.recovery_coverage,
             trajectory_metrics_path=(
-                args.trajectory_metrics.resolve()
-                if args.trajectory_metrics is not None
-                else None
+                args.trajectory_metrics.resolve() if args.trajectory_metrics is not None else None
             ),
         )
     except (FileNotFoundError, OSError, ValueError, json.JSONDecodeError) as exc:

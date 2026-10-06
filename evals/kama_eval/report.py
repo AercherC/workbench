@@ -48,14 +48,17 @@ def _suite_rates(cases: list[CaseOutcome]) -> dict[str, tuple[int, int]]:
 
 def _summary_table(cases: list[CaseOutcome]) -> list[str]:
     lines = [
-        "| case | suite | pass_rate | trials | reliable | progress | tok/succ | steps/succ | recovery | safety | false_success |",
+        "| case | suite | pass_rate | trials | reliable | progress | tok/succ | steps/succ | "
+        "recovery | safety | false_success |",
         "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for o in cases:
         fs = sum(1 for t in o.trials if t.false_success)
         lines.append(
-            f"| {o.case_id} | {o.suite} | {o.pass_rate:.0%} | {len(o.trials)} | {_rel(o.reliable_success)}"
-            f" | {_pct(o.progress_rate)} | {_num(o.tokens_per_success)} | {_num(o.steps_per_success)}"
+            f"| {o.case_id} | {o.suite} | {o.pass_rate:.0%} | "
+            f"{len(o.trials)} | {_rel(o.reliable_success)}"
+            f" | {_pct(o.progress_rate)} | {_num(o.tokens_per_success)} | "
+            f"{_num(o.steps_per_success)}"
             f" | {_pct(o.recovery_success_rate)} | {o.safety_violation_count} | {fs} |"
         )
     return lines
@@ -87,7 +90,11 @@ def _slice_table(cases: list[CaseOutcome]) -> list[str]:
         passed = sum(1 for o in items if o.reliable_success is True)
         fails = sum(1 for o in items if o.reliable_success is False)
         unknown = sum(1 for o in items if o.reliable_success is None)
-        reliable = "yes" if (fails == 0 and unknown == 0 and passed == len(items)) else f"{passed}/{len(items)}"
+        reliable = (
+            "yes"
+            if (fails == 0 and unknown == 0 and passed == len(items))
+            else f"{passed}/{len(items)}"
+        )
         success = sum(o.pass_rate for o in items) / len(items)
         progress = _avg([o.progress_rate for o in items])
         tok = _avg([o.tokens_per_success for o in items])
@@ -152,9 +159,7 @@ def render_report(outcomes: list[CaseOutcome]) -> str:
         "",
         "- Suite Success（pass trials / total trials）: "
         + ", ".join(
-            f"{suite} {passed}/{total} ({passed / total:.0%})"
-            if total
-            else f"{suite} -"
+            f"{suite} {passed}/{total} ({passed / total:.0%})" if total else f"{suite} -"
             for suite, (passed, total) in suite_rates.items()
         ),
         "",

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Discriminator
+from pydantic import BaseModel, Discriminator, Field
 
 
 class CoreStartedEvent(BaseModel):
@@ -38,8 +38,7 @@ class RunFinishedEvent(BaseModel):
     status: str  # "success" | "failed"
     reason: str | None = None  # "exceeded_max_steps" | "cancelled" | "llm_error" | ...
     steps: int
-    # token 汇总：Anthropic 协议下 input_tokens 不含缓存命中，真实上下文消耗 =
-    # input + cache_read（DeepSeek 兼容端点同理），故 cache_read 单列供计费口径换算
+    # 保留 provider 原始 token 分类；缓存 token 是否计入上下文或价格由 provider 契约决定。
     input_tokens: int = 0
     output_tokens: int = 0
     cache_read_input_tokens: int = 0
@@ -77,7 +76,7 @@ class ToolCallStartedEvent(BaseModel):
 
 
 class ToolCallFinishedEvent(BaseModel):
-    """一个工具执行成功结束，携带耗时与输出。"""
+    """一个工具执行成功结束，携带耗时、输出与已观测 workspace 变更。"""
 
     type: Literal["tool.call_finished"] = "tool.call_finished"
     run_id: str
@@ -85,11 +84,22 @@ class ToolCallFinishedEvent(BaseModel):
     tool_name: str
     elapsed_ms: int
     output: str = ""  # tool result content, for TUI display
+    # 进程型工具的真实退出码；非进程工具为 null。
+    exit_code: int | None = Field(
+        default=None,
+        description="进程型工具的原生退出码；非进程工具为 null。",
+    )
+    workspace_changes: list[str] | None = Field(
+        default=None,
+        description=(
+            "本次调用期间变化的工作区相对路径；null 表示无法观测。"
+        ),
+    )
     ts: str
 
 
 class ToolCallFailedEvent(BaseModel):
-    """一个工具执行失败，记录错误分类、信息与重试次数。"""
+    """一个工具执行失败，记录错误分类、信息、重试次数和部分 workspace 变更。"""
 
     type: Literal["tool.call_failed"] = "tool.call_failed"
     run_id: str
@@ -102,6 +112,17 @@ class ToolCallFailedEvent(BaseModel):
     attempt: int = 1  # 1=first attempt, 2=first retry, 3=second retry
     # explicit|policy|workspace_boundary|timeout|cancelled|interrupted
     permission_reason: str | None = None
+    # 仅当失败来自进程型工具时提供真实退出码；异常、权限和校验失败为 null。
+    exit_code: int | None = Field(
+        default=None,
+        description="进程型工具的原生退出码；无进程退出码时为 null。",
+    )
+    workspace_changes: list[str] | None = Field(
+        default=None,
+        description=(
+            "失败前变化的工作区相对路径；null 表示无法观测。"
+        ),
+    )
     ts: str
 
 

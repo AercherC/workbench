@@ -1,0 +1,59 @@
+{
+  "manifest": "HC-v2-test-batch-plan",
+  "schema_version": 1,
+  "protocol_version": "HC-v2-test-protocol-v3",
+  "prepared_on": "2026-09-27",
+  "status": "PREPARED_NOT_RUN",
+  "scoring_protocol": {
+    "parent_protocol_version": "HC-v2-test-protocol-v2",
+    "parent_freeze_path": "evals/coding_capability_v1/hc_v2_test_protocol_v2_freeze_manifest.json",
+    "parent_freeze_sha256": "3c6a0052137323bb1628df25e5c41b5b972f8fe495f6a315e8f4f4fcc0b4a2ad",
+    "runtime_baseline_hash": "6a4b8f600ddcb1af3b976716fd38298a246f077350eb55ba97b73263a334112a",
+    "evaluation_protocol_hash": "2c6f3583a2f4e40d49b3cc62695fce50dece72483f7371c7ca293cbef811a408",
+    "suite_hash": "ee5cce2154a32ab352b8a6b65acad16451e39ff7310a92b559b66a53d68bd33c",
+    "case_hash_algorithm": "sha256(sorted relative path NUL file bytes; generated caches excluded for version >= 2)",
+    "scorer_contract": "Use the HC-v2-test evaluator and score eligibility unchanged; the runner rechecks evaluator, runtime, complete suite, and selected case hashes before each batch."
+  },
+  "batch_selection": {
+    "selection_rule": "Run one HC02 pilot for primary-capability D, without filtering by prior model outcome.",
+    "case_ids": [
+      "HC02"
+    ],
+    "cases": [
+      {
+        "case_id": "HC02",
+        "case_hash": "c67ca30de8469b3812b5573d845dffbbce36a5a7f573c5b8b2c5cafd89ed2dd5",
+        "primary_capability": "D",
+        "wall_timeout_seconds": 120,
+        "selection_reason": "Click multiple option default type inference and retrieval must share the public API contract."
+      }
+    ]
+  },
+  "budget_policy": {
+    "max_trial_launches": 1,
+    "one_trial_per_case": true,
+    "max_model_responses_per_trial": 39,
+    "max_tokens_per_trial_including_cache": 400000,
+    "max_batch_tokens_including_cache": 400000,
+    "token_count_fields": [
+      "input_tokens",
+      "output_tokens",
+      "cache_read_tokens",
+      "cache_creation_tokens"
+    ],
+    "case_wall_timeouts_seconds": {
+      "HC02": 120
+    },
+    "oracle_runs_per_case": 5,
+    "per_trial_limit_check": "Check after each completed response and before the next model request; preserve the completed response that reaches or crosses a limit, then stop the trial and batch.",
+    "batch_limit_check": "Check after each trial using input, output, cache-read, and cache-creation tokens; do not start another case after reaching or crossing the batch cap.",
+    "in_flight_response_policy": "The 400000-token per-trial and batch ceilings are checked after a response completes. An in-flight response cannot be interrupted and may exceed either ceiling; record observed usage and stop afterward.",
+    "unscored_and_resume_policy": "Stop on every unscored result or incomplete usage. Resume only the same v3 plan and only reuse completed SCORED results with complete usage; never retry an unscored or ambiguous launch."
+  },
+  "execution_entry_point": "scripts/run_hc_v3_budgeted.py",
+  "source_code": {
+    "sha256_files": {
+      "scripts/run_hc_v3_budgeted.py": "a0bd6c5f86faf94ebc7dc5e808a012a90ca71396a8a9f182e985fe9c8cc59336"
+    }
+  }
+}

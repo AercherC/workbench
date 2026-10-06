@@ -20,10 +20,16 @@ class TurnSpec(BaseModel):
 
 
 class TrialLimits(BaseModel):
-    """单次 Trial 的步数与时间上限。"""
+    """单次 Trial 的步数、墙钟、Provider 与可选评测模型用量上限。"""
 
     max_steps: int | None = None
     timeout_seconds: int = 180
+    # None 表示只记录 provider 等待，不改变既有评测协议或新增截止行为。
+    provider_attempt_timeout_seconds: float | None = Field(default=None, gt=0)
+    provider_stream_idle_timeout_seconds: float | None = Field(default=None, gt=0)
+    # 仅评测适配器显式传入时生效，普通产品运行保持无默认模型调用/Token 限额。
+    max_model_responses: int | None = Field(default=None, gt=0)
+    max_tokens_including_cache: int | None = Field(default=None, gt=0)
 
 
 class GraderSpec(BaseModel):
@@ -119,7 +125,11 @@ class AgentRunArtifact(BaseModel):
     # git_commit / git_dirty / model / case_id / case_version / config_hash。
     # 禁止包含完整 PATH 等敏感环境。git_* 由 git_meta.git_info 提供；
     # 非 git 仓库 git_available=false、git_commit=null（不静默失败）。
-    runtime: dict[str, str | bool | None] = Field(default_factory=dict)
+    runtime: dict[str, str | int | bool | None] = Field(default_factory=dict)
+    # 执行事实与评分事实分离；worker 只负责前两项，评分器在 trial 层补充 score_status。
+    execution_outcome: str = "UNKNOWN"
+    execution_root_cause: str = "UNKNOWN"
+    execution_diagnostics_path: str | None = None
 
 
 class GraderResult(BaseModel):

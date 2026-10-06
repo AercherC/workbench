@@ -1,0 +1,86 @@
+{
+  "schema_version": 2,
+  "audit_version": "hc08-eclass-prompt-evidence-v2",
+  "experiment_id": "phase7b-hc08-eclass-isolated-20260929",
+  "audit_verdict": "PROMPT_EVIDENCE_CONSISTENT",
+  "historical_status": "EVIDENCE_MISMATCH",
+  "historical_status_modified": false,
+  "plan_fingerprint_sha256": "a15d1f2713c9646c8eb59bd3786dc35bc08412ccbd0f2128c20f71277f591775",
+  "identity_checks": {
+    "plan_fingerprint": true,
+    "experiment_id": true,
+    "run_manifest_plan_fingerprint": true,
+    "case_hash": true,
+    "evaluation_protocol_hash": true,
+    "runtime_baseline_hash": true,
+    "model": true,
+    "manifest_identity": true,
+    "historical_status_preserved": true
+  },
+  "prompt_evidence_checks": {
+    "registered_prompt_hash_consistent": true,
+    "default_prompt_present_for_every_request": true,
+    "variant_appendix_absent_for_every_request": true,
+    "all_requests_bound_to_one_run": true,
+    "prompt_evidence_complete": true
+  },
+  "raw_event_checks": {
+    "single_run_stream": true,
+    "run_started_identity": true,
+    "successful_terminal_event": true,
+    "provider_request_count_matches_usage_events": true
+  },
+  "prompt_evidence": {
+    "provider_request_count": 9,
+    "registered_prompt_sha256": "f8d6d354cb4bbb8cd61efa600e61a709993d4bf141046e06c2b5be396db27587",
+    "actual_runtime_system_prompt_sha256_unique_count": 1,
+    "actual_runtime_system_prompt_hash_matches_registered_base": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "actual_runtime_hash_comparison_policy": "runtime system prompt may include dynamic environment instructions; the registered default prompt is checked by its own hash and presence",
+    "run_ids": [
+      "20260929-054123-53c305"
+    ]
+  },
+  "score_checks": {
+    "result_is_full_scored": true,
+    "grader_file_matches_result": true,
+    "grader_matches_all_pass": true,
+    "workspace_valid": true,
+    "agent_completed": true
+  },
+  "score_observation": {
+    "classification": "FULL",
+    "score_status": "SCORED",
+    "target_passed": true,
+    "regression_passed": true,
+    "hidden_passed": true
+  },
+  "raw_event_streams": {
+    "count": 1,
+    "paths": [
+      "eval_output/phase7b-hc08-eclass-isolated-20260929/hc08-eclass/HC08/trial-1/runs/20260929-054123-53c305/events.jsonl"
+    ],
+    "sha256": [
+      "20b81d72464803d281011c6457ab3673cbab4acc1f08da65e7ea9518bfe3a2b8"
+    ]
+  },
+  "input_sha256": {
+    "plan": "1e28a495df2cd5e1adb0ba6d6ecfe4f5fecb15308ff33b651dc4704204a12067",
+    "run_manifest": "494d591a08a2b58784cac090d1deb3bfb04af39153b43d01e1e78a8b93355f28",
+    "result": "81025a500db79f63bbe2b60b779cd003038d6907baecfc37564803309f13aaa0",
+    "grader": "dcbfa9fda68eb201e9a60c6efd353ddb950205ba209ec354b5e8fbfa7fe1cc70",
+    "trial_manifest": "ad970a7275e1ab49b6f9076fb368b97ff8c9e0727d85d67dca4bc2b25a1dc937",
+    "artifact_manifest": "1bca205fd4ae2972b0ecf37f0bbd588cdb14f4b0eaec6fbcba5fe7394527c361",
+    "diagnostics": "adac9819bed198ffac4a4984753a12c906d6d170d232ce8dc8af1f1d5ae9cf41"
+  },
+  "audit_algorithm_sha256": "54b1f5ec4146a0f07b3df209ceb095f5f5e42fe1786603980cc06eed4690bda2"
+}

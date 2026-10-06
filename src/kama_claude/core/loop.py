@@ -23,19 +23,35 @@ from kama_claude.core.actions.semantics import (
     profile_action,
 )
 from kama_claude.core.bus.events import StepFinishedEvent, StepStartedEvent
+from kama_claude.core.cancellation import CancellationAuthority
 from kama_claude.core.compact.budget import truncate_tool_output
+from kama_claude.core.completion_reminders import (
+    _END_VERIFY_REMINDER as _END_VERIFY_REMINDER,
+)
+from kama_claude.core.completion_reminders import (
+    _SESSION_END_RITUAL as _SESSION_END_RITUAL,
+)
+from kama_claude.core.completion_reminders import (
+    _VERIFIED_CHANGES_CLOSEOUT as _VERIFIED_CHANGES_CLOSEOUT,
+)
+from kama_claude.core.completion_reminders import CompletionReminders
 from kama_claude.core.context import ExecutionContext
 from kama_claude.core.events.bus import EventBus
+from kama_claude.core.finalization_facts import FinalizationFacts
 from kama_claude.core.llm.base import LLMProvider
+from kama_claude.core.llm.response_contract import response_content_blocks
+from kama_claude.core.llm.response_contract import (
+    validate_llm_response as _validate_llm_response,
+)
 from kama_claude.core.llm.types import ToolCallBlock
 from kama_claude.core.run_state import ExecutionPhase, write_run_checkpoint
 from kama_claude.core.test_faults import crash_if
 from kama_claude.core.tools.base import ToolResult
-from kama_claude.core.tools.errors import is_control_outcome
 from kama_claude.core.tools.invocation import invoke_tool
 from kama_claude.core.tools.registry import ToolRegistry
 from kama_claude.core.tools.workspace import WorkspaceBindingError
 
+# 通过同名别名保留三段提醒常量的历史导入路径。
 if TYPE_CHECKING:
     from kama_claude.core.actions.tracker import ActionSemanticsTracker
     from kama_claude.core.compact.compactor import Compactor
@@ -58,33 +74,6 @@ _VERIFY_REMINDER = (
     "run the relevant tests/lint via bash, or re-read the changed files."
     "</system-reminder>"
 )
-
-# 终止前验证提醒文本（A2，act/verify 闭环收尾）：end_turn 且 run 内仍有未验证的结构化改动时
-# 注入一次并继续一步；声明"不是新需求"防止模型把提醒当目标变更而漂移（Recovery 设计 §5.3）
-_END_VERIFY_REMINDER = (
-    "<system-reminder>"
-    "The workspace has structured changes (written or edited files) that were never "
-    "verified in this run. This is not a new requirement and the original goal is "
-    "unchanged: before finishing, run the relevant tests/lint via bash, or re-read "
-    "the changed files to confirm the changes work."
-    "</system-reminder>"
-)
-
-# 会话结束仪式（D2，Context Reset/Handoff 交接）：end_turn 且 run 内有结构化改动时
-# 注入一次并继续一步，提示提交产物、更新计划与笔记——长任务由此给下一个会话留交接
-_SESSION_END_RITUAL = (
-    "<system-reminder>"
-    "Session end ritual: the workspace has changes from this run. This is not a new "
-    "requirement and the original goal is unchanged. Before finishing, close out the "
-    "session: (1) if this workspace is a git repository, commit usable artifacts with "
-    "a concise message (skip if there is no repository or nothing worth committing); "
-    "(2) update the plan via task_update to reflect what is completed; (3) save a "
-    "short handoff via note_save: what is done, what remains, and the next step."
-    "</system-reminder>"
-)
-
-_MAX_FACTS_PER_KIND = 16
-
 
 # 判定能否并入相邻并行段：只有语义层画像为 READ+NONE 的纯读调用满足；
 # bash 黑盒（POSSIBLE）、结构化写（DEFINITE）、规划/未知工具一律保持串行
@@ -119,11 +108,14 @@ class AgentLoop:
         workspace: Path | None = None,
         checkpoint_path: Path | None = None,
         tool_whitelist: list[str] | None = None,
+        cancellation: CancellationAuthority | None = None,
     ) -> None:
         self._provider = provider
         self._registry = registry
         self._bus = bus
         self._permission_manager = permission_manager
+        # 每个 AgentLoop 只绑定当前 run 的取消事实，不影响同 session 的其他 run。
+        self._cancellation = cancellation or CancellationAuthority()
         self._compactor = compactor
         self._compact_threshold = compact_threshold
         self._session_id = session_id
@@ -133,33 +125,30 @@ class AgentLoop:
         # act/verify 闭环：相邻只读段并行执行 + 写后验证提醒（判定均派生自语义层画像）
         self._parallel_reads = parallel_reads
         self._verify_reminder = verify_reminder
-        # A2 终止前提醒：end_turn 且 run 内有未验证的结构化改动时注入一次并继续一步；
-        # 实例级标记 = run 级一次性语义（AgentLoop 每 run 构造一次，同 SpawnAgentTool 配额模式）
-        self._verify_before_end = verify_before_end
-        self._end_verify_reminded = False
+        # 每个 AgentLoop 独立持有收尾提醒组件，策略状态不会跨 run 或实例共享。
+        self._completion_reminders = CompletionReminders(
+            verify_before_end=verify_before_end,
+            session_end_ritual=session_end_ritual,
+        )
         # P1 完成推送：后台子代理注册表（None 时不注入，零行为差异）；类型见 TYPE_CHECKING
         self._task_registry = task_registry
         # doom-loop L1（P2 通用切口）：重复调用守卫（None 时不观察不注入，零行为差异）
         self._loop_guard = loop_guard
-        # 会话结束仪式（D2）：end_turn 且 run 内有结构化改动时注入一次交接提醒；
-        # 与 A2 同一 end_turn 分支、同一 run 最多一次、同样受剩余步数护栏约束
-        self._session_end_ritual = session_end_ritual
-        self._end_ritual_fired = False
         # workspace 传给权限层，避免把会话 workspace 内的绝对路径误判为越界。
         self._workspace = workspace
         # run_state.json 在审批前和每个工具结果后落盘，支持 Core 重启接管。
         self._checkpoint_path = checkpoint_path
         # skill 的工具白名单随检查点保存，恢复时不能意外扩大能力边界。
         self._tool_whitelist = list(tool_whitelist) if tool_whitelist is not None else None
-        # 仅在本 run 内保留有限事实，供最后几轮回答核对真实工具结果。
-        self._finalization_facts: dict[str, list[str]] = {
-            "successful_mutations": [],
-            "failed_actions": [],
-            "denied_actions": [],
-            "verification": [],
-        }
-        self._facts_revision = 0
-        self._facts_injected_revision = -1
+        # 每个 AgentLoop 独立保存本 run 的真实工具事实。
+        self._finalization_facts = FinalizationFacts()
+
+    # 取消一旦权威生效，所有后续消息、工具结果和终态提交都必须停止
+    def _raise_if_cancelled(self, context: ExecutionContext) -> None:
+        if self._cancellation.may_commit():
+            return
+        context.mark_failed("cancelled")
+        raise asyncio.CancelledError()
 
     # 驱动 plan→act→observe 循环直到上下文终止；CancelledError 向上传播
     async def run(self, context: ExecutionContext) -> None:
@@ -174,6 +163,7 @@ class AgentLoop:
                 "execution context workspace does not match the AgentLoop workspace"
             )
         while not context.is_done():
+            self._raise_if_cancelled(context)
             context.step += 1
             # 保留最后一个 step 作为纯文本收尾；前一轮仍可完成最后一个必要工具动作。
             final_turn = context.step >= context.max_steps
@@ -197,6 +187,7 @@ class AgentLoop:
                     system=context.system_prompt(),
                 )
             except asyncio.CancelledError:
+                self._cancellation.accept()
                 context.mark_failed("cancelled")
                 raise
             except Exception:
@@ -204,18 +195,27 @@ class AgentLoop:
                     "LLM call failed run_id=%s step=%d", context.run_id, context.step
                 )
                 context.mark_failed("llm_error")
+                self._persist_checkpoint(context, [], phase="run_failed")
+                break
+
+            self._raise_if_cancelled(context)
+
+            try:
+                _validate_llm_response(response)
+            except ValueError as exc:
+                log.warning(
+                    "invalid LLM response run_id=%s step=%d: %s",
+                    context.run_id,
+                    context.step,
+                    exc,
+                )
+                context.mark_failed("invalid_llm_response")
+                self._persist_checkpoint(context, [], phase="run_failed")
                 break
 
             # [observe] append assistant content blocks to context
             # thinking blocks must come first and be preserved verbatim for extended thinking mode
-            blocks: list[dict[str, object]] = list(response.thinking_blocks)
-            if response.text:
-                blocks.append({"type": "text", "text": response.text})
-            for tc in response.tool_calls:
-                blocks.append(
-                    {"type": "tool_use", "id": tc.id, "name": tc.name, "input": tc.input}
-                )
-            context.add_assistant_message(blocks)
+            context.add_assistant_message(response_content_blocks(response))
 
             # [act] execute each requested tool; errors become tool results so loop continues
             if response.stop_reason == "tool_use":
@@ -228,6 +228,7 @@ class AgentLoop:
                             is_error=True,
                         )
                 else:
+                    self._raise_if_cancelled(context)
                     self._persist_checkpoint(
                         context,
                         response.tool_calls,
@@ -235,15 +236,17 @@ class AgentLoop:
                         execution_phase=ExecutionPhase.WAITING_PERMISSION,
                     )
                     crash_if("after_waiting_permission_saved")
+                    self._raise_if_cancelled(context)
                     write_ok, verified_after, doom_note = await self._execute_tool_calls(
                         context, response.tool_calls
                     )
+                    self._completion_reminders.after_tools(context, write_ok, verified_after)
                     # 写后验证提醒（act/verify 闭环）：本步有成功的结构化写且其后没有成功验证时，
                     # 向 tool_result 消息尾部注入一次提醒；验证口径复用语义层 is_verification
                     if self._verify_reminder and write_ok and not verified_after:
                         context.append_step_note(_VERIFY_REMINDER)
                     # 最后几轮才注入事实清单，避免把运行记录变成每步都重复的上下文噪音。
-                    self._inject_finalization_facts(context)
+                    self._finalization_facts.inject(context)
                     # doom-loop L1 提醒：与写后提醒同路径注入（所有工具结果回填完毕后落尾）
                     if doom_note is not None:
                         context.append_step_note(doom_note)
@@ -261,60 +264,27 @@ class AgentLoop:
 
             # 最后一轮无论模型 stop_reason 如何都只生成文本收尾，不再进入工具循环。
             if final_turn:
+                self._raise_if_cancelled(context)
                 context.result = response.text or (
                     "Final turn reached. No further tool calls were executed; "
                     "summarize verified work and state any remaining work."
                 )
-                context.mark_success()
+                if self._forced_final_has_pending_action(response.tool_calls):
+                    # synthetic tool_result 只保持消息协议平衡；未 dispatch 的请求不能形成成功事实。
+                    context.mark_failed("max_steps_incomplete")
+                else:
+                    context.mark_success()
             # Termination check — end_turn wins over max_steps if both hit on same step
             elif response.stop_reason == "end_turn":
                 # 终止分支语义记录调用点（Recovery 未来在此消费 mutated_without_verify 做
                 # A2 实时判定；Phase 3 仅记录触达事实，不产生任何行为差异）。
                 if self._semantics_tracker is not None:
                     self._semantics_tracker.note_run_finishing()
-                # A2 终止前提醒（act/verify 闭环收尾）：run 内有未验证的结构化改动时注入
-                # 一次提醒并继续一步；防死循环靠三重边界——同一 run 最多触发一次（第二次
-                # end_turn 即使仍 dirty 也放行终止，未验证事实由 tracker 快照与 eval 对账
-                # 记录，不阻塞）、tracker 为 None（子代理）不触发、剩余步数不足 2（验证
-                # 一步 + 收尾一步）不触发——避免把本可成功的 run 机械推进 exceeded_max_steps
-                a2_fired = False
-                if (
-                    self._verify_before_end
-                    and not self._end_verify_reminded
-                    and context.step + 2 <= context.max_steps
-                    and self._semantics_tracker is not None
-                    and self._semantics_tracker.mutated_without_verify()
+                # 收尾组件按 A2 优先、D2 接力决定是否延后；Loop 保留终态提交与取消权限。
+                if not self._completion_reminders.before_end_turn(
+                    context, self._semantics_tracker
                 ):
-                    self._end_verify_reminded = True
-                    a2_fired = True
-                    log.info(
-                        "end_turn deferred: unverified mutations remain, "
-                        "run_id=%s step=%d",
-                        context.run_id,
-                        context.step,
-                    )
-                    context.append_step_note(_END_VERIFY_REMINDER)
-                # 会话结束仪式（D2）：与 A2 同一 end_turn 分支接力——A2 刚触发过的这一步
-                # 不再叠加仪式（验证一步、交接一步各自专注），下一次 end_turn 再触发；
-                # 同一 run 一次 + 剩余步数 ≥2 + tracker 为 None（子代理）不触发
-                ritual_fired = False
-                if (
-                    not a2_fired
-                    and self._session_end_ritual
-                    and not self._end_ritual_fired
-                    and context.step + 2 <= context.max_steps
-                    and self._semantics_tracker is not None
-                    and self._semantics_tracker.has_structured_mutations()
-                ):
-                    self._end_ritual_fired = True
-                    ritual_fired = True
-                    log.info(
-                        "end_turn deferred: session end ritual, run_id=%s step=%d",
-                        context.run_id,
-                        context.step,
-                    )
-                    context.append_step_note(_SESSION_END_RITUAL)
-                if not a2_fired and not ritual_fired:
+                    self._raise_if_cancelled(context)
                     context.result = response.text or ""
                     context.mark_success()
             elif context.step >= context.max_steps:
@@ -359,6 +329,7 @@ class AgentLoop:
             write_ok, verified_after, doom_note = await self._execute_tool_calls(
                 context, pending_tool_calls
             )
+            self._completion_reminders.after_tools(context, write_ok, verified_after)
             if self._verify_reminder and write_ok and not verified_after:
                 context.append_step_note(_VERIFY_REMINDER)
             if doom_note is not None:
@@ -420,67 +391,18 @@ class AgentLoop:
             "<system-reminder>\n" + "\n".join(blocks) + "\n</system-reminder>"
         )
 
-    # 生成不含完整参数的事实目标，避免最终提示泄露大段内容或敏感载荷
-    @staticmethod
-    def _fact_target(tc: ToolCallBlock) -> str:
-        raw = tc.input.get("path") or tc.input.get("command") or ""
-        target = " ".join(str(raw).split())
-        if len(target) > 120:
-            target = target[:117] + "..."
-        return f"{tc.name}{(': ' + target) if target else ''}"
-
-    # 在本 run 的有限事实清单中追加去重条目并递增注入版本
-    def _append_fact(self, kind: str, value: str) -> None:
-        facts = self._finalization_facts[kind]
-        if value in facts or len(facts) >= _MAX_FACTS_PER_KIND:
-            return
-        facts.append(value)
-        self._facts_revision += 1
-
-    # 根据真实工具结果记录成功写入、失败、控制拒绝和验证事实
-    def _record_finalization_fact(self, tc: ToolCallBlock, result: ToolResult) -> None:
-        target = self._fact_target(tc)
-        if result.is_error:
-            if is_control_outcome(result.error_type):
-                self._append_fact(
-                    "denied_actions", f"{target}: {result.error_type or 'control_denied'}"
-                )
-            else:
-                self._append_fact(
-                    "failed_actions", f"{target}: {result.error_type or 'runtime_error'}"
-                )
-            return
-        profile = profile_action(tc.name, dict(tc.input))
-        if profile.workspace_effect is WorkspaceEffect.DEFINITE:
-            self._append_fact("successful_mutations", target)
-        elif profile.is_verification:
-            self._append_fact("verification", target)
-
-    # 在预算接近耗尽时把本 run 事实注入上下文，要求最终回答与真实结果一致
-    def _inject_finalization_facts(self, context: ExecutionContext) -> None:
-        remaining = max(0, context.max_steps - context.step)
-        if remaining > 3 or self._facts_revision == self._facts_injected_revision:
-            return
-        labels = (
-            ("Successful mutations", "successful_mutations"),
-            ("Denied/failed actions", "denied_actions"),
-            ("Execution failures", "failed_actions"),
-            ("Verification", "verification"),
-        )
-        lines = ["Runtime facts you must reconcile before answering:"]
-        has_facts = False
-        for title, key in labels:
-            values = self._finalization_facts[key]
-            if not values:
-                continue
-            has_facts = True
-            lines.append(f"{title}:")
-            lines.extend(f"- {value}" for value in values)
-        if not has_facts:
-            return
-        lines.append("Do not claim denied or failed actions occurred successfully.")
-        context.append_step_note("\n".join(lines))
-        self._facts_injected_revision = self._facts_revision
+    # 判断 forced-final 的未执行请求是否仍代表未完成 mutation 或 verification。
+    def _forced_final_has_pending_action(self, tool_calls: list[ToolCallBlock]) -> bool:
+        profiles = [profile_action(tc.name, dict(tc.input)) for tc in tool_calls]
+        if any(profile.workspace_effect is WorkspaceEffect.DEFINITE for profile in profiles):
+            return True
+        if not any(profile.is_verification for profile in profiles):
+            return False
+        if self._semantics_tracker is not None:
+            return self._semantics_tracker.mutated_without_verify()
+        # 子代理可能未挂 Tracker；已有真实成功 mutation 事实仍不能被 synthetic result
+        # 当作完成验证，保守阻止 clean success。
+        return self._finalization_facts.has_unverified_mutation()
 
     # 单次工具调用：语义记录 started/finished（A1 挂载点）后执行并返回结果；
     # 不回填上下文、不抛异常（invoke_tool 已保证），取消信号除外
@@ -491,6 +413,7 @@ class AgentLoop:
         *,
         execution_phase_callback: Callable[[ExecutionPhase], Awaitable[None]] | None = None,
     ) -> ToolResult:
+        self._raise_if_cancelled(context)
         # tracker 为 None 时完全跳过语义记录
         if self._semantics_tracker is not None:
             self._semantics_tracker.on_tool_started(tc.name, dict(tc.input), tc.id)
@@ -502,6 +425,7 @@ class AgentLoop:
             checkpoint_path=self._checkpoint_path,
             execution_phase_callback=execution_phase_callback,
         )
+        self._raise_if_cancelled(context)
         if self._semantics_tracker is not None:
             self._semantics_tracker.on_tool_finished(
                 tc.id,
@@ -509,15 +433,15 @@ class AgentLoop:
                 error_class=(
                     (result.error_type or "runtime_error") if result.is_error else None
                 ),
+                workspace_changes=result.workspace_changes,
             )
-        self._record_finalization_fact(tc, result)
+        self._finalization_facts.record(tc, result)
         return result
 
     # 执行本步全部工具调用：相邻只读段（语义层 READ+NONE）gather 并行、其余严格串行，
     # 结果与语义画像按原始顺序配对回填上下文。
-    # 返回 (本步是否有成功的结构化写, 最后一次结构化写成功之后是否有成功的验证行为,
-    # doom-loop 提醒文本)，后两者供写后验证提醒与 L1 提醒注入判定；
-    # 写成功会重置 verified_after，验证成功（bash 判定口径）置 True。
+    # 返回 (本步是否观察到实际工作区变更, 最新变更后是否验证成功, doom-loop 提醒文本)；
+    # 变更依据结构化写结果或 Bash 文件状态差异，不解析命令文本。
     async def _execute_tool_calls(
         self, context: ExecutionContext, tool_calls: list[ToolCallBlock]
     ) -> tuple[bool, bool, str | None]:
@@ -539,6 +463,7 @@ class AgentLoop:
         results: list[ToolResult] = []
         i = 0
         while i < len(tool_calls):
+            self._raise_if_cancelled(context)
             if (
                 self._parallel_reads
                 and self._checkpoint_path is None
@@ -575,14 +500,18 @@ class AgentLoop:
                         _save_phase if self._checkpoint_path is not None else None
                     ),
                 )
+                self._raise_if_cancelled(context)
                 results.append(result)
                 if self._checkpoint_path is not None:
                     # 先保存结果再缩短 pending 列表，崩溃恢复可跳过已完成调用。
+                    self._raise_if_cancelled(context)
                     context.add_tool_result(
                         tool_calls[i].id,
                         truncate_tool_output(result.content),
                         is_error=result.is_error,
                     )
+                    # 测试专用 W5 故障点：ToolResult 已进入内存 context，但 RESULT_SAVED 尚未提交。
+                    crash_if("after_tool_result_context_before_checkpoint")
                     self._persist_checkpoint(
                         context,
                         current_calls,
@@ -605,6 +534,11 @@ class AgentLoop:
         write_ok = False
         verified_after = False
         for profile, result in zip(profiles, results):
+            if result.workspace_changes:
+                # 仅用 BashTool 观测到的 workspace 状态变化更新改动事实，不解析命令文本。
+                write_ok = True
+                verified_after = False
+                continue
             if result.is_error:
                 continue
             if profile.workspace_effect is WorkspaceEffect.DEFINITE:
@@ -617,6 +551,7 @@ class AgentLoop:
             # 超长工具输出在进入 messages 前按预算截断（8k 触发/4k 保留），
             # 与 session 读历史时的 truncate_tool_results 同口径
             if self._checkpoint_path is None:
+                self._raise_if_cancelled(context)
                 context.add_tool_result(
                     tc.id,
                     truncate_tool_output(result.content),

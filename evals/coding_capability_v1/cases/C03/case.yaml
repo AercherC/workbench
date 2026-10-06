@@ -1,0 +1,11 @@
+case_id: C03
+category: repository_navigation
+difficulty: medium
+instruction: "服务默认超时错误。请从 service/client.py 的真实调用链定位权威配置，忽略 legacy.py 的旧值，使 Client() 使用 config/defaults.py 的默认值，同时保留显式 timeout 覆盖。不要修改测试。"
+workspace_fixture: fixture
+target_tests: [tests/test_target.py]
+regression_tests: [tests/test_regression.py]
+hidden_tests: [test_hidden.py]
+max_steps: 16
+timeout: 240
+tags: [navigation, decoy]

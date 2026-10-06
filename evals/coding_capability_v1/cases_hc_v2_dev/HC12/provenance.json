@@ -1,0 +1,26 @@
+{
+  "case_id": "HC12",
+  "benchmark_version": "challenge-l2-v2",
+  "origin_type": "integration-compatibility",
+  "source_repo": "pypa/packaging",
+  "source_license": "Apache-2.0 OR BSD-2-Clause",
+  "source_date": "2022-12-13",
+  "base_commit": "c52d2b30465ace6d11f54c01b6ea30419a94b5ef",
+  "base_commit_date": "2023-10-02",
+  "fix_commit": null,
+  "fix_commit_date": null,
+  "issue_or_pr": [
+    "https://github.com/pypa/packaging/issues/644"
+  ],
+  "local_adaptation": "Uses the packaging package from the known-good HC05 upstream fix snapshot as base; the integration oracle is local because this versioned task combines Requirement equality/hash, Marker evaluation, and string display behavior. No upstream fix commit is claimed for the local oracle. Package source and original dual-license files are preserved; full upstream build/test tree is omitted. No .git history is included.",
+  "clean_history": {
+    "git_directory_in_fixture": false,
+    "git_directory_in_oracle": false,
+    "future_history_exposed": false,
+    "verification": "Only copied package source and license files; checked fixture/oracle trees for .git and future patch metadata."
+  },
+  "task_rationale": "Requirement equality/hash and Marker evaluation must share extra-name normalization while Requirement text retains input spelling; this is a cross-module public contract.",
+  "selection_basis": "upstream issue, cross-module semantic contract, deterministic local tests, and source diversity; selected before v2 model run",
+  "fixture_hash_algorithm": "sha256 over sorted fixture-relative path UTF-8, NUL byte, file bytes; generated caches excluded",
+  "fixture_hash": "c45a0d7876fbb483c8f9645a8c82180f66de20110bcfe2ec92f96ae486fe67b4"
+}

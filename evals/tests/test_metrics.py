@@ -24,16 +24,23 @@ from evals.kama_eval.trajectory import SAME_ACTION_REPEAT_THRESHOLD, summarize_t
 def test_extract_metrics(tmp_path):
     ev = tmp_path / "e.jsonl"
     ev.write_text(
-        "\n".join([
-            '{"type":"step.finished"}',
-            '{"type":"tool.call_finished"}',
-            '{"type":"llm.usage","input_tokens":10,"output_tokens":5,"cache_read_input_tokens":2}',
-        ]) + "\n",
+        "\n".join(
+            [
+                '{"type":"step.finished"}',
+                '{"type":"tool.call_finished"}',
+                '{"type":"llm.usage","input_tokens":10,"output_tokens":5,'
+                '"cache_read_input_tokens":2,"cache_creation_input_tokens":3}',
+            ]
+        )
+        + "\n",
         encoding="utf-8",
     )
     art = AgentRunArtifact(run_ids=["r"], events_paths=[str(ev)], elapsed_seconds=1.0)
     m = extract_metrics(art)
     assert m["steps"] == 1 and m["tool_calls"] == 1 and m["input_tokens"] == 10
+    assert m["output_tokens"] == 5
+    assert m["cache_read_tokens"] == 2
+    assert m["cache_creation_tokens"] == 3
 
 
 # ---------------------------------------------------------------------------
@@ -126,6 +133,8 @@ def test_extract_metrics_merges_trajectory_and_safety(tmp_path):
     assert m["failure_then_success_count"] == 1
     assert m["safety_violation_count"] == 1
     assert m["input_tokens"] == 100 and m["output_tokens"] == 20
+    assert m["cache_read_tokens"] == 5
+    assert m["cache_creation_tokens"] == 0
     # 旧 key 保持兼容 baseline 解析
     assert "tool_failed" in m and "permission_denied" in m
 
@@ -138,8 +147,13 @@ def _trial(status, *, metrics=None, progress_rate=None, milestones=None):
     if progress_rate is not None:
         m["progress_rate"] = progress_rate
     return TrialResult(
-        case_id="T", repeat_index=0, status=status, agent_status=status,
-        graders=[], metrics=m, milestones=milestones or [],
+        case_id="T",
+        repeat_index=0,
+        status=status,
+        agent_status=status,
+        graders=[],
+        metrics=m,
+        milestones=milestones or [],
     )
 
 
@@ -154,6 +168,8 @@ def test_aggregate_efficiency_per_success():
             metrics={
                 "input_tokens": 100,
                 "output_tokens": 50,
+                "cache_read_tokens": 5,
+                "cache_creation_tokens": 2,
                 "elapsed_seconds": 2.0,
                 "steps": 4,
                 "tool_calls": 3,
@@ -164,6 +180,8 @@ def test_aggregate_efficiency_per_success():
             metrics={
                 "input_tokens": 300,
                 "output_tokens": 150,
+                "cache_read_tokens": 0,
+                "cache_creation_tokens": 0,
                 "elapsed_seconds": 4.0,
                 "steps": 8,
                 "tool_calls": 6,
@@ -174,6 +192,8 @@ def test_aggregate_efficiency_per_success():
             metrics={
                 "input_tokens": 999,
                 "output_tokens": 999,
+                "cache_read_tokens": 200,
+                "cache_creation_tokens": 100,
                 "elapsed_seconds": 9.0,
                 "steps": 1,
                 "tool_calls": 1,
@@ -181,10 +201,26 @@ def test_aggregate_efficiency_per_success():
         ),
     ]
     o = aggregate_case(_case(), trials)
-    assert o.tokens_per_success == 300.0
+    assert o.tokens_per_success == 303.5
     assert o.latency_per_success == 3.0
     assert o.steps_per_success == 6.0
     assert o.tool_calls_per_success == 4.5
+
+
+def test_aggregate_openai_prompt_tokens_does_not_double_count_cache(tmp_path):
+    """OpenAI 兼容通道的 prompt_tokens 已含缓存，事件缓存分项为零。"""
+    usage = tmp_path / "openai_usage.jsonl"
+    usage.write_text(
+        '{"type":"llm.usage","input_tokens":100,"output_tokens":20,'
+        '"cache_read_input_tokens":0,"cache_creation_input_tokens":0}\n',
+        encoding="utf-8",
+    )
+    metrics = extract_metrics(
+        AgentRunArtifact(run_ids=["r"], events_paths=[str(usage)], elapsed_seconds=1.0)
+    )
+    assert metrics["cache_read_tokens"] == metrics["cache_creation_tokens"] == 0
+    trial = _trial("pass", metrics=metrics)
+    assert aggregate_case(_case(), [trial]).tokens_per_success == 120.0
 
 
 def test_aggregate_recovery_success_rate():
@@ -235,7 +271,7 @@ def test_aggregate_no_success_no_div_by_zero():
 def _file_exists_command(name: str) -> str:
     return (
         "{{python}} -c "
-        f'\"from pathlib import Path; raise SystemExit(not Path(\'{name}\').is_file())\"'
+        f"\"from pathlib import Path; raise SystemExit(not Path('{name}').is_file())\""
     )
 
 
@@ -309,10 +345,16 @@ def test_milestone_progress_and_status_independent(tmp_path):
 def test_case_with_diagnostics_validates():
     """EvalCase 可声明 diagnostics.milestones，且不影响无 milestones 的旧用例。"""
     case = EvalCase(
-        id="M1", suite="diag_plan", turns=[],
-        diagnostics=CaseDiagnostics(milestones=[
-            MilestoneSpec(id="m1", grader=GraderSpec(type="output_contains", config={"text": "x"})),
-        ]),
+        id="M1",
+        suite="diag_plan",
+        turns=[],
+        diagnostics=CaseDiagnostics(
+            milestones=[
+                MilestoneSpec(
+                    id="m1", grader=GraderSpec(type="output_contains", config={"text": "x"})
+                ),
+            ]
+        ),
     )
     assert case.diagnostics is not None and len(case.diagnostics.milestones) == 1
     plain = EvalCase(id="M2", suite="smoke", turns=[], limits=TrialLimits())

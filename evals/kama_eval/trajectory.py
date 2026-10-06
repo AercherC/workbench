@@ -5,7 +5,8 @@
 以及识别重复无效动作、权限拒绝与恢复。不做 LLM 语义分析，不自动判断 reasoning 是否正确。
 
 架构位置：位于 Eval 指标层，被 metrics.extract_metrics 调用，结果是单一指标事实来源的一部分。
-主要流程：summarize_trajectory(events) → TrajectorySummary（标量指标，可直接并入 TrialResult.metrics）。
+主要流程：summarize_trajectory(events) → TrajectorySummary（标量指标，可直接并入
+TrialResult.metrics）。
 
 设计约束：
 - 只统计事件流中可确定性推导的量（section 4.2 的确定性子集）；

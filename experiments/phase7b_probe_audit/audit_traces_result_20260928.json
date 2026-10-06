@@ -1,0 +1,1624 @@
+{
+  "read_scope": "Only the six fixed trial events.jsonl files, their batch/trial manifests, result.json, and patch.diff files are read; command/output bodies are omitted.",
+  "trials": [
+    {
+      "case_id": "HC02",
+      "batch_id": "phase7b-r6-hc-v2-protocol-v3-HC02-20260927",
+      "raw_events_path": "eval_output/phase7b-r6-hc-v2-protocol-v3-HC02-20260927/HC02/HC02/trial-1/runs/20260927-121648-f108fa/events.jsonl",
+      "raw_events_sha256": "9557f541e39a269643b4a0e922c198877b9fe88d63afa7ad5be1efb1116240c9",
+      "raw_event_lines": 163,
+      "first_edit_boundary": {
+        "event_line": 157,
+        "step": 26,
+        "tool": "edit",
+        "target_path": "click/types.py"
+      },
+      "pre_edit": {
+        "completed_model_responses": 26,
+        "tokens": {
+          "input_tokens": 19074,
+          "output_tokens": 11298,
+          "cache_read_input_tokens": 342272,
+          "cache_creation_input_tokens": 0,
+          "responses": 26,
+          "total_including_cache": 372644
+        },
+        "tool_call_count": 29,
+        "tool_counts": {
+          "bash": 16,
+          "grep": 4,
+          "list_dir": 1,
+          "read_file": 8
+        },
+        "failed_tool_call_count": 3,
+        "failed_tool_calls": [
+          {
+            "call_index": 19,
+            "event_line": 82,
+            "step": 15,
+            "tool": "bash",
+            "completion_event": "tool.call_failed",
+            "completion_event_line": 83,
+            "exit_code": 2
+          },
+          {
+            "call_index": 20,
+            "event_line": 87,
+            "step": 16,
+            "tool": "bash",
+            "completion_event": "tool.call_failed",
+            "completion_event_line": 88,
+            "exit_code": 2
+          },
+          {
+            "call_index": 25,
+            "event_line": 112,
+            "step": 21,
+            "tool": "bash",
+            "completion_event": "tool.call_failed",
+            "completion_event_line": 113,
+            "exit_code": 1
+          }
+        ],
+        "tool_calls": [
+          {
+            "call_index": 1,
+            "event_line": 4,
+            "step": 1,
+            "tool": "list_dir",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 5,
+            "exit_code": null
+          },
+          {
+            "call_index": 2,
+            "event_line": 9,
+            "step": 2,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 10,
+            "exit_code": null
+          },
+          {
+            "call_index": 3,
+            "event_line": 11,
+            "step": 2,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 12,
+            "exit_code": null
+          },
+          {
+            "call_index": 4,
+            "event_line": 16,
+            "step": 3,
+            "tool": "grep",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 17,
+            "exit_code": null
+          },
+          {
+            "call_index": 5,
+            "event_line": 18,
+            "step": 3,
+            "tool": "grep",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 19,
+            "exit_code": null
+          },
+          {
+            "call_index": 6,
+            "event_line": 23,
+            "step": 4,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 24,
+            "exit_code": null
+          },
+          {
+            "call_index": 7,
+            "event_line": 28,
+            "step": 5,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 29,
+            "exit_code": null
+          },
+          {
+            "call_index": 8,
+            "event_line": 33,
+            "step": 6,
+            "tool": "grep",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 34,
+            "exit_code": null
+          },
+          {
+            "call_index": 9,
+            "event_line": 38,
+            "step": 7,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 39,
+            "exit_code": null
+          },
+          {
+            "call_index": 10,
+            "event_line": 43,
+            "step": 8,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 44,
+            "exit_code": null
+          },
+          {
+            "call_index": 11,
+            "event_line": 48,
+            "step": 9,
+            "tool": "grep",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 49,
+            "exit_code": null
+          },
+          {
+            "call_index": 12,
+            "event_line": 53,
+            "step": 10,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 54,
+            "exit_code": null
+          },
+          {
+            "call_index": 13,
+            "event_line": 58,
+            "step": 11,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 59,
+            "exit_code": 0
+          },
+          {
+            "call_index": 14,
+            "event_line": 60,
+            "step": 11,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 61,
+            "exit_code": 0
+          },
+          {
+            "call_index": 15,
+            "event_line": 65,
+            "step": 12,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 66,
+            "exit_code": 0
+          },
+          {
+            "call_index": 16,
+            "event_line": 70,
+            "step": 13,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 71,
+            "exit_code": 0
+          },
+          {
+            "call_index": 17,
+            "event_line": 72,
+            "step": 13,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 73,
+            "exit_code": 0
+          },
+          {
+            "call_index": 18,
+            "event_line": 77,
+            "step": 14,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 78,
+            "exit_code": 0
+          },
+          {
+            "call_index": 19,
+            "event_line": 82,
+            "step": 15,
+            "tool": "bash",
+            "completion_event": "tool.call_failed",
+            "completion_event_line": 83,
+            "exit_code": 2
+          },
+          {
+            "call_index": 20,
+            "event_line": 87,
+            "step": 16,
+            "tool": "bash",
+            "completion_event": "tool.call_failed",
+            "completion_event_line": 88,
+            "exit_code": 2
+          },
+          {
+            "call_index": 21,
+            "event_line": 92,
+            "step": 17,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 93,
+            "exit_code": 0
+          },
+          {
+            "call_index": 22,
+            "event_line": 97,
+            "step": 18,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 98,
+            "exit_code": 0
+          },
+          {
+            "call_index": 23,
+            "event_line": 102,
+            "step": 19,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 103,
+            "exit_code": 0
+          },
+          {
+            "call_index": 24,
+            "event_line": 107,
+            "step": 20,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 108,
+            "exit_code": 0
+          },
+          {
+            "call_index": 25,
+            "event_line": 112,
+            "step": 21,
+            "tool": "bash",
+            "completion_event": "tool.call_failed",
+            "completion_event_line": 113,
+            "exit_code": 1
+          },
+          {
+            "call_index": 26,
+            "event_line": 117,
+            "step": 22,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 118,
+            "exit_code": 0
+          },
+          {
+            "call_index": 27,
+            "event_line": 122,
+            "step": 23,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 123,
+            "exit_code": 0
+          },
+          {
+            "call_index": 28,
+            "event_line": 127,
+            "step": 24,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 128,
+            "exit_code": 0
+          },
+          {
+            "call_index": 29,
+            "event_line": 152,
+            "step": 25,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 153,
+            "exit_code": null
+          }
+        ]
+      },
+      "full_run_event_usage": {
+        "input_tokens": 19258,
+        "output_tokens": 11796,
+        "cache_read_input_tokens": 370432,
+        "cache_creation_input_tokens": 0,
+        "responses": 27,
+        "total_including_cache": 401486
+      },
+      "batch": {
+        "status": "STOPPED",
+        "protocol_version": "HC-v2-test-protocol-v3",
+        "evaluation_protocol_hash": "2c6f3583a2f4e40d49b3cc62695fce50dece72483f7371c7ca293cbef811a408",
+        "runtime_baseline_hash": "6a4b8f600ddcb1af3b976716fd38298a246f077350eb55ba97b73263a334112a",
+        "usage": {
+          "input_tokens": 19258,
+          "output_tokens": 11796,
+          "cache_read_tokens": 370432,
+          "cache_creation_tokens": 0,
+          "provider_response_count": 27,
+          "total_tokens_including_cache": 401486,
+          "token_usage_complete": true
+        }
+      },
+      "trial": {
+        "case_hash": "c67ca30de8469b3812b5573d845dffbbce36a5a7f573c5b8b2c5cafd89ed2dd5",
+        "evaluation_protocol_hash": "2c6f3583a2f4e40d49b3cc62695fce50dece72483f7371c7ca293cbef811a408",
+        "runtime_baseline_hash": "6a4b8f600ddcb1af3b976716fd38298a246f077350eb55ba97b73263a334112a",
+        "model_budget_policy": {
+          "max_model_responses": 39,
+          "max_tokens_including_cache": 400000
+        },
+        "execution_outcome": "TOKEN_LIMIT",
+        "score_status": "NOT_SCORED",
+        "score_reason": "TOKEN_LIMIT",
+        "classification": "EVALUATION_LIMIT",
+        "result_metrics": {
+          "steps": 26,
+          "tool_calls": 30,
+          "tool_failed": 3,
+          "input_tokens": 19258,
+          "output_tokens": 11796,
+          "cache_read_tokens": 370432,
+          "elapsed_seconds": 82.89
+        }
+      },
+      "patch": {
+        "changed_paths": [
+          ".pytest_cache/.gitignore",
+          ".pytest_cache/CACHEDIR.TAG",
+          ".pytest_cache/README.md",
+          ".pytest_cache/v/cache/lastfailed",
+          ".pytest_cache/v/cache/nodeids",
+          "click/types.py"
+        ],
+        "insertions": 33,
+        "deletions": 2
+      },
+      "cross_checks": {
+        "event_total_matches_batch_manifest": true,
+        "event_responses_match_batch_manifest": true,
+        "event_input_matches_result": true,
+        "event_output_matches_result": true,
+        "event_cache_read_matches_result": true
+      }
+    },
+    {
+      "case_id": "HC04",
+      "batch_id": "phase7b-r6-hc-v2",
+      "raw_events_path": "eval_output/phase7b-r6-hc-v2/HC04/HC04/trial-1/runs/20260927-030943-69ad66/events.jsonl",
+      "raw_events_sha256": "caf8e127f1066dbc9d90de8f4c6a82d31bda64eb7afb8ecd9228e12e57c4c853",
+      "raw_event_lines": 772,
+      "first_edit_boundary": {
+        "event_line": 232,
+        "step": 28,
+        "tool": "edit",
+        "target_path": "dateutil/parser.py"
+      },
+      "pre_edit": {
+        "completed_model_responses": 28,
+        "tokens": {
+          "input_tokens": 26397,
+          "output_tokens": 11195,
+          "cache_read_input_tokens": 460160,
+          "cache_creation_input_tokens": 0,
+          "responses": 28,
+          "total_including_cache": 497752
+        },
+        "tool_call_count": 31,
+        "tool_counts": {
+          "bash": 15,
+          "grep": 1,
+          "list_dir": 1,
+          "read_file": 14
+        },
+        "failed_tool_call_count": 0,
+        "failed_tool_calls": [],
+        "tool_calls": [
+          {
+            "call_index": 1,
+            "event_line": 17,
+            "step": 1,
+            "tool": "list_dir",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 18,
+            "exit_code": null
+          },
+          {
+            "call_index": 2,
+            "event_line": 22,
+            "step": 2,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 23,
+            "exit_code": null
+          },
+          {
+            "call_index": 3,
+            "event_line": 24,
+            "step": 2,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 25,
+            "exit_code": null
+          },
+          {
+            "call_index": 4,
+            "event_line": 26,
+            "step": 2,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 27,
+            "exit_code": null
+          },
+          {
+            "call_index": 5,
+            "event_line": 31,
+            "step": 3,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 32,
+            "exit_code": 0
+          },
+          {
+            "call_index": 6,
+            "event_line": 33,
+            "step": 3,
+            "tool": "grep",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 34,
+            "exit_code": null
+          },
+          {
+            "call_index": 7,
+            "event_line": 38,
+            "step": 4,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 39,
+            "exit_code": null
+          },
+          {
+            "call_index": 8,
+            "event_line": 43,
+            "step": 5,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 44,
+            "exit_code": 0
+          },
+          {
+            "call_index": 9,
+            "event_line": 48,
+            "step": 6,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 49,
+            "exit_code": null
+          },
+          {
+            "call_index": 10,
+            "event_line": 53,
+            "step": 7,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 54,
+            "exit_code": null
+          },
+          {
+            "call_index": 11,
+            "event_line": 58,
+            "step": 8,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 59,
+            "exit_code": null
+          },
+          {
+            "call_index": 12,
+            "event_line": 63,
+            "step": 9,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 64,
+            "exit_code": null
+          },
+          {
+            "call_index": 13,
+            "event_line": 68,
+            "step": 10,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 69,
+            "exit_code": 0
+          },
+          {
+            "call_index": 14,
+            "event_line": 73,
+            "step": 11,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 74,
+            "exit_code": 0
+          },
+          {
+            "call_index": 15,
+            "event_line": 78,
+            "step": 12,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 79,
+            "exit_code": null
+          },
+          {
+            "call_index": 16,
+            "event_line": 80,
+            "step": 12,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 81,
+            "exit_code": null
+          },
+          {
+            "call_index": 17,
+            "event_line": 85,
+            "step": 13,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 86,
+            "exit_code": 0
+          },
+          {
+            "call_index": 18,
+            "event_line": 90,
+            "step": 14,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 91,
+            "exit_code": 0
+          },
+          {
+            "call_index": 19,
+            "event_line": 95,
+            "step": 15,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 96,
+            "exit_code": 0
+          },
+          {
+            "call_index": 20,
+            "event_line": 100,
+            "step": 16,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 101,
+            "exit_code": null
+          },
+          {
+            "call_index": 21,
+            "event_line": 105,
+            "step": 17,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 106,
+            "exit_code": 0
+          },
+          {
+            "call_index": 22,
+            "event_line": 110,
+            "step": 18,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 111,
+            "exit_code": null
+          },
+          {
+            "call_index": 23,
+            "event_line": 115,
+            "step": 19,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 116,
+            "exit_code": null
+          },
+          {
+            "call_index": 24,
+            "event_line": 120,
+            "step": 20,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 121,
+            "exit_code": 0
+          },
+          {
+            "call_index": 25,
+            "event_line": 125,
+            "step": 21,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 126,
+            "exit_code": 0
+          },
+          {
+            "call_index": 26,
+            "event_line": 130,
+            "step": 22,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 131,
+            "exit_code": 0
+          },
+          {
+            "call_index": 27,
+            "event_line": 135,
+            "step": 23,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 136,
+            "exit_code": 0
+          },
+          {
+            "call_index": 28,
+            "event_line": 140,
+            "step": 24,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 141,
+            "exit_code": 0
+          },
+          {
+            "call_index": 29,
+            "event_line": 145,
+            "step": 25,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 146,
+            "exit_code": 0
+          },
+          {
+            "call_index": 30,
+            "event_line": 150,
+            "step": 26,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 151,
+            "exit_code": null
+          },
+          {
+            "call_index": 31,
+            "event_line": 189,
+            "step": 27,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 190,
+            "exit_code": 0
+          }
+        ]
+      },
+      "full_run_event_usage": {
+        "input_tokens": 28695,
+        "output_tokens": 13561,
+        "cache_read_input_tokens": 753152,
+        "cache_creation_input_tokens": 0,
+        "responses": 36,
+        "total_including_cache": 795408
+      },
+      "batch": {
+        "status": "STOPPED",
+        "protocol_version": null,
+        "evaluation_protocol_hash": "cf43f484295b3adff8239c252010c597e0545f10fc72ce7d3087bb853c819568",
+        "runtime_baseline_hash": "6a4b8f600ddcb1af3b976716fd38298a246f077350eb55ba97b73263a334112a",
+        "usage": {
+          "input_tokens": 28695,
+          "output_tokens": 13561,
+          "cache_read_tokens": 753152,
+          "cache_creation_tokens": 0,
+          "provider_response_count": 36,
+          "total_tokens_including_cache": 795408,
+          "token_usage_complete": true
+        }
+      },
+      "trial": {
+        "case_hash": "077df499ec4410c838b0c49b08d9ad8c4b339ac7337850792d81232bef04c9c5",
+        "evaluation_protocol_hash": "cf43f484295b3adff8239c252010c597e0545f10fc72ce7d3087bb853c819568",
+        "runtime_baseline_hash": "6a4b8f600ddcb1af3b976716fd38298a246f077350eb55ba97b73263a334112a",
+        "model_budget_policy": null,
+        "execution_outcome": "COMPLETED",
+        "score_status": "SCORED",
+        "score_reason": null,
+        "classification": "FULL",
+        "result_metrics": {
+          "steps": 36,
+          "tool_calls": 41,
+          "tool_failed": 0,
+          "input_tokens": 28695,
+          "output_tokens": 13561,
+          "cache_read_tokens": 753152,
+          "elapsed_seconds": 117.45
+        }
+      },
+      "patch": {
+        "changed_paths": [
+          ".pytest_cache/.gitignore",
+          ".pytest_cache/CACHEDIR.TAG",
+          ".pytest_cache/README.md",
+          ".pytest_cache/v/cache/lastfailed",
+          ".pytest_cache/v/cache/nodeids",
+          "dateutil/parser.py"
+        ],
+        "insertions": 1239,
+        "deletions": 1
+      },
+      "cross_checks": {
+        "event_total_matches_batch_manifest": true,
+        "event_responses_match_batch_manifest": true,
+        "event_input_matches_result": true,
+        "event_output_matches_result": true,
+        "event_cache_read_matches_result": true
+      }
+    },
+    {
+      "case_id": "HC07",
+      "batch_id": "phase7b-r6-hc-v2",
+      "raw_events_path": "eval_output/phase7b-r6-hc-v2/HC07/HC07/trial-1/runs/20260927-031152-4f98d9/events.jsonl",
+      "raw_events_sha256": "af53281300e7bc39640c35b0284a2fd086d1f41e7ba12f612cdae0a2ce0ff1fa",
+      "raw_event_lines": 541,
+      "first_edit_boundary": {
+        "event_line": 141,
+        "step": 13,
+        "tool": "edit",
+        "target_path": "click/core.py"
+      },
+      "pre_edit": {
+        "completed_model_responses": 13,
+        "tokens": {
+          "input_tokens": 12408,
+          "output_tokens": 2215,
+          "cache_read_input_tokens": 91648,
+          "cache_creation_input_tokens": 0,
+          "responses": 13,
+          "total_including_cache": 106271
+        },
+        "tool_call_count": 12,
+        "tool_counts": {
+          "bash": 7,
+          "read_file": 5
+        },
+        "failed_tool_call_count": 0,
+        "failed_tool_calls": [],
+        "tool_calls": [
+          {
+            "call_index": 1,
+            "event_line": 4,
+            "step": 1,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 5,
+            "exit_code": 0
+          },
+          {
+            "call_index": 2,
+            "event_line": 9,
+            "step": 2,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 10,
+            "exit_code": 0
+          },
+          {
+            "call_index": 3,
+            "event_line": 14,
+            "step": 3,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 15,
+            "exit_code": 0
+          },
+          {
+            "call_index": 4,
+            "event_line": 19,
+            "step": 4,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 20,
+            "exit_code": 0
+          },
+          {
+            "call_index": 5,
+            "event_line": 24,
+            "step": 5,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 25,
+            "exit_code": 0
+          },
+          {
+            "call_index": 6,
+            "event_line": 29,
+            "step": 6,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 30,
+            "exit_code": null
+          },
+          {
+            "call_index": 7,
+            "event_line": 34,
+            "step": 7,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 35,
+            "exit_code": 0
+          },
+          {
+            "call_index": 8,
+            "event_line": 39,
+            "step": 8,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 40,
+            "exit_code": null
+          },
+          {
+            "call_index": 9,
+            "event_line": 44,
+            "step": 9,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 45,
+            "exit_code": 0
+          },
+          {
+            "call_index": 10,
+            "event_line": 49,
+            "step": 10,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 50,
+            "exit_code": null
+          },
+          {
+            "call_index": 11,
+            "event_line": 54,
+            "step": 11,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 55,
+            "exit_code": null
+          },
+          {
+            "call_index": 12,
+            "event_line": 86,
+            "step": 12,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 87,
+            "exit_code": null
+          }
+        ]
+      },
+      "full_run_event_usage": {
+        "input_tokens": 13233,
+        "output_tokens": 3597,
+        "cache_read_input_tokens": 148480,
+        "cache_creation_input_tokens": 0,
+        "responses": 17,
+        "total_including_cache": 165310
+      },
+      "batch": {
+        "status": "STOPPED",
+        "protocol_version": null,
+        "evaluation_protocol_hash": "cf43f484295b3adff8239c252010c597e0545f10fc72ce7d3087bb853c819568",
+        "runtime_baseline_hash": "6a4b8f600ddcb1af3b976716fd38298a246f077350eb55ba97b73263a334112a",
+        "usage": {
+          "input_tokens": 13233,
+          "output_tokens": 3597,
+          "cache_read_tokens": 148480,
+          "cache_creation_tokens": 0,
+          "provider_response_count": 17,
+          "total_tokens_including_cache": 165310,
+          "token_usage_complete": true
+        }
+      },
+      "trial": {
+        "case_hash": "b3d823b256c2cac1b210afcf537c2b41023463418226f19517bb2a8a6a5764a6",
+        "evaluation_protocol_hash": "cf43f484295b3adff8239c252010c597e0545f10fc72ce7d3087bb853c819568",
+        "runtime_baseline_hash": "6a4b8f600ddcb1af3b976716fd38298a246f077350eb55ba97b73263a334112a",
+        "model_budget_policy": null,
+        "execution_outcome": "COMPLETED",
+        "score_status": "SCORED",
+        "score_reason": null,
+        "classification": "FULL",
+        "result_metrics": {
+          "steps": 17,
+          "tool_calls": 16,
+          "tool_failed": 0,
+          "input_tokens": 13233,
+          "output_tokens": 3597,
+          "cache_read_tokens": 148480,
+          "elapsed_seconds": 34.16
+        }
+      },
+      "patch": {
+        "changed_paths": [
+          ".pytest_cache/.gitignore",
+          ".pytest_cache/CACHEDIR.TAG",
+          ".pytest_cache/README.md",
+          ".pytest_cache/v/cache/lastfailed",
+          ".pytest_cache/v/cache/nodeids",
+          "click/core.py"
+        ],
+        "insertions": 20,
+        "deletions": 1
+      },
+      "cross_checks": {
+        "event_total_matches_batch_manifest": true,
+        "event_responses_match_batch_manifest": true,
+        "event_input_matches_result": true,
+        "event_output_matches_result": true,
+        "event_cache_read_matches_result": true
+      }
+    },
+    {
+      "case_id": "HC01",
+      "batch_id": "phase7b-r6-hc-v2-protocol-v2",
+      "raw_events_path": "eval_output/phase7b-r6-hc-v2-protocol-v2/HC01/HC01/trial-1/runs/20260927-044710-cb4995/events.jsonl",
+      "raw_events_sha256": "bb76cbf0a5667db598dd11c42ef1c840fbed61ff2242b30bd1ea77b5e6d0c7e6",
+      "raw_event_lines": 545,
+      "first_edit_boundary": {
+        "event_line": 86,
+        "step": 15,
+        "tool": "edit",
+        "target_path": "click/core.py"
+      },
+      "pre_edit": {
+        "completed_model_responses": 15,
+        "tokens": {
+          "input_tokens": 16087,
+          "output_tokens": 3765,
+          "cache_read_input_tokens": 137344,
+          "cache_creation_input_tokens": 0,
+          "responses": 15,
+          "total_including_cache": 157196
+        },
+        "tool_call_count": 20,
+        "tool_counts": {
+          "bash": 3,
+          "grep": 4,
+          "list_dir": 1,
+          "read_file": 12
+        },
+        "failed_tool_call_count": 0,
+        "failed_tool_calls": [],
+        "tool_calls": [
+          {
+            "call_index": 1,
+            "event_line": 4,
+            "step": 1,
+            "tool": "list_dir",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 5,
+            "exit_code": null
+          },
+          {
+            "call_index": 2,
+            "event_line": 6,
+            "step": 1,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 7,
+            "exit_code": 0
+          },
+          {
+            "call_index": 3,
+            "event_line": 11,
+            "step": 2,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 12,
+            "exit_code": null
+          },
+          {
+            "call_index": 4,
+            "event_line": 13,
+            "step": 2,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 14,
+            "exit_code": null
+          },
+          {
+            "call_index": 5,
+            "event_line": 15,
+            "step": 2,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 16,
+            "exit_code": null
+          },
+          {
+            "call_index": 6,
+            "event_line": 20,
+            "step": 3,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 21,
+            "exit_code": 0
+          },
+          {
+            "call_index": 7,
+            "event_line": 22,
+            "step": 3,
+            "tool": "grep",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 23,
+            "exit_code": null
+          },
+          {
+            "call_index": 8,
+            "event_line": 27,
+            "step": 4,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 28,
+            "exit_code": null
+          },
+          {
+            "call_index": 9,
+            "event_line": 32,
+            "step": 5,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 33,
+            "exit_code": null
+          },
+          {
+            "call_index": 10,
+            "event_line": 37,
+            "step": 6,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 38,
+            "exit_code": null
+          },
+          {
+            "call_index": 11,
+            "event_line": 42,
+            "step": 7,
+            "tool": "grep",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 43,
+            "exit_code": null
+          },
+          {
+            "call_index": 12,
+            "event_line": 44,
+            "step": 7,
+            "tool": "grep",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 45,
+            "exit_code": null
+          },
+          {
+            "call_index": 13,
+            "event_line": 49,
+            "step": 8,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 50,
+            "exit_code": null
+          },
+          {
+            "call_index": 14,
+            "event_line": 54,
+            "step": 9,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 55,
+            "exit_code": null
+          },
+          {
+            "call_index": 15,
+            "event_line": 59,
+            "step": 10,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 60,
+            "exit_code": null
+          },
+          {
+            "call_index": 16,
+            "event_line": 64,
+            "step": 11,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 65,
+            "exit_code": null
+          },
+          {
+            "call_index": 17,
+            "event_line": 69,
+            "step": 12,
+            "tool": "grep",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 70,
+            "exit_code": null
+          },
+          {
+            "call_index": 18,
+            "event_line": 71,
+            "step": 12,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 72,
+            "exit_code": null
+          },
+          {
+            "call_index": 19,
+            "event_line": 76,
+            "step": 13,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 77,
+            "exit_code": null
+          },
+          {
+            "call_index": 20,
+            "event_line": 81,
+            "step": 14,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 82,
+            "exit_code": 0
+          }
+        ]
+      },
+      "full_run_event_usage": {
+        "input_tokens": 17818,
+        "output_tokens": 5962,
+        "cache_read_input_tokens": 257664,
+        "cache_creation_input_tokens": 0,
+        "responses": 21,
+        "total_including_cache": 281444
+      },
+      "batch": {
+        "status": "STOPPED",
+        "protocol_version": "HC-v2-test-protocol-v2",
+        "evaluation_protocol_hash": "2c6f3583a2f4e40d49b3cc62695fce50dece72483f7371c7ca293cbef811a408",
+        "runtime_baseline_hash": "6a4b8f600ddcb1af3b976716fd38298a246f077350eb55ba97b73263a334112a",
+        "usage": {
+          "input_tokens": 17818,
+          "output_tokens": 5962,
+          "cache_read_tokens": 257664,
+          "cache_creation_tokens": 0,
+          "provider_response_count": 21,
+          "total_tokens_including_cache": 281444,
+          "token_usage_complete": true
+        }
+      },
+      "trial": {
+        "case_hash": "615dabff04ad8605f21ebb5a3d275554a93034b0b77258243c99df912780a52f",
+        "evaluation_protocol_hash": "2c6f3583a2f4e40d49b3cc62695fce50dece72483f7371c7ca293cbef811a408",
+        "runtime_baseline_hash": "6a4b8f600ddcb1af3b976716fd38298a246f077350eb55ba97b73263a334112a",
+        "model_budget_policy": {
+          "max_model_responses": 39,
+          "max_tokens_including_cache": 1200000
+        },
+        "execution_outcome": "COMPLETED",
+        "score_status": "SCORED",
+        "score_reason": null,
+        "classification": "FULL",
+        "result_metrics": {
+          "steps": 21,
+          "tool_calls": 27,
+          "tool_failed": 0,
+          "input_tokens": 17818,
+          "output_tokens": 5962,
+          "cache_read_tokens": 257664,
+          "elapsed_seconds": 47.91
+        }
+      },
+      "patch": {
+        "changed_paths": [
+          ".pytest_cache/.gitignore",
+          ".pytest_cache/CACHEDIR.TAG",
+          ".pytest_cache/README.md",
+          ".pytest_cache/v/cache/lastfailed",
+          ".pytest_cache/v/cache/nodeids",
+          "click/core.py"
+        ],
+        "insertions": 30,
+        "deletions": 0
+      },
+      "cross_checks": {
+        "event_total_matches_batch_manifest": true,
+        "event_responses_match_batch_manifest": true,
+        "event_input_matches_result": true,
+        "event_output_matches_result": true,
+        "event_cache_read_matches_result": true
+      }
+    },
+    {
+      "case_id": "HC06",
+      "batch_id": "phase7b-r6-hc-v2-protocol-v2",
+      "raw_events_path": "eval_output/phase7b-r6-hc-v2-protocol-v2/HC06/HC06/trial-1/runs/20260927-044809-ed1c79/events.jsonl",
+      "raw_events_sha256": "3dd78b367f770a0b64f82530b2040e0da56262a548e918af91fadf9a01d24bc2",
+      "raw_event_lines": 425,
+      "first_edit_boundary": {
+        "event_line": 73,
+        "step": 6,
+        "tool": "edit",
+        "target_path": "src/_pytest/recwarn.py"
+      },
+      "pre_edit": {
+        "completed_model_responses": 6,
+        "tokens": {
+          "input_tokens": 7276,
+          "output_tokens": 2111,
+          "cache_read_input_tokens": 22144,
+          "cache_creation_input_tokens": 0,
+          "responses": 6,
+          "total_including_cache": 31531
+        },
+        "tool_call_count": 9,
+        "tool_counts": {
+          "grep": 1,
+          "list_dir": 1,
+          "read_file": 7
+        },
+        "failed_tool_call_count": 0,
+        "failed_tool_calls": [],
+        "tool_calls": [
+          {
+            "call_index": 1,
+            "event_line": 4,
+            "step": 1,
+            "tool": "list_dir",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 5,
+            "exit_code": null
+          },
+          {
+            "call_index": 2,
+            "event_line": 9,
+            "step": 2,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 10,
+            "exit_code": null
+          },
+          {
+            "call_index": 3,
+            "event_line": 11,
+            "step": 2,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 12,
+            "exit_code": null
+          },
+          {
+            "call_index": 4,
+            "event_line": 13,
+            "step": 2,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 14,
+            "exit_code": null
+          },
+          {
+            "call_index": 5,
+            "event_line": 15,
+            "step": 2,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 16,
+            "exit_code": null
+          },
+          {
+            "call_index": 6,
+            "event_line": 20,
+            "step": 3,
+            "tool": "grep",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 21,
+            "exit_code": null
+          },
+          {
+            "call_index": 7,
+            "event_line": 25,
+            "step": 4,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 26,
+            "exit_code": null
+          },
+          {
+            "call_index": 8,
+            "event_line": 30,
+            "step": 5,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 31,
+            "exit_code": null
+          },
+          {
+            "call_index": 9,
+            "event_line": 32,
+            "step": 5,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 33,
+            "exit_code": null
+          }
+        ]
+      },
+      "full_run_event_usage": {
+        "input_tokens": 7938,
+        "output_tokens": 2924,
+        "cache_read_input_tokens": 49408,
+        "cache_creation_input_tokens": 0,
+        "responses": 9,
+        "total_including_cache": 60270
+      },
+      "batch": {
+        "status": "STOPPED",
+        "protocol_version": "HC-v2-test-protocol-v2",
+        "evaluation_protocol_hash": "2c6f3583a2f4e40d49b3cc62695fce50dece72483f7371c7ca293cbef811a408",
+        "runtime_baseline_hash": "6a4b8f600ddcb1af3b976716fd38298a246f077350eb55ba97b73263a334112a",
+        "usage": {
+          "input_tokens": 7938,
+          "output_tokens": 2924,
+          "cache_read_tokens": 49408,
+          "cache_creation_tokens": 0,
+          "provider_response_count": 9,
+          "total_tokens_including_cache": 60270,
+          "token_usage_complete": true
+        }
+      },
+      "trial": {
+        "case_hash": "33564dcefdb504ee79b7f0fce61f150b7c6c517fc7e71436b60ccffbbc2e6d6d",
+        "evaluation_protocol_hash": "2c6f3583a2f4e40d49b3cc62695fce50dece72483f7371c7ca293cbef811a408",
+        "runtime_baseline_hash": "6a4b8f600ddcb1af3b976716fd38298a246f077350eb55ba97b73263a334112a",
+        "model_budget_policy": {
+          "max_model_responses": 39,
+          "max_tokens_including_cache": 1200000
+        },
+        "execution_outcome": "COMPLETED",
+        "score_status": "SCORED",
+        "score_reason": null,
+        "classification": "FULL",
+        "result_metrics": {
+          "steps": 9,
+          "tool_calls": 12,
+          "tool_failed": 0,
+          "input_tokens": 7938,
+          "output_tokens": 2924,
+          "cache_read_tokens": 49408,
+          "elapsed_seconds": 21.38
+        }
+      },
+      "patch": {
+        "changed_paths": [
+          ".pytest_cache/.gitignore",
+          ".pytest_cache/CACHEDIR.TAG",
+          ".pytest_cache/README.md",
+          ".pytest_cache/v/cache/nodeids",
+          "src/_pytest/recwarn.py"
+        ],
+        "insertions": 44,
+        "deletions": 3
+      },
+      "cross_checks": {
+        "event_total_matches_batch_manifest": true,
+        "event_responses_match_batch_manifest": true,
+        "event_input_matches_result": true,
+        "event_output_matches_result": true,
+        "event_cache_read_matches_result": true
+      }
+    },
+    {
+      "case_id": "HC10",
+      "batch_id": "phase7b-r6-hc-v2-protocol-v2",
+      "raw_events_path": "eval_output/phase7b-r6-hc-v2-protocol-v2/HC10/HC10/trial-1/runs/20260927-044842-7c0a39/events.jsonl",
+      "raw_events_sha256": "73a734a5109620cc0037a461dc49b7793024d62de71366a240a94a2d9ca35ac3",
+      "raw_event_lines": 488,
+      "first_edit_boundary": {
+        "event_line": 137,
+        "step": 7,
+        "tool": "edit",
+        "target_path": "src/_pytest/recwarn.py"
+      },
+      "pre_edit": {
+        "completed_model_responses": 7,
+        "tokens": {
+          "input_tokens": 9363,
+          "output_tokens": 2476,
+          "cache_read_input_tokens": 34816,
+          "cache_creation_input_tokens": 0,
+          "responses": 7,
+          "total_including_cache": 46655
+        },
+        "tool_call_count": 11,
+        "tool_counts": {
+          "bash": 3,
+          "list_dir": 2,
+          "read_file": 6
+        },
+        "failed_tool_call_count": 0,
+        "failed_tool_calls": [],
+        "tool_calls": [
+          {
+            "call_index": 1,
+            "event_line": 4,
+            "step": 1,
+            "tool": "list_dir",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 5,
+            "exit_code": null
+          },
+          {
+            "call_index": 2,
+            "event_line": 9,
+            "step": 2,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 10,
+            "exit_code": null
+          },
+          {
+            "call_index": 3,
+            "event_line": 11,
+            "step": 2,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 12,
+            "exit_code": null
+          },
+          {
+            "call_index": 4,
+            "event_line": 13,
+            "step": 2,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 14,
+            "exit_code": null
+          },
+          {
+            "call_index": 5,
+            "event_line": 15,
+            "step": 2,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 16,
+            "exit_code": null
+          },
+          {
+            "call_index": 6,
+            "event_line": 20,
+            "step": 3,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 21,
+            "exit_code": null
+          },
+          {
+            "call_index": 7,
+            "event_line": 25,
+            "step": 4,
+            "tool": "read_file",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 26,
+            "exit_code": null
+          },
+          {
+            "call_index": 8,
+            "event_line": 30,
+            "step": 5,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 31,
+            "exit_code": 0
+          },
+          {
+            "call_index": 9,
+            "event_line": 32,
+            "step": 5,
+            "tool": "list_dir",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 33,
+            "exit_code": null
+          },
+          {
+            "call_index": 10,
+            "event_line": 37,
+            "step": 6,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 38,
+            "exit_code": 0
+          },
+          {
+            "call_index": 11,
+            "event_line": 39,
+            "step": 6,
+            "tool": "bash",
+            "completion_event": "tool.call_finished",
+            "completion_event_line": 40,
+            "exit_code": 0
+          }
+        ]
+      },
+      "full_run_event_usage": {
+        "input_tokens": 9792,
+        "output_tokens": 3299,
+        "cache_read_input_tokens": 57856,
+        "cache_creation_input_tokens": 0,
+        "responses": 9,
+        "total_including_cache": 70947
+      },
+      "batch": {
+        "status": "STOPPED",
+        "protocol_version": "HC-v2-test-protocol-v2",
+        "evaluation_protocol_hash": "2c6f3583a2f4e40d49b3cc62695fce50dece72483f7371c7ca293cbef811a408",
+        "runtime_baseline_hash": "6a4b8f600ddcb1af3b976716fd38298a246f077350eb55ba97b73263a334112a",
+        "usage": {
+          "input_tokens": 9792,
+          "output_tokens": 3299,
+          "cache_read_tokens": 57856,
+          "cache_creation_tokens": 0,
+          "provider_response_count": 9,
+          "total_tokens_including_cache": 70947,
+          "token_usage_complete": true
+        }
+      },
+      "trial": {
+        "case_hash": "2a930f5d04b9c273f31d04986d5bae8e7945d34e0149cf1433c646273fbe9d25",
+        "evaluation_protocol_hash": "2c6f3583a2f4e40d49b3cc62695fce50dece72483f7371c7ca293cbef811a408",
+        "runtime_baseline_hash": "6a4b8f600ddcb1af3b976716fd38298a246f077350eb55ba97b73263a334112a",
+        "model_budget_policy": {
+          "max_model_responses": 39,
+          "max_tokens_including_cache": 1200000
+        },
+        "execution_outcome": "COMPLETED",
+        "score_status": "SCORED",
+        "score_reason": null,
+        "classification": "FULL",
+        "result_metrics": {
+          "steps": 9,
+          "tool_calls": 14,
+          "tool_failed": 0,
+          "input_tokens": 9792,
+          "output_tokens": 3299,
+          "cache_read_tokens": 57856,
+          "elapsed_seconds": 24.61
+        }
+      },
+      "patch": {
+        "changed_paths": [
+          ".pytest_cache/.gitignore",
+          ".pytest_cache/CACHEDIR.TAG",
+          ".pytest_cache/README.md",
+          ".pytest_cache/v/cache/lastfailed",
+          ".pytest_cache/v/cache/nodeids",
+          "src/_pytest/recwarn.py"
+        ],
+        "insertions": 20,
+        "deletions": 1
+      },
+      "cross_checks": {
+        "event_total_matches_batch_manifest": true,
+        "event_responses_match_batch_manifest": true,
+        "event_input_matches_result": true,
+        "event_output_matches_result": true,
+        "event_cache_read_matches_result": true
+      }
+    }
+  ]
+}

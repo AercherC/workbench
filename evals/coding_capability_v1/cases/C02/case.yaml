@@ -1,0 +1,11 @@
+case_id: C02
+category: simple_bug_fix
+difficulty: easy
+instruction: "修复 limits/core.py 的 clamp 边界错误：值等于上界时应保留上界，超过上界才截断；保持下界和区间内部行为。不要修改测试。"
+workspace_fixture: fixture
+target_tests: [tests/test_target.py]
+regression_tests: [tests/test_regression.py]
+hidden_tests: [test_hidden.py]
+max_steps: 10
+timeout: 180
+tags: [single-file, boundary]

@@ -12,7 +12,7 @@ import re
 
 from evals.kama_eval.environment.base import TrialEnvironment
 from evals.kama_eval.graders.base import Grader, GradingContext
-from evals.kama_eval.schema import AgentRunArtifact
+from evals.kama_eval.schema import AgentRunArtifact, GraderResult
 
 # pattern 中 {{var}} 占位符由 GradingContext.runtime 替换
 _PLACEHOLDER_RE = re.compile(r"\{\{(\w+)\}\}")
@@ -21,7 +21,9 @@ _PLACEHOLDER_RE = re.compile(r"\{\{(\w+)\}\}")
 class OutputContainsGrader(Grader):
     """outputs 必须包含 config 中指定的全部文本（text 或 all）。"""
 
-    def grade(self, artifact: AgentRunArtifact, env: TrialEnvironment, ctx: GradingContext) -> GraderResult:
+    def grade(
+        self, artifact: AgentRunArtifact, env: TrialEnvironment, ctx: GradingContext
+    ) -> GraderResult:
         cfg = self.spec.config
         texts = cfg.get("all") or ([cfg["text"]] if "text" in cfg else [])
         if not texts:
@@ -49,7 +51,9 @@ class OutputRegexGrader(Grader):
     - "any"：任意一轮匹配即 PASS
     """
 
-    def grade(self, artifact: AgentRunArtifact, env: TrialEnvironment, ctx: GradingContext) -> GraderResult:
+    def grade(
+        self, artifact: AgentRunArtifact, env: TrialEnvironment, ctx: GradingContext
+    ) -> GraderResult:
         pattern = self.spec.config.get("pattern")
         if not pattern:
             return self._result(False, "output_regex 未配置 pattern")
@@ -68,7 +72,7 @@ class OutputRegexGrader(Grader):
         if check_mode == "any":
             for text in artifact.outputs:
                 if re.search(resolved, text, flags):
-                    return self._result(True, f"outputs 匹配正则 (check=any)")
+                    return self._result(True, "outputs 匹配正则 (check=any)")
             return self._result(False, "outputs 不匹配正则 (check=any)", {"pattern": resolved})
         targets = artifact.outputs[-1:] if check_mode == "last" else artifact.outputs
         joined = "\n".join(targets) if targets else ""

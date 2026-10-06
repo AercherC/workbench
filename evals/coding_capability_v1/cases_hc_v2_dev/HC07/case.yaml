@@ -1,0 +1,30 @@
+{
+  "case_id": "HC07",
+  "category": "cross_file_change",
+  "instruction": "A dynamically registered Click command is also exposed under an alternate invocation name. When that name is used, nested defaults configured for the invoked name must reach the command. Calls using the canonical name and explicit command-line values must keep their existing precedence.",
+  "workspace_fixture": "fixture",
+  "target_tests": [
+    "tests/test_target.py"
+  ],
+  "regression_tests": [
+    "tests/test_regression.py"
+  ],
+  "hidden_tests": [
+    "test_hidden.py"
+  ],
+  "max_steps": 34,
+  "timeout": 240,
+  "difficulty": "hard",
+  "tags": [
+    "controlled-defect",
+    "pallets/click",
+    "challenge-l2",
+    "hc-v2-dev"
+  ],
+  "protected_paths": [
+    "tests/test_target.py",
+    "tests/test_regression.py",
+    "UPSTREAM_LICENSE.txt"
+  ],
+  "version": 3
+}

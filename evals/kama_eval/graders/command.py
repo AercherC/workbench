@@ -13,7 +13,7 @@ import subprocess
 
 from evals.kama_eval.environment.base import TrialEnvironment
 from evals.kama_eval.graders.base import Grader, GradingContext
-from evals.kama_eval.schema import AgentRunArtifact
+from evals.kama_eval.schema import AgentRunArtifact, GraderResult
 
 _PLACEHOLDER_RE = re.compile(r"\{\{(\w+)\}\}")
 
@@ -26,7 +26,9 @@ class CommandGrader(Grader):
     缺失的变量会导致 FAIL 并在 details 标注 missing，避免静默误判。
     """
 
-    def grade(self, artifact: AgentRunArtifact, env: TrialEnvironment, ctx: GradingContext) -> GraderResult:
+    def grade(
+        self, artifact: AgentRunArtifact, env: TrialEnvironment, ctx: GradingContext
+    ) -> GraderResult:
         cfg = self.spec.config
         command = cfg.get("command")
         if not command:

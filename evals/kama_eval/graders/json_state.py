@@ -12,7 +12,7 @@ import json
 
 from evals.kama_eval.environment.base import TrialEnvironment
 from evals.kama_eval.graders.base import Grader, GradingContext
-from evals.kama_eval.schema import AgentRunArtifact
+from evals.kama_eval.schema import AgentRunArtifact, GraderResult
 
 
 class JsonStateGrader(Grader):
@@ -23,7 +23,9 @@ class JsonStateGrader(Grader):
     文件不是合法 JSON 或内容语义不等 → FAIL。
     """
 
-    def grade(self, artifact: AgentRunArtifact, env: TrialEnvironment, ctx: GradingContext) -> GraderResult:
+    def grade(
+        self, artifact: AgentRunArtifact, env: TrialEnvironment, ctx: GradingContext
+    ) -> GraderResult:
         cfg = self.spec.config
         rel = cfg.get("path")
         if not rel:

@@ -3,7 +3,8 @@
 
 职责：准备隔离环境 → 运行 Agent → 跑评分器 → 落盘产物 → 清理，产出 TrialResult。
 架构位置：位于 Eval 执行层，由 EvalRunner 驱动。
-主要流程：env.prepare → adapter.run（异常即 infra_error）→ graders → TrialResult → recorder.save → env.cleanup。
+主要流程：env.prepare → adapter.run（异常即 infra_error）→ graders → TrialResult →
+recorder.save → env.cleanup。
 """
 
 from __future__ import annotations
@@ -12,15 +13,17 @@ import logging
 import shutil
 import sys
 from pathlib import Path
+from typing import Literal
 
 from evals.kama_eval.agent.base import AgentAdapter
 from evals.kama_eval.environment.base import BaseEnvironment
+from evals.kama_eval.execution_diagnostics import archive_workspace_diagnostics
 from evals.kama_eval.graders.base import GradingContext, build_grader
 from evals.kama_eval.loader import LoadedCase
 from evals.kama_eval.metrics import extract_metrics
 from evals.kama_eval.recorder import save_artifact
-from evals.kama_eval.trace_eval import capture_run_artifacts
 from evals.kama_eval.schema import AgentRunArtifact, MilestoneResult, TrialResult
+from evals.kama_eval.trace_eval import capture_run_artifacts
 
 logger = logging.getLogger(__name__)
 
@@ -47,10 +50,12 @@ def classify_false_success(status: str, agent_status: str) -> bool:
     return agent_status == "success" and status == "fail"
 
 
+# 仅在 Agent 子进程退出后把评分专用资产合入 workspace。
 def overlay_grader_assets(src_dir: Path, workspace: Path) -> None:
     """把评分专用资产（hidden 测试 / 检查脚本）从 <case>/grader 合入 workspace。
 
-    只在 agent 跑完后调用：grading 前注入，agent 运行期间完全不可见（"hidden" 语义）。
+    grader 路径不进入 WorkerRequest 或 control_dir，且只在 Agent 退出后合并；
+    这避免普通 workspace 工具看到它，但不阻止同一 OS 用户的 shell 访问源路径。
     文件逐项复制合并；不删除 workspace 已有内容。
     """
     for item in src_dir.iterdir():
@@ -63,6 +68,7 @@ def overlay_grader_assets(src_dir: Path, workspace: Path) -> None:
             target.write_text(item.read_text(encoding="utf-8", errors="replace"), encoding="utf-8")
 
 
+# 运行单次 Trial，并在异常清理前从 Agent 外部控制目录归档执行事实。
 async def run_trial(
     loaded: LoadedCase,
     adapter: AgentAdapter,
@@ -79,13 +85,23 @@ async def run_trial(
         artifact = await adapter.run(case, env)
     except Exception as exc:
         logger.exception("trial infra_error case=%s repeat=%d", case.id, repeat_index)
+        execution_fact = archive_workspace_diagnostics(
+            env.workspace,
+            artifact_dir,
+            exc,
+            control_dir=env.control_dir,
+            session_root=(env.control_dir / "sessions") if env.control_dir else None,
+        )
+        safe_reason = execution_fact["execution_outcome"].lower()
         failed = AgentRunArtifact(
             run_ids=[],
             agent_status="unknown",
-            reason=f"infra_error: {exc}",
+            reason=safe_reason,
             outputs=[],
             events_paths=[],
             workspace=str(env.workspace),
+            execution_outcome=execution_fact["execution_outcome"],
+            execution_root_cause=execution_fact["root_cause"],
         )
         save_artifact(failed, artifact_dir)
         if not keep_workspace:
@@ -95,11 +111,11 @@ async def run_trial(
             repeat_index=repeat_index,
             status="infra_error",
             agent_status="unknown",
-            agent_reason=str(exc),
+            agent_reason=safe_reason,
             artifact_dir=str(artifact_dir),
         )
 
-    # 评分专用资产后注入（hidden 测试等）：只在 agent 跑完后 overlay，agent 运行期不可见
+    # 评分专用资产只在 Agent 子进程退出后 overlay；目录分离不提供 OS 级访问隔离。
     if loaded.grader_dir is not None:
         overlay_grader_assets(loaded.grader_dir, env.workspace)
 
@@ -118,7 +134,7 @@ async def run_trial(
         passed = all(r.passed for r in required)
     else:
         passed = artifact.agent_status == "success"
-    status = "pass" if passed else "fail"
+    status: Literal["pass", "fail", "infra_error"] = "pass" if passed else "fail"
     # 外部依赖故障优先于 grader 结论：模型不可用时 grader 的 FAIL 不代表 Agent 能力不足
     if classify_infra_failure(artifact.agent_status, artifact.reason):
         status = "infra_error"
@@ -148,6 +164,7 @@ async def run_trial(
 
     metrics = extract_metrics(artifact)
     if progress_total is not None:
+        assert progress_completed is not None and progress_rate is not None
         metrics["progress_completed"] = progress_completed
         metrics["progress_total"] = progress_total
         metrics["progress_rate"] = progress_rate

@@ -18,6 +18,8 @@ import asyncio
 import locale
 import os
 import shutil
+import signal
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -29,6 +31,17 @@ from kama_claude.core.tools.workspace import resolve_workspace_path
 
 _MAX_OUTPUT_BYTES = 64 * 1024  # 64 KB
 _DEFAULT_TIMEOUT = 60
+_WORKSPACE_SNAPSHOT_IGNORED_DIRS = frozenset(
+    {
+        ".git",
+        ".venv",
+        "__pycache__",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+        ".eval_sessions",
+    }
+)
 
 # daemon 自身以 CREATE_NO_WINDOW | DETACHED_PROCESS 启动、没有控制台；子进程若不带
 # CREATE_NO_WINDOW，Windows 会为控制台程序（bash/cmd）新分配一个可见窗口 ——
@@ -85,6 +98,78 @@ def _decode_output(data: bytes, *, prefer_local: bool) -> str:
             return data.decode(first, errors="replace")
 
 
+# 终止 Bash 及其后代进程，并等待句柄回收，避免取消后子进程继续修改 workspace
+async def _terminate_process_tree(proc: asyncio.subprocess.Process) -> None:
+    """Windows 使用 taskkill /T；POSIX 使用独立进程组，最后回收 asyncio 进程句柄。"""
+    if proc.returncode is not None:
+        return
+    if sys.platform == "win32":
+        await asyncio.to_thread(
+            subprocess.run,
+            ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    else:
+        try:
+            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+        except (OSError, ProcessLookupError):
+            pass
+    if proc.returncode is None:
+        try:
+            proc.kill()
+        except ProcessLookupError:
+            pass
+    await proc.communicate()
+
+
+# 对绑定 workspace 的文件元信息取快照；跳过版本库与常见运行缓存以控制每次 Bash 的扫描量
+def _snapshot_workspace(workspace: Path | None) -> dict[str, tuple[int, int, int, int]] | None:
+    if workspace is None or not workspace.is_dir():
+        return None
+    snapshot: dict[str, tuple[int, int, int, int]] = {}
+    try:
+        for current, directories, filenames in os.walk(workspace, followlinks=False):
+            current_path = Path(current)
+            directories[:] = [
+                name
+                for name in directories
+                if name not in _WORKSPACE_SNAPSHOT_IGNORED_DIRS
+                and not (current_path / name).is_symlink()
+            ]
+            for name in filenames:
+                path = current_path / name
+                try:
+                    info = path.stat(follow_symlinks=False)
+                except OSError:
+                    return None
+                if not stat.S_ISREG(info.st_mode):
+                    continue
+                relative = path.relative_to(workspace).as_posix()
+                snapshot[relative] = (
+                    info.st_size,
+                    info.st_mtime_ns,
+                    info.st_mode,
+                    info.st_ino,
+                )
+    except OSError:
+        return None
+    return snapshot
+
+
+# 用调用前后的文件状态差异返回 workspace 相对路径，不从 shell 命令文本推测副作用
+def _changed_workspace_files(
+    before: dict[str, tuple[int, int, int, int]] | None,
+    after: dict[str, tuple[int, int, int, int]] | None,
+) -> list[str] | None:
+    if before is None or after is None:
+        return None
+    return sorted(
+        path for path in before.keys() | after.keys() if before.get(path) != after.get(path)
+    )
+
+
 class BashParams(BaseModel):
     """校验命令执行工具的命令文本和超时参数。"""
 
@@ -108,6 +193,7 @@ class BashTool(BaseTool):
         "Execute a shell command and return its output (stdout + stderr combined). "
         "Runs under POSIX bash when available (including Git Bash on Windows), "
         "so pipes, $((...)), heredocs and coreutils like tail/pwd work; "
+        "pipeline exit status includes failures from every stage under bash; "
         "falls back to cmd.exe on Windows or /bin/sh elsewhere. "
         "The command starts in the session workspace; use the structured cwd parameter "
         "for a different directory inside that workspace. "
@@ -167,41 +253,76 @@ class BashTool(BaseTool):
                         error_type="permission_denied",
                     )
 
+        proc: asyncio.subprocess.Process | None = None
+        workspace_before = _snapshot_workspace(self._workspace)
         try:
             if self._bash is not None:
                 # bash -c：与工具名、模型习惯一致 —— POSIX 语法（/d/ 路径、tail、
                 # pwd、heredoc）全部可用。argv 列表传参，不受空格/引号影响。
                 # PYTHONUTF8=1 让 python 子进程在管道下也输出 UTF-8，与解码策略一致。
-                proc = await asyncio.create_subprocess_exec(
-                    str(self._bash),
-                    "-c",
-                    command,
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.STDOUT,
-                    cwd=execution_cwd,
-                    env={**os.environ, "PYTHONUTF8": "1"},
-                    creationflags=_CHILD_CREATION_FLAGS,
-                )
+                if sys.platform != "win32":
+                    # POSIX 下创建独立进程组，便于取消时一次回收整个 shell 子树。
+                    proc = await asyncio.create_subprocess_exec(
+                        str(self._bash),
+                        "-o",
+                        "pipefail",
+                        "-c",
+                        command,
+                        stdout=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.STDOUT,
+                        cwd=execution_cwd,
+                        env={**os.environ, "PYTHONUTF8": "1"},
+                        start_new_session=True,
+                    )
+                else:
+                    proc = await asyncio.create_subprocess_exec(
+                        str(self._bash),
+                        "-o",
+                        "pipefail",
+                        "-c",
+                        command,
+                        stdout=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.STDOUT,
+                        cwd=execution_cwd,
+                        env={**os.environ, "PYTHONUTF8": "1"},
+                        creationflags=_CHILD_CREATION_FLAGS,
+                    )
             else:
-                proc = await asyncio.create_subprocess_shell(
-                    command,
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.STDOUT,
-                    cwd=execution_cwd,
-                    creationflags=_CHILD_CREATION_FLAGS,
-                )
+                if sys.platform != "win32":
+                    proc = await asyncio.create_subprocess_shell(
+                        command,
+                        stdout=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.STDOUT,
+                        cwd=execution_cwd,
+                        start_new_session=True,
+                    )
+                else:
+                    proc = await asyncio.create_subprocess_shell(
+                        command,
+                        stdout=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.STDOUT,
+                        cwd=execution_cwd,
+                        creationflags=_CHILD_CREATION_FLAGS,
+                    )
             try:
                 stdout_bytes, _ = await asyncio.wait_for(
                     proc.communicate(), timeout=timeout
                 )
             except TimeoutError:
-                proc.kill()
-                await proc.communicate()
+                await _terminate_process_tree(proc)
+                workspace_changes = _changed_workspace_files(
+                    workspace_before, _snapshot_workspace(self._workspace)
+                )
                 return ToolResult(
                     content=f"[timeout after {timeout}s]",
                     is_error=True,
                     error_type="timeout",
+                    workspace_changes=workspace_changes,
                 )
+        except asyncio.CancelledError:
+            if proc is not None:
+                await _terminate_process_tree(proc)
+            raise
         except Exception as exc:
             return ToolResult(content=str(exc), is_error=True, error_type="runtime_error")
 
@@ -215,10 +336,19 @@ class BashTool(BaseTool):
             output = output[:_MAX_OUTPUT_BYTES] + "\n[truncated]"
 
         returncode = proc.returncode or 0
+        workspace_changes = _changed_workspace_files(
+            workspace_before, _snapshot_workspace(self._workspace)
+        )
         if returncode != 0:
             return ToolResult(
                 content=f"[exit {returncode}]\n{output}",
                 is_error=True,
                 error_type="runtime_error",
+                exit_code=returncode,
+                workspace_changes=workspace_changes,
             )
-        return ToolResult(content=output or "[no output]")
+        return ToolResult(
+            content=output or "[no output]",
+            exit_code=returncode,
+            workspace_changes=workspace_changes,
+        )

@@ -107,9 +107,7 @@ def _render_type(prop: dict[str, Any]) -> str:
             for p in prop["anyOf"]
             if isinstance(p, dict) and p.get("type") != "null"
         ]
-        has_null = any(
-            isinstance(p, dict) and p.get("type") == "null" for p in prop["anyOf"]
-        )
+        has_null = any(isinstance(p, dict) and p.get("type") == "null" for p in prop["anyOf"])
         base = " | ".join(parts) if parts else "object"
         return f"{base} | null" if has_null else base
     if "enum" in prop:
@@ -137,10 +135,7 @@ def _render_model(model: type[BaseModel]) -> str:
 # 取出判别联合（Annotated[Union[...], Discriminator]）里的全部成员模型
 def _union_members(annotated: Any) -> list[type[BaseModel]]:
     origin = getattr(annotated, "__origin__", annotated)
-    return [
-        m for m in get_args(origin)
-        if isinstance(m, type) and issubclass(m, BaseModel)
-    ]
+    return [m for m in get_args(origin) if isinstance(m, type) and issubclass(m, BaseModel)]
 
 
 # 校验事件分组覆盖完整性：联合里每个事件必须恰属一个分组
@@ -197,8 +192,11 @@ def build_doc() -> str:
     ]
     by_name = {m.__name__: m for m in _module_models(events_mod)}
     for group, intro in (
-        (_RUN_EVENTS, "Events written to `runs/<run_id>/events.jsonl` "
-                      "and forwarded over IPC to subscribed clients."),
+        (
+            _RUN_EVENTS,
+            "Events written to `runs/<run_id>/events.jsonl` "
+            "and forwarded over IPC to subscribed clients.",
+        ),
         (_SESSION_EVENTS, None),
     ):
         if intro:
@@ -232,8 +230,10 @@ def main() -> None:
     if check:
         current = DOC_PATH.read_text(encoding="utf-8") if DOC_PATH.exists() else ""
         if current != content:
-            print("WIRE_PROTOCOL.md 与 bus 模型不同步：请运行 "
-                  "`uv run python scripts/gen_protocol_doc.py` 重新生成")
+            print(
+                "WIRE_PROTOCOL.md 与 bus 模型不同步：请运行 "
+                "`uv run python scripts/gen_protocol_doc.py` 重新生成"
+            )
             raise SystemExit(1)
         print("WIRE_PROTOCOL.md 与 bus 模型同步")
         return

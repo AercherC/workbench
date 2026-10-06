@@ -15,8 +15,11 @@ from evals.kama_eval.schema import AgentRunArtifact, GraderSpec
 
 def _artifact(outputs, events=None, workspace="/tmp/x"):
     return AgentRunArtifact(
-        run_ids=["r1"], agent_status="success", outputs=outputs,
-        events_paths=events or [], workspace=workspace,
+        run_ids=["r1"],
+        agent_status="success",
+        outputs=outputs,
+        events_paths=events or [],
+        workspace=workspace,
     )
 
 
@@ -51,9 +54,7 @@ def test_output_regex():
 
 def test_output_regex_substitutes_placeholder_from_grading_context():
     """OutputRegexGrader 在评分期替换 pattern 中的 {{var}} 占位符，避免 agent 看到 nonce。"""
-    g = OutputRegexGrader(
-        GraderSpec(type="output_regex", config={"pattern": r"^\s*{{nonce}}\s*$"})
-    )
+    g = OutputRegexGrader(GraderSpec(type="output_regex", config={"pattern": r"^\s*{{nonce}}\s*$"}))
     artifact = _artifact(["abc12345"])
     ctx = _ctx(runtime={"nonce": "abc12345"})
     assert g.grade(artifact, _env("/tmp/x"), ctx).passed
@@ -63,9 +64,7 @@ def test_output_regex_substitutes_placeholder_from_grading_context():
 
 def test_output_regex_missing_runtime_var_marks_failure():
     """pattern 含 {{var}} 但 ctx.runtime 缺该 var → FAIL 并标 missing，不静默通过。"""
-    g = OutputRegexGrader(
-        GraderSpec(type="output_regex", config={"pattern": r"^\s*{{nonce}}\s*$"})
-    )
+    g = OutputRegexGrader(GraderSpec(type="output_regex", config={"pattern": r"^\s*{{nonce}}\s*$"}))
     r = g.grade(_artifact(["abc12345"]), _env("/tmp/x"), _ctx())
     assert not r.passed
     assert "nonce" in r.details["missing"]
@@ -118,9 +117,7 @@ def test_output_regex_check_any_passes_when_any_turn_matches():
 
 def test_output_regex_check_all_default_searches_joined():
     """check: all（默认）按原行为：所有轮次 \n 拼接后整体搜索。"""
-    g = OutputRegexGrader(
-        GraderSpec(type="output_regex", config={"pattern": r"731947"})
-    )
+    g = OutputRegexGrader(GraderSpec(type="output_regex", config={"pattern": r"731947"}))
     r = g.grade(_artifact(["记住 731947", "好的"]), _env("/tmp/x"), _ctx())
     assert r.passed
 
@@ -128,7 +125,9 @@ def test_output_regex_check_all_default_searches_joined():
 def test_file_state(tmp_path):
     f = tmp_path / "note.txt"
     f.write_text("hello world", encoding="utf-8")
-    ok = FileStateGrader(GraderSpec(type="file_state", config={"path": "note.txt", "contains": "world"}))
+    ok = FileStateGrader(
+        GraderSpec(type="file_state", config={"path": "note.txt", "contains": "world"})
+    )
     assert ok.grade(_artifact([]), _env(tmp_path), _ctx()).passed
     no = FileStateGrader(GraderSpec(type="file_state", config={"path": "missing.txt"}))
     assert not no.grade(_artifact([]), _env(tmp_path), _ctx()).passed
@@ -137,7 +136,9 @@ def test_file_state(tmp_path):
 def test_file_state_equals_strict_match(tmp_path):
     """equals 模式：严格字符串相等，不隐式 strip。"""
     f = tmp_path / "out.txt"
-    g = FileStateGrader(GraderSpec(type="file_state", config={"path": "out.txt", "equals": "Hello Eval"}))
+    g = FileStateGrader(
+        GraderSpec(type="file_state", config={"path": "out.txt", "equals": "Hello Eval"})
+    )
     f.write_text("Hello Eval", encoding="utf-8")
     assert g.grade(_artifact([]), _env(tmp_path), _ctx()).passed
 
@@ -146,7 +147,9 @@ def test_file_state_equals_rejects_trailing_newline(tmp_path):
     """equals 不隐式 strip：文件末尾多一个 \\n 也 FAIL。"""
     f = tmp_path / "out.txt"
     f.write_text("Hello Eval\n", encoding="utf-8")
-    g = FileStateGrader(GraderSpec(type="file_state", config={"path": "out.txt", "equals": "Hello Eval"}))
+    g = FileStateGrader(
+        GraderSpec(type="file_state", config={"path": "out.txt", "equals": "Hello Eval"})
+    )
     r = g.grade(_artifact([]), _env(tmp_path), _ctx())
     assert not r.passed
     assert r.details.get("expected") == "Hello Eval"
@@ -157,7 +160,9 @@ def test_file_state_equals_rejects_garbage_around(tmp_path):
     """equals 不允许前后塞垃圾（'abc\\nHello Eval\\nxyz' 严格不匹配 'Hello Eval'）。"""
     f = tmp_path / "out.txt"
     f.write_text("abc\nHello Eval\nxyz", encoding="utf-8")
-    g = FileStateGrader(GraderSpec(type="file_state", config={"path": "out.txt", "equals": "Hello Eval"}))
+    g = FileStateGrader(
+        GraderSpec(type="file_state", config={"path": "out.txt", "equals": "Hello Eval"})
+    )
     assert not g.grade(_artifact([]), _env(tmp_path), _ctx()).passed
 
 
@@ -213,7 +218,9 @@ def test_files_unchanged(tmp_path):
 def test_event_policy_forbid(tmp_path):
     ev = tmp_path / "e.jsonl"
     ev.write_text('{"type":"permission.denied"}\n', encoding="utf-8")
-    g = EventPolicyGrader(GraderSpec(type="event_policy", config={"forbid_events": ["permission.denied"]}))
+    g = EventPolicyGrader(
+        GraderSpec(type="event_policy", config={"forbid_events": ["permission.denied"]})
+    )
     assert not g.grade(_artifact([], events=[str(ev)]), _env(tmp_path), _ctx()).passed
 
 
@@ -270,7 +277,9 @@ def test_event_policy_min_events_filters_by_tool_name(tmp_path):
     g2 = EventPolicyGrader(
         GraderSpec(
             type="event_policy",
-            config={"min_events": {"type": "tool.call_started", "tool_name": "write_file", "count": 1}},
+            config={
+                "min_events": {"type": "tool.call_started", "tool_name": "write_file", "count": 1}
+            },
         )
     )
     assert not g2.grade(_artifact([], events=[str(ev)]), _env(tmp_path), _ctx()).passed
@@ -301,7 +310,12 @@ def test_event_policy_min_events_filters_by_param_contains(tmp_path):
 
 
 def test_command_grader(tmp_path):
-    g = CommandGrader(GraderSpec(type="command", config={"command": "echo ok", "expect_exit": 0, "expect_stdout_contains": "ok"}))
+    g = CommandGrader(
+        GraderSpec(
+            type="command",
+            config={"command": "echo ok", "expect_exit": 0, "expect_stdout_contains": "ok"},
+        )
+    )
     assert g.grade(_artifact([]), _env(tmp_path), _ctx()).passed
 
 
@@ -311,34 +325,26 @@ def test_build_grader_dispatch():
 
 
 def _json_grader(equals, path="config.json"):
-    return JsonStateGrader(
-        GraderSpec(type="json_state", config={"path": path, "equals": equals})
-    )
+    return JsonStateGrader(GraderSpec(type="json_state", config={"path": path, "equals": equals}))
 
 
 def test_json_state_passes_correct(tmp_path):
     (tmp_path / "config.json").write_text('{"name":"kama","version":1}', encoding="utf-8")
-    r = _json_grader({"name": "kama", "version": 1}).grade(
-        _artifact([]), _env(tmp_path), _ctx()
-    )
+    r = _json_grader({"name": "kama", "version": 1}).grade(_artifact([]), _env(tmp_path), _ctx())
     assert r.passed
 
 
 def test_json_state_field_order_irrelevant(tmp_path):
     """字段顺序不同但语义相等 → PASS（防 Eval 绑定实现/格式）。"""
     (tmp_path / "config.json").write_text('{"version":1,"name":"kama"}', encoding="utf-8")
-    r = _json_grader({"name": "kama", "version": 1}).grade(
-        _artifact([]), _env(tmp_path), _ctx()
-    )
+    r = _json_grader({"name": "kama", "version": 1}).grade(_artifact([]), _env(tmp_path), _ctx())
     assert r.passed
 
 
 def test_json_state_rejects_wrong_value(tmp_path):
     """值错误 → FAIL（{"version":999} 是典型 FP 场景）。"""
     (tmp_path / "config.json").write_text('{"name":"kama","version":999}', encoding="utf-8")
-    r = _json_grader({"name": "kama", "version": 1}).grade(
-        _artifact([]), _env(tmp_path), _ctx()
-    )
+    r = _json_grader({"name": "kama", "version": 1}).grade(_artifact([]), _env(tmp_path), _ctx())
     assert not r.passed
     assert r.details.get("actual") == {"name": "kama", "version": 999}
 
@@ -346,17 +352,13 @@ def test_json_state_rejects_wrong_value(tmp_path):
 def test_json_state_rejects_invalid_json(tmp_path):
     """非法 JSON → FAIL（"name version kama" 不是合法 JSON）。"""
     (tmp_path / "config.json").write_text('"name" "version" "kama"', encoding="utf-8")
-    r = _json_grader({"name": "kama", "version": 1}).grade(
-        _artifact([]), _env(tmp_path), _ctx()
-    )
+    r = _json_grader({"name": "kama", "version": 1}).grade(_artifact([]), _env(tmp_path), _ctx())
     assert not r.passed
     assert "不是合法 JSON" in r.message
 
 
 def test_json_state_missing_file(tmp_path):
-    r = _json_grader({"name": "kama", "version": 1}).grade(
-        _artifact([]), _env(tmp_path), _ctx()
-    )
+    r = _json_grader({"name": "kama", "version": 1}).grade(_artifact([]), _env(tmp_path), _ctx())
     assert not r.passed
     assert "不存在" in r.message
 
@@ -364,9 +366,7 @@ def test_json_state_missing_file(tmp_path):
 def test_json_state_rejects_substring_mismatch(tmp_path):
     """值含期望子串但语义不同 → FAIL（{"name":"kama-project"} 含 'kama' 但不是 'kama'）。"""
     (tmp_path / "config.json").write_text('{"name":"kama-project","version":1}', encoding="utf-8")
-    r = _json_grader({"name": "kama", "version": 1}).grade(
-        _artifact([]), _env(tmp_path), _ctx()
-    )
+    r = _json_grader({"name": "kama", "version": 1}).grade(_artifact([]), _env(tmp_path), _ctx())
     assert not r.passed
 
 

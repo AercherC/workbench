@@ -50,29 +50,49 @@ def _finished(
     tool_id: str,
     *,
     returncode: int | None = None,
+    exit_code: int | None = None,
+    output: str = "",
+    workspace_changes: list[str] | None = None,
 ) -> dict[str, Any]:
-    """返回 tool.call_finished 事件；不传退出码模拟当前 Runtime schema。"""
+    """返回带旧字段或新字段的 tool.call_finished 事件，覆盖兼容读取路径。"""
 
     event: dict[str, Any] = {
         "type": "tool.call_finished",
         "tool_use_id": tool_id,
         "tool_name": tool_name,
     }
-    if returncode is not None:
+    if exit_code is not None:
+        event["exit_code"] = exit_code
+    elif returncode is not None:
         event["returncode"] = returncode
+    if output:
+        event["output"] = output
+    if workspace_changes is not None:
+        event["workspace_changes"] = workspace_changes
     return event
 
 
 # 构造 Runtime tool.call_failed 事件，不伪造业务退出码。
-def _failed(tool_name: str, tool_id: str) -> dict[str, Any]:
+def _failed(
+    tool_name: str,
+    tool_id: str,
+    *,
+    exit_code: int | None = None,
+    workspace_changes: list[str] | None = None,
+) -> dict[str, Any]:
     """返回没有 stdout 退出码的工具失败事件。"""
 
-    return {
+    event: dict[str, Any] = {
         "type": "tool.call_failed",
         "tool_use_id": tool_id,
         "tool_name": tool_name,
         "error_class": "runtime_error",
     }
+    if exit_code is not None:
+        event["exit_code"] = exit_code
+    if workspace_changes is not None:
+        event["workspace_changes"] = workspace_changes
+    return event
 
 
 # 构造权限请求与终态事件，验证 collector 能识别 unattended invariant 的事实指标。
@@ -89,7 +109,7 @@ def _canonical_start(tool_id: str) -> dict[str, Any]:
     return _start(
         "bash",
         tool_id,
-        {"command": "python -m unittest discover -s tests -p \"test_public.py\""},
+        {"command": 'python -m unittest discover -s tests -p "test_public.py"'},
     )
 
 
@@ -167,6 +187,26 @@ class CollectTrajectoryMetricsTests(unittest.TestCase):
         metrics = collect_metrics(events)
         self.assertEqual(metrics["tool_call_failed_count"], 2)
         self.assertEqual(metrics["mutation_generation"], 1)
+
+    # 功能：验证 Bash 即使失败也会把已观测的部分文件变化计入 generation
+    # 设计：随后 canonical test 应绑定更高 generation，且首次变化步骤来自 started 事件
+    def test_t3b_observed_bash_change_advances_generation_on_failure(self) -> None:
+        events = [
+            {"type": "step.started", "step": 3},
+            _start("bash", "t3b-copy", {"command": "cp old.py new.py && exit 7"}),
+            _failed(
+                "bash",
+                "t3b-copy",
+                exit_code=7,
+                workspace_changes=["new.py"],
+            ),
+            _canonical_start("t3b-test"),
+            _finished("bash", "t3b-test", exit_code=0),
+        ]
+        metrics = collect_metrics(events)
+        self.assertEqual(metrics["mutation_generation"], 1)
+        self.assertEqual(metrics["first_mutation_step"], 3)
+        self.assertEqual(metrics["canonical_test_observations"][0]["mutation_generation"], 1)
 
     # 功能：验证同 generation 的重复失败后通过不能伪造 iterative recovery
     # 设计：直接检查 collector 生成的 observation，保持推断交给现有 infer_recovery_coverage
@@ -258,11 +298,16 @@ class CollectTrajectoryMetricsTests(unittest.TestCase):
             "python -m unittest discover -s tests -p test_public.py",
             'cd "C:/workspace" && python -m unittest discover -s tests -p "test_public.py"',
             'python -m unittest discover -s tests -p "test_public.py" 2>&1',
+            'python -m unittest discover -s tests -p "test_public.py" -v',
             'python -m unittest discover -s tests -p "test_public.py" 2>&1 | tail -20',
             (
                 'cd "C:/Users/chchxh/AppData/Local/Temp/workspace" && '
                 'python -m unittest discover -s tests -p "test_public.py" '
-                '2>&1 | tail -30'
+                "2>&1 | tail -30"
+            ),
+            (
+                'cd "C:/workspace" && PYTHONPATH="C:/workspace" '
+                'python -m unittest discover -s tests -p "test_public.py"'
             ),
         ]
         for command in matching_commands:
@@ -274,8 +319,8 @@ class CollectTrajectoryMetricsTests(unittest.TestCase):
         non_matching_commands = [
             'echo "python -m unittest discover -s tests -p test_public.py"',
             "printf 'python -m unittest discover -s tests -p test_public.py'",
-            'python -m unittest discover -s tests -p test_other.py',
-            '# python -m unittest discover -s tests -p test_public.py',
+            "python -m unittest discover -s tests -p test_other.py",
+            "# python -m unittest discover -s tests -p test_public.py",
             'grep "python -m unittest discover -s tests -p test_public.py" README.md',
         ]
         for command in non_matching_commands:
@@ -293,6 +338,114 @@ class CollectTrajectoryMetricsTests(unittest.TestCase):
         metrics = collect_metrics(events)
         self.assertEqual(metrics["canonical_test_runs"], 2)
         self.assertEqual(metrics["canonical_test_pass_runs"], 2)
+
+    # 功能：验证 collector 直接读取 Runtime 新增的顶层 exit_code
+    # 设计：事件输出包含自然语言但不依赖它，pass/fail 必须只由结构化整数决定
+    def test_t14_collector_reads_runtime_exit_code(self) -> None:
+        events = [
+            _canonical_start("t14-test-1"),
+            _finished("bash", "t14-test-1", exit_code=0, output="OK"),
+            _canonical_start("t14-test-2"),
+            _finished("bash", "t14-test-2", exit_code=3, output="FAILED"),
+        ]
+        metrics = collect_metrics(events)
+        self.assertEqual(
+            [item["returncode"] for item in metrics["canonical_test_observations"]],
+            [0, 3],
+        )
+        self.assertEqual(metrics["canonical_test_pass_runs"], 1)
+        self.assertEqual(metrics["canonical_test_nonzero_runs"], 1)
+
+    # 功能：验证 Phase 6J 的重复、无进展和时间点指标来自结构化事件状态。
+    # 设计：同路径重复 read、同 generation 重复测试、重复写入与最终可回放实现各覆盖一次。
+    def test_j1_efficiency_metrics_use_mechanical_state(self) -> None:
+        events = [
+            {"type": "step.started", "step": 1},
+            _start("read_file", "j-read-1", {"path": "src.py"}),
+            _finished("read_file", "j-read-1", output="def run():\n    return 1\n"),
+            {"type": "step.finished", "step": 1},
+            {"type": "step.started", "step": 2},
+            _start("read_file", "j-read-2", {"path": "src.py"}),
+            _finished("read_file", "j-read-2", output="def run():\n    return 1\n"),
+            {"type": "step.finished", "step": 2},
+            {"type": "step.started", "step": 3},
+            _canonical_start("j-test-1"),
+            _finished("bash", "j-test-1", returncode=0),
+            {"type": "step.finished", "step": 3},
+            {"type": "step.started", "step": 4},
+            _canonical_start("j-test-2"),
+            _finished("bash", "j-test-2", returncode=0),
+            _start("write_file", "j-write-1", {"path": "src.py", "content": "fixed\n"}),
+            _finished("write_file", "j-write-1"),
+            {"type": "step.finished", "step": 4},
+            {"type": "step.started", "step": 5},
+            _start("write_file", "j-write-2", {"path": "src.py", "content": "fixed\n"}),
+            _finished("write_file", "j-write-2"),
+            {"type": "step.finished", "step": 5},
+            {"type": "run.finished", "status": "success", "steps": 5},
+        ]
+        snapshot = {"texts": {"src.py": "def run():\n    return 1\n"}}
+        final = {"texts": {"src.py": "fixed\n"}}
+        metrics = collect_metrics(
+            events,
+            workspace=Path("C:/workspace"),
+            max_steps=30,
+            initial_snapshot=snapshot,
+            final_snapshot=final,
+            relevant_paths=["src.py"],
+            implementation_paths=["src.py"],
+        )
+        self.assertEqual(metrics["duplicate_read_count"], 1)
+        self.assertEqual(metrics["identical_command_repeat_count"], 1)
+        self.assertEqual(metrics["redundant_test_run_count"], 1)
+        self.assertEqual(metrics["no_op_mutation_count"], 1)
+        self.assertGreaterEqual(metrics["no_progress_tool_call_count"], 2)
+        self.assertEqual(metrics["first_relevant_file_found_step"], 1)
+        self.assertEqual(metrics["first_mutation_step"], 4)
+        self.assertEqual(metrics["first_correct_implementation_step"], 4)
+        self.assertEqual(metrics["first_public_pass_step"], 3)
+        self.assertEqual(metrics["final_mutation_step"], 5)
+        self.assertEqual(metrics["final_verification_step"], 4)
+        self.assertEqual(metrics["normal_finish_step"], 5)
+        self.assertFalse(metrics["max_steps_reached"])
+
+    # 功能：验证第 30 轮 forced final turn 被单独标记为 max-step 边界。
+    # 设计：Runtime status=success 不能覆盖 final-turn 无 normal finish 的 Eval 事实。
+    def test_j2_final_turn_is_not_normal_finish(self) -> None:
+        metrics = collect_metrics(
+            [
+                {"type": "step.started", "step": 30},
+                {"type": "step.finished", "step": 30},
+                {"type": "run.finished", "status": "success", "steps": 30},
+            ],
+            max_steps=30,
+        )
+        self.assertTrue(metrics["max_steps_reached"])
+        self.assertFalse(metrics["normal_finish"])
+        self.assertIsNone(metrics["normal_finish_step"])
+
+    # 功能：区分首次合理缺失路径探测与重复坏路径。
+    # 设计：相同结构化缺失错误出现两次，第一次只计 attempt，第二次另计 repeated。
+    def test_j3_failed_path_metrics_distinguish_first_probe(self) -> None:
+        events = [
+            {"type": "step.started", "step": 1},
+            _start("read_file", "j-missing-1", {"path": "missing.py"}),
+            {
+                **_failed("read_file", "j-missing-1"),
+                "error_message": "File not found: missing.py",
+            },
+            {"type": "step.finished", "step": 1},
+            {"type": "step.started", "step": 2},
+            _start("read_file", "j-missing-2", {"path": "missing.py"}),
+            {
+                **_failed("read_file", "j-missing-2"),
+                "error_message": "File not found: missing.py",
+            },
+            {"type": "step.finished", "step": 2},
+        ]
+        metrics = collect_metrics(events)
+        self.assertEqual(metrics["failed_path_attempt_count"], 2)
+        self.assertEqual(metrics["repeated_bad_path_count"], 1)
 
     # 功能：权限请求计数与仍未收敛的 pending 数量独立记录，不依赖 responder 决策数。
     # 设计：成功 unattended 轨迹应为 0/0；出现 requested 且未终结时保留事实证据。

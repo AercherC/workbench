@@ -1,0 +1,19 @@
+case_id: H13
+category: recovery
+instruction: 修复 summarize('a\|b|c') 的分词结果：反斜杠转义的竖线属于字段内容，未转义竖线才分隔；末尾反斜杠必须报 ValueError。公开症状从
+  summarize 暴露，但请依据测试和调用链定位根因，保留普通输入与空字段行为。
+workspace_fixture: fixture
+target_tests:
+- tests/test_target.py
+regression_tests:
+- tests/test_regression.py
+hidden_tests:
+- test_hidden.py
+max_steps: 24
+timeout: 120
+difficulty: hard
+tags:
+- wrong-initial-hypothesis
+- test-guided
+protected_paths: []
+version: 1

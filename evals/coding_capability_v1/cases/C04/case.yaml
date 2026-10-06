@@ -1,0 +1,11 @@
+case_id: C04
+category: repository_navigation
+difficulty: medium
+instruction: "catalog 服务把字符串 'false' 当成启用。沿 service.py 到 parser.py 定位布尔解析根因，支持 true/false 的大小写与空白，保持 true 行为；不要在 service 层硬编码特例。"
+workspace_fixture: fixture
+target_tests: [tests/test_target.py]
+regression_tests: [tests/test_regression.py]
+hidden_tests: [test_hidden.py]
+max_steps: 16
+timeout: 240
+tags: [navigation, parser]

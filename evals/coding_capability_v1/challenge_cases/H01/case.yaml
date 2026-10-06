@@ -1,0 +1,19 @@
+case_id: H01
+category: repository_navigation
+instruction: 修复公开 API 的资源键规范化：输入两端空白应被移除并统一为小写，空键必须拒绝；保留 legacy compatibility helper
+  的原有大小写行为和未知键返回 None 的兼容语义。请定位真正控制 Registry 查询的 authoritative owner，运行完整测试验证。
+workspace_fixture: fixture
+target_tests:
+- tests/test_target.py
+regression_tests:
+- tests/test_regression.py
+hidden_tests:
+- test_hidden.py
+max_steps: 24
+timeout: 120
+difficulty: hard
+tags:
+- authoritative-owner
+- distractor
+protected_paths: []
+version: 1

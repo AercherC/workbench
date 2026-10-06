@@ -41,10 +41,11 @@ class SemanticsSnapshot(BaseModel):
     signature_window: int = 50              # 滑窗大小（超出淘汰最旧）
 
     # --- mutate→verify 状态机 ---
-    # 口径与 Observer/evals 一致：只有结构化写（DEFINITE）算改动，bash 黑盒一律不计
+    # dirty 同时反映结构化写与 Bash 文件状态快照确认的实际变更；不从命令文本猜测副作用
     dirty: bool = False
     verified_since_mutation: bool = False   # 最近一次改动成功后是否出现过验证成功
     structured_mutations: int = 0           # 结构化写工具成功次数
+    observed_workspace_mutations: int = 0   # Bash 前后文件状态快照确认的变更调用数
     # 结构化口径（尝试级，与离线 trace_analyzer 的 edit_count / verified_after_edit 对齐）
     structured_mutation_attempts: int = 0   # 结构化写工具调用次数（含失败）
     verified_after_structured_mutation: bool | None = None  # 无结构化尝试时 None（不适用）

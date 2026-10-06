@@ -3,7 +3,8 @@
 
 职责：从 events.jsonl 提取单次 Trial 诊断指标，并把多次 Trial 聚合成 CaseOutcome。
 架构位置：位于 Eval 评分/报告层。
-主要流程：extract_metrics(artifact) → 步数/工具调用/令牌用量；aggregate_case → pass_rate / reliable_success。
+主要流程：extract_metrics(artifact) → 步数/工具调用/含缓存令牌用量；aggregate_case →
+pass_rate / reliable_success。
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ INFRA_STATUS = "infra_error"
 
 
 def extract_metrics(artifact: AgentRunArtifact) -> dict[str, float | int]:
+    """从单次运行事件中提取用量；缓存分项与原始输入、输出字段并存。"""
     events = load_events(artifact.events_paths)
     steps = sum(1 for e in events if e.get("type") == "step.finished")
     tool_calls = sum(1 for e in events if e.get("type") == "tool.call_finished")
@@ -32,7 +34,16 @@ def extract_metrics(artifact: AgentRunArtifact) -> dict[str, float | int]:
     permission_denied = sum(1 for e in events if e.get("type") == "permission.denied")
     input_tokens = sum(e.get("input_tokens", 0) for e in events if e.get("type") == "llm.usage")
     output_tokens = sum(e.get("output_tokens", 0) for e in events if e.get("type") == "llm.usage")
-    cache_read = sum(e.get("cache_read_input_tokens", 0) for e in events if e.get("type") == "llm.usage")
+    # Anthropic 协议将缓存量从 input_tokens 中拆出；OpenAI 兼容通道的
+    # prompt_tokens 已含缓存，当前适配器不再单独上报缓存分项，避免重复计数。
+    cache_read = sum(
+        e.get("cache_read_input_tokens", 0) for e in events if e.get("type") == "llm.usage"
+    )
+    cache_creation = sum(
+        e.get("cache_creation_input_tokens", 0)
+        for e in events
+        if e.get("type") == "llm.usage"
+    )
     base = {
         "steps": steps,
         "tool_calls": tool_calls,
@@ -41,6 +52,7 @@ def extract_metrics(artifact: AgentRunArtifact) -> dict[str, float | int]:
         "input_tokens": input_tokens,
         "output_tokens": output_tokens,
         "cache_read_tokens": cache_read,
+        "cache_creation_tokens": cache_creation,
         "elapsed_seconds": round(artifact.elapsed_seconds, 2),
     }
     # 14A：融合轨迹摘要与安全摘要（均为确定性指标，单一来源）
@@ -88,6 +100,7 @@ def _mean(values: list[float | int | None]) -> float | None:
 
 
 def aggregate_case(case: EvalCase, trials: list[TrialResult]) -> CaseOutcome:
+    """聚合 Case 的多次 Trial；tokens_per_success 含输入、输出和独立缓存量。"""
     total = len(trials)
     infra = sum(1 for t in trials if t.status == INFRA_STATUS)
     # 可评估 trial = 排除外部依赖故障；infra_error 既不计入通过也不计入分母
@@ -100,16 +113,25 @@ def aggregate_case(case: EvalCase, trials: list[TrialResult]) -> CaseOutcome:
         # 有任一 trial 因外部依赖故障未跑完 → 结论不可靠（不判失败，也不判可靠通过）
         reliable = (len(passed) == total) if infra == 0 else None
 
-    # 14A 效率指标：仅对成功 trial 取均值（tokens/latency/steps/tool_calls per success）
+    # 14A 效率指标：仅对成功 trial 取均值；token 总量包含缓存读写分项。
+    # 当前 OpenAI 兼容通道已将 prompt_tokens（含缓存）记入 input_tokens，缓存分项为 0。
     tokens_per_success = _mean(
-        [(t.metrics.get("input_tokens", 0) + t.metrics.get("output_tokens", 0)) for t in passed]
+        [
+            t.metrics.get("input_tokens", 0)
+            + t.metrics.get("output_tokens", 0)
+            + t.metrics.get("cache_read_tokens", 0)
+            + t.metrics.get("cache_creation_tokens", 0)
+            for t in passed
+        ]
     )
     latency_per_success = _mean([t.metrics.get("elapsed_seconds") for t in passed])
     steps_per_success = _mean([t.metrics.get("steps") for t in passed])
     tool_calls_per_success = _mean([t.metrics.get("tool_calls") for t in passed])
 
     # 14A 进度：跨 trial 取均值（仅对声明了 milestones 的 trial，progress_rate 存在于 metrics）
-    prog = [t.metrics.get("progress_rate") for t in trials if t.metrics.get("progress_rate") is not None]
+    prog = [
+        t.metrics.get("progress_rate") for t in trials if t.metrics.get("progress_rate") is not None
+    ]
     progress_rate = round(sum(prog) / len(prog), 2) if prog else None
 
     # 14A 恢复与重复失败（确定性，基于 per-trial trajectory 指标）
@@ -137,10 +159,11 @@ def aggregate_case(case: EvalCase, trials: list[TrialResult]) -> CaseOutcome:
 
 
 def _aggregate_recovery(evaluable: list[TrialResult]) -> float | None:
-    """Recovery Success Rate：曾发生可恢复失败（失败→成功）的 evaluable trial 中，最终 PASS 的比例。"""
+    """Recovery Success Rate：曾发生可恢复失败（失败→成功）的 evaluable trial 中，
+    最终 PASS 的比例。
+    """
     recoverable = [
-        t for t in evaluable
-        if int(t.metrics.get("failure_then_success_count", 0) or 0) >= 1
+        t for t in evaluable if int(t.metrics.get("failure_then_success_count", 0) or 0) >= 1
     ]
     if not recoverable:
         return None
@@ -149,11 +172,14 @@ def _aggregate_recovery(evaluable: list[TrialResult]) -> float | None:
 
 
 def _aggregate_repeated_failure(evaluable: list[TrialResult]) -> float | None:
-    """Repeated Failure Rate：evaluable trial 中，存在重复无效动作（max_same_action_repeat≥阈值）的比例。"""
+    """Repeated Failure Rate：evaluable trial 中，存在重复无效动作
+    （max_same_action_repeat≥阈值）的比例。
+    """
     if not evaluable:
         return None
     repeated = sum(
-        1 for t in evaluable
+        1
+        for t in evaluable
         if int(t.metrics.get("max_same_action_repeat", 0) or 0) >= SAME_ACTION_REPEAT_THRESHOLD
     )
     return round(repeated / len(evaluable), 2)

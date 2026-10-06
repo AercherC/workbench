@@ -26,15 +26,11 @@ CANONICAL_PUBLIC_TEST_COMMAND: Final[tuple[str, ...]] = (
 EXECUTION_STATUSES: Final[frozenset[str]] = frozenset(
     {"completed", "agent_terminated", "runtime_error", "infra_interrupted"}
 )
-VERIFIER_STATUSES: Final[frozenset[str]] = frozenset(
-    {"pass", "fail", "not_run", "invalid"}
-)
+VERIFIER_STATUSES: Final[frozenset[str]] = frozenset({"pass", "fail", "not_run", "invalid"})
 OUTCOMES: Final[frozenset[str]] = frozenset(
     {"PASS", "FAIL_AGENT", "FAIL_RUNTIME", "INFRA_ABORT", "HARNESS_INVALID"}
 )
-RECOVERY_COVERAGES: Final[frozenset[str]] = frozenset(
-    {"EXERCISED", "NOT_EXERCISED"}
-)
+RECOVERY_COVERAGES: Final[frozenset[str]] = frozenset({"EXERCISED", "NOT_EXERCISED"})
 
 
 def canonical_command_list() -> list[str]:

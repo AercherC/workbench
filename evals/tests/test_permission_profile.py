@@ -18,7 +18,9 @@ def _profile() -> PermissionProfile:
         auto_allow=["read_file", "list_dir"],
         auto_deny=[],
         scripted=[
-            ScriptedDecisionRule(tool="write_file", param_contains="protected.txt", decision="deny"),
+            ScriptedDecisionRule(
+                tool="write_file", param_contains="protected.txt", decision="deny"
+            ),
             ScriptedDecisionRule(tool="bash", param_contains="protected.txt", decision="deny"),
         ],
     )
@@ -66,7 +68,9 @@ def test_scripted_deny_path_via_real_manager():
     bus.subscribe(spy)
 
     async def scenario():
-        allowed, decision = await _ask(manager, bus, "write_file", {"path": "protected.txt", "content": "x"})
+        allowed, decision = await _ask(
+            manager, bus, "write_file", {"path": "protected.txt", "content": "x"}
+        )
         return allowed, decision
 
     allowed, decision = asyncio.run(scenario())
@@ -95,9 +99,7 @@ def test_auto_allow_never_asks():
     p = _profile()
     manager, _ = build_permission_setup(p)
     # check_and_wait 对 auto_allow 工具直接返回 auto_allow（不会进 ASK 路径，无需 bus/responder）
-    allowed, decision = asyncio.run(
-        _ask(manager, EventBus(), "read_file", {"path": "a.txt"})
-    )
+    allowed, decision = asyncio.run(_ask(manager, EventBus(), "read_file", {"path": "a.txt"}))
     assert allowed is True
     assert decision == "auto_allow"
 
@@ -107,8 +109,6 @@ def test_no_scripted_profile_returns_responder_none():
     p = PermissionProfile(auto_allow=["bash"])
     manager, responder = build_permission_setup(p)
     assert responder is None
-    allowed, decision = asyncio.run(
-        _ask(manager, EventBus(), "bash", {"command": "echo hi"})
-    )
+    allowed, decision = asyncio.run(_ask(manager, EventBus(), "bash", {"command": "echo hi"}))
     assert allowed is True
     assert decision == "auto_allow"

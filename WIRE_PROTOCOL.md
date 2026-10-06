@@ -1842,11 +1842,13 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 | `tool_name` | `string` | yes |
 | `elapsed_ms` | `integer` | yes |
 | `output` | `string` | no |
+| `exit_code` | `integer | null` | no |
+| `workspace_changes` | `array | null` | no |
 | `ts` | `string` | yes |
 
 ```json
 {
-  "description": "\u4e00\u4e2a\u5de5\u5177\u6267\u884c\u6210\u529f\u7ed3\u675f\uff0c\u643a\u5e26\u8017\u65f6\u4e0e\u8f93\u51fa\u3002",
+  "description": "\u4e00\u4e2a\u5de5\u5177\u6267\u884c\u6210\u529f\u7ed3\u675f\uff0c\u643a\u5e26\u8017\u65f6\u3001\u8f93\u51fa\u4e0e\u5df2\u89c2\u6d4b workspace \u53d8\u66f4\u3002",
   "properties": {
     "type": {
       "const": "tool.call_finished",
@@ -1874,6 +1876,35 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
       "default": "",
       "title": "Output",
       "type": "string"
+    },
+    "exit_code": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "\u8fdb\u7a0b\u578b\u5de5\u5177\u7684\u539f\u751f\u9000\u51fa\u7801\uff1b\u975e\u8fdb\u7a0b\u5de5\u5177\u4e3a null\u3002",
+      "title": "Exit Code"
+    },
+    "workspace_changes": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "\u672c\u6b21\u8c03\u7528\u671f\u95f4\u53d8\u5316\u7684\u5de5\u4f5c\u533a\u76f8\u5bf9\u8def\u5f84\uff1bnull \u8868\u793a\u65e0\u6cd5\u89c2\u6d4b\u3002",
+      "title": "Workspace Changes"
     },
     "ts": {
       "title": "Ts",
@@ -1905,11 +1936,13 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
 | `elapsed_ms` | `integer` | yes |
 | `attempt` | `integer` | no |
 | `permission_reason` | `string | null` | no |
+| `exit_code` | `integer | null` | no |
+| `workspace_changes` | `array | null` | no |
 | `ts` | `string` | yes |
 
 ```json
 {
-  "description": "\u4e00\u4e2a\u5de5\u5177\u6267\u884c\u5931\u8d25\uff0c\u8bb0\u5f55\u9519\u8bef\u5206\u7c7b\u3001\u4fe1\u606f\u4e0e\u91cd\u8bd5\u6b21\u6570\u3002",
+  "description": "\u4e00\u4e2a\u5de5\u5177\u6267\u884c\u5931\u8d25\uff0c\u8bb0\u5f55\u9519\u8bef\u5206\u7c7b\u3001\u4fe1\u606f\u3001\u91cd\u8bd5\u6b21\u6570\u548c\u90e8\u5206 workspace \u53d8\u66f4\u3002",
   "properties": {
     "type": {
       "const": "tool.call_failed",
@@ -1957,6 +1990,35 @@ Events written to `runs/<run_id>/events.jsonl` and forwarded over IPC to subscri
       ],
       "default": null,
       "title": "Permission Reason"
+    },
+    "exit_code": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "\u8fdb\u7a0b\u578b\u5de5\u5177\u7684\u539f\u751f\u9000\u51fa\u7801\uff1b\u65e0\u8fdb\u7a0b\u9000\u51fa\u7801\u65f6\u4e3a null\u3002",
+      "title": "Exit Code"
+    },
+    "workspace_changes": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "\u5931\u8d25\u524d\u53d8\u5316\u7684\u5de5\u4f5c\u533a\u76f8\u5bf9\u8def\u5f84\uff1bnull \u8868\u793a\u65e0\u6cd5\u89c2\u6d4b\u3002",
+      "title": "Workspace Changes"
     },
     "ts": {
       "title": "Ts",

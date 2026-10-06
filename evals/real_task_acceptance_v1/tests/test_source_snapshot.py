@@ -16,7 +16,7 @@ def _make_fixture(root: Path) -> None:
         "src/kama_claude/core.py": "VALUE = 1\n",
         "evals/real_task_acceptance_v1/runner/run.py": "RUNNER = 1\n",
         "evals/real_task_acceptance_v1/schema.py": "SCHEMA = 1\n",
-        "evals/real_task_acceptance_v1/manifest.json": "{\"version\": 1}\n",
+        "evals/real_task_acceptance_v1/manifest.json": '{"version": 1}\n',
         "pyproject.toml": "[project]\nname = 'fixture'\n",
         "uv.lock": "version = 1\n",
         "WIRE_PROTOCOL.md": "protocol\n",

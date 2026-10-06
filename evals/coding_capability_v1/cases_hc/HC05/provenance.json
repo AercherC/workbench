@@ -1,0 +1,26 @@
+{
+  "case_id": "HC05",
+  "origin_type": "real-history-derived",
+  "source_repo": "pypa/packaging",
+  "source_license": "Apache-2.0 OR BSD-2-Clause",
+  "source_date": "2023-03-23",
+  "base_commit": "cc0c65cb43537491ba468da1ba9b9f49c932d9eb",
+  "base_commit_date": "2023-10-02",
+  "fix_commit": "c52d2b30465ace6d11f54c01b6ea30419a94b5ef",
+  "fix_commit_date": "2023-10-02",
+  "issue_or_pr": [
+    "https://github.com/pypa/packaging/issues/683",
+    "https://github.com/pypa/packaging/pull/712"
+  ],
+  "fixture_hash": "10a2a3e62d37f232c9e40b854a4d3b5eb68699909cca0bae2090cd137400781a",
+  "local_adaptation": "提取上游 src/packaging 到工作区根目录，并保留双许可证文本；省略上游开发依赖和完整测试树，使用本地 pytest 断言 public Version/Specifier API。归档中不含 .git。",
+  "clean_history": {
+    "git_directory_in_fixture": false,
+    "git_directory_in_oracle": false,
+    "future_history_exposed": false,
+    "verification": "Fixture and oracle were assembled from exact source archives with only package source and license material; no .git data was copied."
+  },
+  "controlled_defect": null,
+  "task_rationale": "PEP 440 的 epoch 分隔符、wildcard 前缀和 trailing-zero 规范化相互作用；仅比较字符串或单个版本字段会破坏跨 epoch 的排除行为。issue 给出了精确的不等长组件复现。",
+  "fixture_hash_algorithm": "sha256 over sorted fixture-relative path UTF-8, NUL byte, then file bytes"
+}

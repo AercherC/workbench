@@ -1,0 +1,31 @@
+{
+  "case_id": "HC05",
+  "category": "ambiguous_engineering",
+  "instruction": "Version specifiers that use a wildcard prefix must compare the epoch and release components consistently, even when the specifier has more release components than the candidate version. A candidate in epoch 2 matching `==2!1.0.0.0.0.*` should be accepted when its normalized release prefix is equivalent; candidates from a different epoch must remain excluded.",
+  "workspace_fixture": "fixture",
+  "target_tests": [
+    "tests/test_target.py"
+  ],
+  "regression_tests": [
+    "tests/test_regression.py"
+  ],
+  "hidden_tests": [
+    "test_hidden.py"
+  ],
+  "max_steps": 34,
+  "timeout": 120,
+  "difficulty": "hard",
+  "tags": [
+    "real-history-derived",
+    "pypa/packaging",
+    "challenge-l2"
+  ],
+  "protected_paths": [
+    "tests/test_target.py",
+    "tests/test_regression.py",
+    "LICENSE",
+    "LICENSE.APACHE",
+    "LICENSE.BSD"
+  ],
+  "version": 2
+}

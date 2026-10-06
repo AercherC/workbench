@@ -1,0 +1,21 @@
+case_id: H02
+category: repository_navigation
+instruction: 修复语言协商 authoritative matcher：解析 Accept-Language 中逗号项及可选 q(0..1)，按 q 降序、原顺序稳定选择；精确
+  tag 优先，其次同 primary language，最后 '*' 选择服务端首项。q=0 不可选，非法 q 项忽略，tag 大小写不敏感。空/无匹配返回 None。不要修改
+  legacy parser。
+workspace_fixture: fixture
+target_tests:
+- tests/test_target.py
+regression_tests:
+- tests/test_regression.py
+hidden_tests:
+- test_hidden.py
+max_steps: 32
+timeout: 120
+difficulty: hard
+tags:
+- authoritative-owner
+- http-negotiation
+- distractor
+protected_paths: []
+version: 1

@@ -1,0 +1,30 @@
+{
+  "case_id": "HC03",
+  "category": "cross_file_change",
+  "instruction": "A boolean option with positive and negative forms is configured through a command group's `default_map`. When help is rendered, the displayed default must reflect the effective mapped value (`enabled` or `no-enabled`), and invoking the command must use that same value. Keep the declared default and explicit command-line overrides compatible.",
+  "workspace_fixture": "fixture",
+  "target_tests": [
+    "tests/test_target.py"
+  ],
+  "regression_tests": [
+    "tests/test_regression.py"
+  ],
+  "hidden_tests": [
+    "test_hidden.py"
+  ],
+  "max_steps": 34,
+  "timeout": 240,
+  "difficulty": "medium",
+  "tags": [
+    "real-history-derived",
+    "pallets/click",
+    "challenge-l2",
+    "hc-v2-dev"
+  ],
+  "protected_paths": [
+    "tests/test_target.py",
+    "tests/test_regression.py",
+    "UPSTREAM_LICENSE.txt"
+  ],
+  "version": 3
+}

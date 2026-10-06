@@ -28,6 +28,7 @@ def _daemon_env(
     sessions_root: Path,
     *,
     crash_point: str | None = None,
+    scenario: str | None = None,
 ) -> dict[str, str]:
     env = os.environ.copy()
     env.update(
@@ -48,6 +49,10 @@ def _daemon_env(
         env.pop("KAMA_TEST_CRASH_POINT", None)
     else:
         env["KAMA_TEST_CRASH_POINT"] = crash_point
+    if scenario is None:
+        env.pop("KAMA_TEST_RECOVERY_SCENARIO", None)
+    else:
+        env["KAMA_TEST_RECOVERY_SCENARIO"] = scenario
     return env
 
 
@@ -57,11 +62,17 @@ async def _start_daemon(
     sessions_root: Path,
     *,
     crash_point: str | None = None,
+    scenario: str | None = None,
 ) -> subprocess.Popen[bytes]:
     proc = subprocess.Popen(
         [sys.executable, "-m", "kama_claude.core"],
         cwd=_REPO_ROOT,
-        env=_daemon_env(port, sessions_root, crash_point=crash_point),
+        env=_daemon_env(
+            port,
+            sessions_root,
+            crash_point=crash_point,
+            scenario=scenario,
+        ),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

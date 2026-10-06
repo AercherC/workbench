@@ -33,21 +33,42 @@ def _base_events() -> list[dict[str, Any]]:
     return [
         _ev("run.started", goal="g"),
         _ev("step.started", step=1),
-        _ev("tool.call_started", tool_use_id="u1", tool_name="write_file",
-            params={"path": "a"}),
-        _ev("tool.call_failed", tool_use_id="u1", tool_name="write_file",
-            error_class="schema_error", error_message="bad", elapsed_ms=1),
-        _ev("tool.call_failed", tool_use_id="u1", tool_name="write_file",
-            error_class="schema_error", error_message="bad", elapsed_ms=2),
+        _ev("tool.call_started", tool_use_id="u1", tool_name="write_file", params={"path": "a"}),
+        _ev(
+            "tool.call_failed",
+            tool_use_id="u1",
+            tool_name="write_file",
+            error_class="schema_error",
+            error_message="bad",
+            elapsed_ms=1,
+        ),
+        _ev(
+            "tool.call_failed",
+            tool_use_id="u1",
+            tool_name="write_file",
+            error_class="schema_error",
+            error_message="bad",
+            elapsed_ms=2,
+        ),
         _ev("step.started", step=2),
-        _ev("tool.call_started", tool_use_id="u2", tool_name="write_file",
-            params={"path": "a"}),
-        _ev("tool.call_finished", tool_use_id="u2", tool_name="write_file",
-            elapsed_ms=3, output="ok"),
-        _ev("tool.call_started", tool_use_id="u3", tool_name="bash",
-            params={"command": "pytest -q"}),
-        _ev("tool.call_finished", tool_use_id="u3", tool_name="bash",
-            elapsed_ms=4, output="1 passed"),
+        _ev("tool.call_started", tool_use_id="u2", tool_name="write_file", params={"path": "a"}),
+        _ev(
+            "tool.call_finished",
+            tool_use_id="u2",
+            tool_name="write_file",
+            elapsed_ms=3,
+            output="ok",
+        ),
+        _ev(
+            "tool.call_started", tool_use_id="u3", tool_name="bash", params={"command": "pytest -q"}
+        ),
+        _ev(
+            "tool.call_finished",
+            tool_use_id="u3",
+            tool_name="bash",
+            elapsed_ms=4,
+            output="1 passed",
+        ),
         _ev("run.finished", status="success", reason=None, steps=2),
     ]
 
@@ -56,14 +77,14 @@ def _snapshot(**overrides: Any) -> dict[str, Any]:
     snap: dict[str, Any] = {
         "strict_failure_streak": 0,
         "max_strict_failure_streak": 1,
-        "max_same_tool_failure_streak": 1,     # u1 两次失败事件同 tool_use_id → 折叠为 1 次调用
+        "max_same_tool_failure_streak": 1,  # u1 两次失败事件同 tool_use_id → 折叠为 1 次调用
         "total_failures": 1,
         "signatures": [{"tool": "write_file", "error_class": "schema_error", "count": 1}],
         "signature_window": 50,
         "dirty": True,
-        "verified_since_mutation": True,       # 最后一次成功写之后有 pytest 成功
+        "verified_since_mutation": True,  # 最后一次成功写之后有 pytest 成功
         "structured_mutations": 1,
-        "structured_mutation_attempts": 2,     # u1 + u2 两次写尝试
+        "structured_mutation_attempts": 2,  # u1 + u2 两次写尝试
         "verified_after_structured_mutation": True,
         "verification_events": 1,
         "finish_notified": True,

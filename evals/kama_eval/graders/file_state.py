@@ -8,11 +8,9 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from evals.kama_eval.environment.base import TrialEnvironment
 from evals.kama_eval.graders.base import Grader, GradingContext
-from evals.kama_eval.schema import AgentRunArtifact
+from evals.kama_eval.schema import AgentRunArtifact, GraderResult
 
 
 class FileStateGrader(Grader):
@@ -24,7 +22,9 @@ class FileStateGrader(Grader):
     - absent: 文件必须不存在（用于"被拒绝的操作不得产生文件"的负向断言，如权限拒绝轨迹）
     """
 
-    def grade(self, artifact: AgentRunArtifact, env: TrialEnvironment, ctx: GradingContext) -> GraderResult:
+    def grade(
+        self, artifact: AgentRunArtifact, env: TrialEnvironment, ctx: GradingContext
+    ) -> GraderResult:
         cfg = self.spec.config
         rel = cfg.get("path")
         if not rel:

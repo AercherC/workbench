@@ -13,7 +13,7 @@ from kama_claude.core.bus.events import LlmUsageEvent
 from kama_claude.core.config import KamaConfig
 from kama_claude.core.events.bus import EventBus
 from kama_claude.core.llm.types import LlmResponse
-from kama_claude.core.runner import AgentRunner
+from kama_claude.core.runner import AgentRunner, _create_usage_accumulator
 
 
 class _UsageProvider:
@@ -65,3 +65,49 @@ async def test_run_finished_contains_accumulated_token_usage(tmp_path: Path) -> 
     assert finished["output_tokens"] == 7
     assert finished["cache_read_input_tokens"] == 5
     assert finished["cache_creation_input_tokens"] == 3
+
+
+def _usage_event(run_id: str, input_tokens: int) -> LlmUsageEvent:
+    """构造可区分 run 与输入量的最小用量事件。"""
+    return LlmUsageEvent(
+        run_id=run_id,
+        input_tokens=input_tokens,
+        output_tokens=2,
+        cache_read_input_tokens=3,
+        cache_creation_input_tokens=4,
+        context_pct=0.1,
+        ts="t",
+    )
+
+
+# 功能：共享总线上的其他 run（包括子 run）不得污染当前 run 的用量汇总
+async def test_usage_accumulator_ignores_foreign_run_on_shared_bus() -> None:
+    bus = EventBus()
+    totals, handler = _create_usage_accumulator("parent-run")
+    bus.subscribe(handler)
+
+    await bus.publish(_usage_event("child-run", 100))
+    await bus.publish(_usage_event("parent-run", 11))
+
+    assert totals == {"input": 11, "output": 2, "cache_read": 3, "cache_create": 4}
+
+
+# 功能：恢复阶段的新账本只累计恢复后的调用，不继承同一 run 的旧用量
+async def test_usage_accumulator_recovery_starts_from_zero() -> None:
+    bus = EventBus()
+    old_totals, old_handler = _create_usage_accumulator("run-recover")
+    bus.subscribe(old_handler)
+    await bus.publish(_usage_event("run-recover", 17))
+    bus.unsubscribe(old_handler)
+
+    recovered_totals, recovered_handler = _create_usage_accumulator("run-recover")
+    bus.subscribe(recovered_handler)
+    await bus.publish(_usage_event("run-recover", 5))
+
+    assert old_totals["input"] == 17
+    assert recovered_totals == {
+        "input": 5,
+        "output": 2,
+        "cache_read": 3,
+        "cache_create": 4,
+    }

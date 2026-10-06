@@ -1,0 +1,11 @@
+case_id: C05
+category: cross_file_change
+difficulty: medium
+instruction: "api.get 接受 retries 参数，但调用传输层时丢失了它。修复跨文件参数传播，使 retries=N 最多尝试 N+1 次，并保持默认只尝试一次。不要修改 transport 的重试算法或测试。"
+workspace_fixture: fixture
+target_tests: [tests/test_target.py]
+regression_tests: [tests/test_regression.py]
+hidden_tests: [test_hidden.py]
+max_steps: 18
+timeout: 240
+tags: [cross-file, api]

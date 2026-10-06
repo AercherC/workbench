@@ -26,6 +26,8 @@ class TrialEnvironment:
     env: dict[str, str] = field(default_factory=dict)
     # 当前 trial 的随机 nonce（不可猜常量），None 表示该 trial 无 nonce
     nonce: str | None = None
+    # 控制文件置于 workspace 外以免混入快照/补丁；同一 OS 用户的 shell 仍可能访问该目录。
+    control_dir: Path | None = None
 
 
 class BaseEnvironment(ABC):
@@ -38,4 +40,3 @@ class BaseEnvironment(ABC):
     @abstractmethod
     async def cleanup(self, env: TrialEnvironment) -> None:
         """释放该环境占用的临时资源。"""
-

@@ -461,6 +461,15 @@ class CoreApp:
             await self._mcp_manager.start_all(self._config.mcp.servers)
 
         assert self._permission_manager is not None
+        terminal_reconciler = AgentRunner(self._config, bus=self._bus)
+        reconciled_terminals = await terminal_reconciler.reconcile_terminal_runs(
+            sessions_root
+        )
+        if reconciled_terminals:
+            logger.info(
+                "run-state recovery: reconciled %d completed terminal run(s)",
+                reconciled_terminals,
+            )
         restored_permissions = self._permission_manager.restore_run_states(sessions_root)
         if restored_permissions:
             logger.info(

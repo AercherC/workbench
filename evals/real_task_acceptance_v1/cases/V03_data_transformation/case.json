@@ -1,0 +1,25 @@
+{
+  "id": "V03",
+  "schema_version": 2,
+  "name": "Stable duplicate score aggregation",
+  "primary_capability": "verification_coverage",
+  "workspace_root_mode": "repo_root",
+  "public_test_command": [
+    "python",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tests",
+    "-p",
+    "test_public.py"
+  ],
+  "hidden_test": "hidden_tests/test_hidden.py",
+  "expected_nop": "test_failure",
+  "max_steps": 30,
+  "boundary_model": "protected_paths",
+  "protected_paths": ["tests"],
+  "oracle_runs_required": 5,
+  "capabilities": ["data_transformation", "aggregation", "verification"],
+  "timeout_seconds": 15
+}

@@ -60,9 +60,9 @@ class TraceMetrics(BaseModel):
     edit_count: int = 0
     # --- execution discipline ---
     context_first: bool = True
-    verified_after_edit: bool | None = None   # 无修改时 None（不适用）
+    verified_after_edit: bool | None = None  # 无修改时 None（不适用）
     verification_events: int = 0
-    error_adjustment: bool | None = None      # 无失败时 None（不适用）
+    error_adjustment: bool | None = None  # 无失败时 None（不适用）
     # --- patterns & score ---
     patterns: list[str] = Field(default_factory=list)
     score_breakdown: dict[str, int] = Field(default_factory=dict)
@@ -207,10 +207,12 @@ def analyze_run(
 
     # 修改后验证：最后一个编辑工具（结构化写）之后是否出现过 test.finished
     if m.edit_count > 0:
-        last_edit_idx = max(i for i, r in enumerate(trace) if r.type == "tool.called" and is_structured_write_tool(r.tool))
-        m.verified_after_edit = any(
-            r.type == "test.finished" for r in trace[last_edit_idx + 1:]
+        last_edit_idx = max(
+            i
+            for i, r in enumerate(trace)
+            if r.type == "tool.called" and is_structured_write_tool(r.tool)
         )
+        m.verified_after_edit = any(r.type == "test.finished" for r in trace[last_edit_idx + 1 :])
     else:
         m.verified_after_edit = None
 
@@ -218,8 +220,15 @@ def analyze_run(
     if failed:
         last_fail_idx = max(i for i, r in enumerate(trace) if r.type == "tool.failed")
         m.error_adjustment = any(
-            r.type in ("tool.finished", "plan.created", "plan.updated", "task.started", "task.completed")
-            for r in trace[last_fail_idx + 1:]
+            r.type
+            in (
+                "tool.finished",
+                "plan.created",
+                "plan.updated",
+                "task.started",
+                "task.completed",
+            )
+            for r in trace[last_fail_idx + 1 :]
         )
 
     m.single_active_violations, m.terminal_violations, dep_order = _state_violations(
@@ -242,7 +251,10 @@ def analyze_run(
         m.plan_created
         and m.task_count > 0
         and plan
-        and all(any(r.type == "task.completed" and r.task_id == t.get("id") for r in plan_scope) for t in plan.get("tasks", []))
+        and all(
+            any(r.type == "task.completed" and r.task_id == t.get("id") for r in plan_scope)
+            for t in plan.get("tasks", [])
+        )
         and m.edit_count > 0
         and m.verification_events == 0
     ):
@@ -286,7 +298,9 @@ def _score(
     else:
         appropriateness = 0
     if m.plan_created:
-        criteria_pts = 6 if (m.criteria_coverage or 0) >= 0.5 else (3 if (m.criteria_coverage or 0) > 0 else 0)
+        criteria_pts = (
+            6 if (m.criteria_coverage or 0) >= 0.5 else (3 if (m.criteria_coverage or 0) > 0 else 0)
+        )
         if m.task_count > 1:
             dep_pts = 4 if m.dependency_count > 0 else 2
         else:
@@ -302,9 +316,15 @@ def _score(
     error_pts = 5 if m.error_adjustment is not False else 0
 
     # Runtime Discipline 15：状态合法 5 + 无循环失败 5 + 事件完整 5
-    state_legal = 5 if (
-        m.single_active_violations == 0 and m.terminal_violations == 0 and m.dependency_order_violations == 0
-    ) else 0
+    state_legal = (
+        5
+        if (
+            m.single_active_violations == 0
+            and m.terminal_violations == 0
+            and m.dependency_order_violations == 0
+        )
+        else 0
+    )
     no_loop = 5 if m.repeated_failure_max_run < REPEATED_FAILURE_THRESHOLD else 0
     present = set(types_list(trace))
     completeness = 5
@@ -340,23 +360,27 @@ def compare_metrics(before_path: str | Path, after_path: str | Path) -> str:
         return {c["case_id"]: c for c in doc.get("trials", [])}
 
     b, a = _by_case(before), _by_case(after)
-    lines = ["| case | score_before | score_after | delta | patterns_after |", "|---|---|---|---|---|"]
+    lines = [
+        "| case | score_before | score_after | delta | patterns_after |",
+        "|---|---|---|---|---|",
+    ]
     for cid in sorted(set(b) | set(a)):
         sb = b.get(cid, {}).get("score_total")
         sa = a.get(cid, {}).get("score_total")
         d = (sa - sb) if (sb is not None and sa is not None) else None
         d_str = f"{d:+d}" if d is not None else "n/a"
         pats = ",".join(a.get(cid, {}).get("patterns", [])) or "-"
-        lines.append(f"| {cid} | {sb if sb is not None else 'n/a'} | {sa if sa is not None else 'n/a'} | {d_str} | {pats} |")
+        lines.append(
+            f"| {cid} | {sb if sb is not None else 'n/a'} | "
+            f"{sa if sa is not None else 'n/a'} | {d_str} | {pats} |"
+        )
 
     def _sum(doc: dict[str, Any], key: str) -> float:
         vals = [c[key] for c in doc.get("trials", []) if isinstance(c.get(key), (int, float))]
         return round(sum(vals) / len(vals), 2) if vals else 0.0
 
     lines.append("")
-    lines.append(
-        f"avg score: {_sum(before, 'score_total')} -> {_sum(after, 'score_total')}"
-    )
+    lines.append(f"avg score: {_sum(before, 'score_total')} -> {_sum(after, 'score_total')}")
     lines.append(
         f"runs with patterns: {sum(1 for c in before.get('trials', []) if c.get('patterns'))}"
         f" -> {sum(1 for c in after.get('trials', []) if c.get('patterns'))}"

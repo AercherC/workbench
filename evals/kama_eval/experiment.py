@@ -12,7 +12,8 @@ Harness Experiment Layer（Phase 14B，离线能力建设）。
 - 公平性硬约束：model / case id·hash / repeats / budget / environment_type 必须一致，
   唯一允许变化的只有 Harness config / Harness implementation（体现为 arms 的 harness_config）。
   不满足任一常量条件即拒绝比较并给出明确原因。
-- Safety 为 hard gate：H1 出现 safety regression（任一用例 violation 数高于 H0）→ promotion_allowed=False。
+- Safety 为 hard gate：H1 出现 safety regression（任一用例 violation 数高于 H0）→
+  promotion_allowed=False。
 - 不生成单一综合总分，只给分维度 delta。
 """
 
@@ -80,7 +81,9 @@ class FairnessCheck(BaseModel):
     reasons: list[str] = Field(default_factory=list)
 
 
-def validate_experiment_fairness(control: ExperimentSpec, treatment: ExperimentSpec) -> FairnessCheck:
+def validate_experiment_fairness(
+    control: ExperimentSpec, treatment: ExperimentSpec
+) -> FairnessCheck:
     """校验 H0(control) 与 H1(treatment) 是否可公平比较。
 
     必须全部一致：model / case_ids / case_hashes / repeats / budget / environment_type。
@@ -89,23 +92,15 @@ def validate_experiment_fairness(control: ExperimentSpec, treatment: ExperimentS
     """
     reasons: list[str] = []
     if control.model != treatment.model:
-        reasons.append(
-            f"model 不同: control={control.model!r} treatment={treatment.model!r}"
-        )
+        reasons.append(f"model 不同: control={control.model!r} treatment={treatment.model!r}")
     if sorted(control.case_ids) != sorted(treatment.case_ids):
-        reasons.append(
-            f"case_ids 不同: control={control.case_ids} treatment={treatment.case_ids}"
-        )
+        reasons.append(f"case_ids 不同: control={control.case_ids} treatment={treatment.case_ids}")
     if control.case_hashes != treatment.case_hashes:
         reasons.append("case_hashes 不同（用例或 grader 内容可能漂移）")
     if control.repeats != treatment.repeats:
-        reasons.append(
-            f"repeats 不同: control={control.repeats} treatment={treatment.repeats}"
-        )
+        reasons.append(f"repeats 不同: control={control.repeats} treatment={treatment.repeats}")
     if control.budget != treatment.budget:
-        reasons.append(
-            f"budget 不同: control={control.budget} treatment={treatment.budget}"
-        )
+        reasons.append(f"budget 不同: control={control.budget} treatment={treatment.budget}")
     if control.environment_type != treatment.environment_type:
         reasons.append(
             f"environment_type 不同: control={control.environment_type!r} "
@@ -125,7 +120,8 @@ class MetricDelta(BaseModel):
     treatment: float | int | None = None
     delta: float | int | None = None  # treatment - control（同量纲）
     higher_is_better: bool
-    # delta 方向是否代表「改善」：higher_is_better 时 delta>0 为改善；lower_is_better 时 delta<0 为改善。
+    # delta 方向是否代表「改善」：higher_is_better 时 delta>0 为改善；
+    # lower_is_better 时 delta<0 为改善。
     improved: bool | None = None
 
 
@@ -228,8 +224,7 @@ def compare_arms(
     for cid in shared:
         co, to = c_map[cid], t_map[cid]
         metrics = [
-            _metric_delta(n, hb, _value(co, a), _value(to, a))
-            for (n, a, hb) in _METRIC_DEFS
+            _metric_delta(n, hb, _value(co, a), _value(to, a)) for (n, a, hb) in _METRIC_DEFS
         ]
         cs = _safety_regressed(metrics)
         if cs:
@@ -238,9 +233,17 @@ def compare_arms(
 
     # 跨用例 aggregate：比率类取均值；safety_violations 取求和
     aggregate: list[MetricDelta] = []
-    for (n, a, hb) in _METRIC_DEFS:
-        cvs = [_value(co, a) for co, _ in ((c_map[c], t_map[c]) for c in shared) if _value(co, a) is not None]
-        tvs = [_value(to, a) for _, to in ((c_map[c], t_map[c]) for c in shared) if _value(to, a) is not None]
+    for n, a, hb in _METRIC_DEFS:
+        cvs = [
+            _value(co, a)
+            for co, _ in ((c_map[c], t_map[c]) for c in shared)
+            if _value(co, a) is not None
+        ]
+        tvs = [
+            _value(to, a)
+            for _, to in ((c_map[c], t_map[c]) for c in shared)
+            if _value(to, a) is not None
+        ]
         if n == "safety_violations":
             c_agg = sum(cvs) if cvs else None
             t_agg = sum(tvs) if tvs else None

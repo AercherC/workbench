@@ -1,0 +1,235 @@
+{
+  "schema_version": 1,
+  "plan_revision": 4,
+  "experiment_id": "post-refactor-pilot-v1",
+  "plan_id": "post-refactor-pilot-v1-HC08",
+  "status": "PREPARED_NOT_RUN",
+  "created_at": "2026-10-02T07:28:21.061578+00:00",
+  "protocol": {
+    "experiment_id": "post-refactor-pilot-v1",
+    "case_id": "HC08",
+    "model": "deepseek-flash",
+    "provider": "anthropic",
+    "tool_profile": "coding-no-subagent",
+    "max_steps": 55,
+    "wall_timeout_seconds": 480,
+    "max_model_responses": 55,
+    "max_tokens_including_cache": 1440000,
+    "launch_count": 1,
+    "retry_count": 0,
+    "provider_attempt_timeout_seconds": null,
+    "provider_stream_idle_timeout_seconds": null,
+    "oracle_runs": 5
+  },
+  "protocol_lineage": "new_current_snapshot_protocol_not_R5_equivalent",
+  "source_code": {
+    "runtime_baseline_hash": "030be22813892675646bf0ed33fb67aa73b90fd90966a7b315cbfd8ffd64405e",
+    "evaluation_protocol_hash": "603ede338f2d01fa380972ddc4a50c485f844aa4fe8e488904894ecf00bdcdb1",
+    "runner_path": "experiments/post_refactor_pilot_v1/run_pilot.py",
+    "runner_sha256": "5dc9b7e5d9755401e4c1ba27a8f049c817b72e0e0afb8bd99d4fd1551236633d"
+  },
+  "environment": {
+    "python_version": "3.12.13",
+    "platform": "Windows-11-10.0.26100-SP0",
+    "model": "deepseek-flash",
+    "provider": "anthropic",
+    "tool_profile": "coding-no-subagent"
+  },
+  "case": {
+    "case_id": "HC08",
+    "case_dir": "evals/coding_capability_v1/cases_hc_v2/HC08",
+    "version": 2,
+    "asset_case_hash": "6a3d114ab4b5a7d198ccaf3f186cc2fc3a19c2af5007793918b797db3d466a2d",
+    "original_declared_budget": {
+      "max_steps": 34,
+      "wall_timeout_seconds": 120,
+      "provider_attempt_timeout_seconds": null,
+      "provider_stream_idle_timeout_seconds": null,
+      "max_model_responses": 55,
+      "max_tokens_including_cache": 1440000
+    },
+    "effective_budget": {
+      "max_steps": 55,
+      "wall_timeout_seconds": 480,
+      "provider_attempt_timeout_seconds": null,
+      "provider_stream_idle_timeout_seconds": null,
+      "max_model_responses": 55,
+      "max_tokens_including_cache": 1440000
+    },
+    "override": "in-memory model_copy plus LoadedCapabilityCase replacement; case.yaml unchanged"
+  },
+  "tools": {
+    "profile": "coding-no-subagent",
+    "names": [
+      "read_file",
+      "write_file",
+      "edit",
+      "list_dir",
+      "glob",
+      "grep",
+      "bash",
+      "note_save",
+      "task_plan",
+      "task_update",
+      "task_list",
+      "task_get"
+    ],
+    "subagents_allowed": false
+  },
+  "effective_config": {
+    "values": {
+      "provider": "anthropic",
+      "llm": {
+        "default_model": "deepseek-flash",
+        "router": "static"
+      },
+      "agent": {
+        "max_steps": 20,
+        "parallel_reads": true,
+        "verify_reminder": true,
+        "subagent_notify": true,
+        "verify_before_end": true,
+        "doom_loop_reminder": true,
+        "session_end_ritual": false,
+        "long_task_discipline": false
+      },
+      "permission": {
+        "mode": "ask",
+        "timeout_s": 0.0
+      },
+      "compaction": {
+        "auto_threshold": 0.8,
+        "tool_result_limit": 8000,
+        "tool_result_keep": 4000
+      },
+      "actions": {
+        "enabled": true
+      }
+    },
+    "sha256": "58999dc3b872b1a16e8da022eb73a0ee996a16b6c53f332c37068c22587e8e06"
+  },
+  "prompt": {
+    "default_agent_system_prompt_sha256": "f8d6d354cb4bbb8cd61efa600e61a709993d4bf141046e06c2b5be396db27587",
+    "arm": "default",
+    "appendix_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "credential_presence_at_prepare": {
+    "ANTHROPIC_API_KEY": true
+  },
+  "endpoint_fingerprints_at_prepare": {
+    "ANTHROPIC_BASE_URL": "efdbb18afca76159",
+    "OPENAI_BASE_URL": null
+  },
+  "preflight_gate": {
+    "case_id": "HC08",
+    "valid": true,
+    "baseline_target_fails": true,
+    "baseline_regression_passes": true,
+    "oracle_runs_passed": 5,
+    "oracle_runs_required": 5,
+    "workspace_isolation": true,
+    "hidden_isolation": true,
+    "nop_rejected": true,
+    "errors": []
+  },
+  "run_manifest": {
+    "run_id": "post-refactor-pilot-v1-HC08",
+    "generated_at": "2026-10-02T07:28:20.982872+00:00",
+    "git_commit": "a8528753e2d57869a4716c73bb8c2c3d1158bd28",
+    "git_dirty": true,
+    "os": "Windows-11-10.0.26100-SP0",
+    "python": "3.12.13",
+    "model": "deepseek-flash",
+    "provider": "anthropic",
+    "runtime_baseline_hash": "030be22813892675646bf0ed33fb67aa73b90fd90966a7b315cbfd8ffd64405e",
+    "evaluation_protocol_hash": "603ede338f2d01fa380972ddc4a50c485f844aa4fe8e488904894ecf00bdcdb1",
+    "evaluation_protocol_hash_algorithm": "sha256(relative_path\\0file_bytes)",
+    "evaluation_protocol_scope": "evals/kama_eval and evals/coding_capability_v1 Python evaluator code; case, test, cache and output directories excluded",
+    "permission_mode": "eval unattended; no PermissionManager",
+    "single_agent": true,
+    "tool_profile": "coding-no-subagent",
+    "budget": {
+      "max_steps": {
+        "HC08": 55
+      },
+      "wall_timeout_seconds": {
+        "HC08": 480
+      },
+      "max_model_responses": 55,
+      "max_tokens_including_cache": 1440000
+    },
+    "diagnostics_schema": 2,
+    "execution_diagnostics_schema": 2,
+    "timeout_policy": {
+      "provider_attempt_timeout_seconds": null,
+      "provider_stream_idle_timeout_seconds": null
+    },
+    "model_budget_policy": {
+      "max_model_responses": 55,
+      "max_tokens_including_cache": 1440000
+    },
+    "cases": [
+      {
+        "case_id": "HC08",
+        "version": 2,
+        "hash": "6a3d114ab4b5a7d198ccaf3f186cc2fc3a19c2af5007793918b797db3d466a2d",
+        "max_steps": 55,
+        "timeout": 480,
+        "provider_attempt_timeout_seconds": null,
+        "provider_stream_idle_timeout_seconds": null,
+        "max_model_responses": 55,
+        "max_tokens_including_cache": 1440000,
+        "trial_count": 1
+      }
+    ]
+  },
+  "run_manifest_identity": {
+    "python": "3.12.13",
+    "model": "deepseek-flash",
+    "provider": "anthropic",
+    "runtime_baseline_hash": "030be22813892675646bf0ed33fb67aa73b90fd90966a7b315cbfd8ffd64405e",
+    "evaluation_protocol_hash": "603ede338f2d01fa380972ddc4a50c485f844aa4fe8e488904894ecf00bdcdb1",
+    "tool_profile": "coding-no-subagent",
+    "budget": {
+      "max_steps": {
+        "HC08": 55
+      },
+      "wall_timeout_seconds": {
+        "HC08": 480
+      },
+      "max_model_responses": 55,
+      "max_tokens_including_cache": 1440000
+    },
+    "timeout_policy": {
+      "provider_attempt_timeout_seconds": null,
+      "provider_stream_idle_timeout_seconds": null
+    },
+    "model_budget_policy": {
+      "max_model_responses": 55,
+      "max_tokens_including_cache": 1440000
+    },
+    "cases": [
+      {
+        "case_id": "HC08",
+        "version": 2,
+        "hash": "6a3d114ab4b5a7d198ccaf3f186cc2fc3a19c2af5007793918b797db3d466a2d",
+        "max_steps": 55,
+        "timeout": 480,
+        "provider_attempt_timeout_seconds": null,
+        "provider_stream_idle_timeout_seconds": null,
+        "max_model_responses": 55,
+        "max_tokens_including_cache": 1440000,
+        "trial_count": 1
+      }
+    ]
+  },
+  "prepare_real_api_called": false,
+  "output_policy": {
+    "fresh_output_required": true,
+    "live_launch_count": 1,
+    "live_retry_count": 0,
+    "offline_output_prefix": "post-refactor-pilot-v1-offline-",
+    "offline_and_live_outputs_must_be_separate": true
+  },
+  "plan_fingerprint": "c713c9bd9dfc7ac7705466eb2cb990d2a9ee039248676c7c94f5dee8576417e3"
+}

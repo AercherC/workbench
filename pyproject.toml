@@ -45,6 +45,16 @@ dev = [
 src = ["src"]            # 分析路径，便于识别第一方代码
 line-length = 100        # 行长上限
 target-version = "py312" # 语法/规则按 Python 3.12
+# benchmark case 是评测真值与工作区种子，排除其内部代码以保持 payload 不变
+extend-exclude = [
+    "evals/kama_eval/cases/**",
+    "evals/real_task_acceptance_v1/cases/**",
+    "evals/coding_capability_v1/cases/**",
+    "evals/coding_capability_v1/challenge_cases/**",
+    "evals/coding_capability_v1/cases_hc/**",
+    "evals/coding_capability_v1/cases_hc_v2/**",
+    "evals/coding_capability_v1/cases_hc_v2_dev/**",
+]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"] # pycodestyle 错误、Pyflakes、isort、pyupgrade
@@ -53,6 +63,8 @@ ignore = []
 [tool.ruff.lint.per-file-ignores]
 "tests/**/*.py" = ["E501"]   # 测试文件的中文注释允许超过行宽限制
 "scripts/**/*.py" = ["E501"] # 脚本文件的文档字符串允许超过行宽限制
+"evals/tests/**/*.py" = ["E501"]
+"evals/real_task_acceptance_v1/tests/**/*.py" = ["E501"]
 
 # ---- Mypy：严格类型检查 ----
 [tool.mypy]

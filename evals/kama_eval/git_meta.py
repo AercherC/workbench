@@ -30,7 +30,9 @@ def git_info(root: Path) -> dict[str, Any]:
         try:
             return subprocess.run(
                 ["git", "-C", str(root), *args],
-                capture_output=True, text=True, timeout=5,
+                capture_output=True,
+                text=True,
+                timeout=5,
             )
         except (OSError, subprocess.SubprocessError):
             return None

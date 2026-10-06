@@ -1,0 +1,20 @@
+case_id: H10
+category: long_horizon
+instruction: 实现账户事件投影。每个 account 的 revision 必须从 1 连续递增；重复 event_id 要幂等忽略；deposit/withdraw
+  更新余额且禁止透支，未知 kind 拒绝。投影多个账户时各自 revision 独立，任何非法事件必须使整个 batch 原子失败。
+workspace_fixture: fixture
+target_tests:
+- tests/test_target.py
+regression_tests:
+- tests/test_regression.py
+hidden_tests:
+- test_hidden.py
+max_steps: 34
+timeout: 120
+difficulty: hard
+tags:
+- planning
+- event-sourcing
+- atomicity
+protected_paths: []
+version: 1

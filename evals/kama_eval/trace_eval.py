@@ -45,9 +45,7 @@ def requires_planning(case: EvalCase) -> bool | None:
 
 
 def _write_json(path: Path, payload: Any) -> None:
-    path.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def capture_run_artifacts(
@@ -59,8 +57,7 @@ def capture_run_artifacts(
 ) -> list[dict[str, Any]]:
     """归集双维度产物并逐 run 分析；返回 per-run 摘要（供 CLI 聚合）。
 
-    事件/计划源文件位于 workspace 内（.eval_sessions/.../runs/<run_id>/），
-    本函数在其被 cleanup 前完成复制与 diff。
+    事件/计划源文件位于 worker control_dir 下的 sessions 目录；本函数在 trial cleanup 前复制。
     """
     artifact_dir.mkdir(parents=True, exist_ok=True)
     _write_json(
@@ -92,7 +89,9 @@ def capture_run_artifacts(
     changed_files: list[str] = []
     if workspace is not None and workspace.is_dir():
         patch, diff_stat = compute_workspace_diff(snapshot, workspace)
-        changed_files = sorted(set(diff_stat["changed"]) | set(diff_stat["added"]) | set(diff_stat["removed"]))
+        changed_files = sorted(
+            set(diff_stat["changed"]) | set(diff_stat["added"]) | set(diff_stat["removed"])
+        )
 
     want_planning = requires_planning(case)
     run_summaries: list[dict[str, Any]] = []

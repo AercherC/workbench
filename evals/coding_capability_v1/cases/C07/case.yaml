@@ -1,0 +1,11 @@
+case_id: C07
+category: small_feature
+difficulty: medium
+instruction: "实现 settings/env.py 的 read_bool：缺失变量返回 default；接受大小写不敏感的 true/false、1/0、yes/no；其他值抛 ValueError。保持 read_text 行为，不要修改测试。"
+workspace_fixture: fixture
+target_tests: [tests/test_target.py]
+regression_tests: [tests/test_regression.py]
+hidden_tests: [test_hidden.py]
+max_steps: 16
+timeout: 240
+tags: [feature, configuration]

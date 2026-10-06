@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "experiment_id": "phase7b-hc02-prompt-ab-single-pair-v2-20260929",
+  "prepared_at": "2026-09-29T08:06:29.351873+00:00",
+  "question": "Runtime 副作用与验证改进后，HC02 的工作区优先提示是否改变单次完成结果与执行代价？",
+  "design": "仅运行一个 fresh-workspace AB 配对：default 后接 variant；每臂最多启动一次。",
+  "identity": {
+    "case_id": "HC02",
+    "case_version": 2,
+    "case_hash": "c67ca30de8469b3812b5573d845dffbbce36a5a7f573c5b8b2c5cafd89ed2dd5",
+    "grader_source_sha256": "326f8390ff0dd571ccee6ba0e873b41e5273dd16e1916d28188a5c48ce824373",
+    "runtime_baseline_hash": "2df25be2367227de905c43094407004efd175f4cddd393fc203bf551684d5757",
+    "evaluation_protocol_hash": "968ee488e57804ec9c405656f2b808f1c8280f4e1a3c9e3c208333dc60f2a5ed",
+    "model": "deepseek-flash",
+    "provider": "anthropic",
+    "provider_credential_present": true,
+    "tool_profile": "coding-no-subagent",
+    "tool_whitelist": [
+      "read_file",
+      "write_file",
+      "edit",
+      "list_dir",
+      "glob",
+      "grep",
+      "bash",
+      "note_save",
+      "task_plan",
+      "task_update",
+      "task_list",
+      "task_get"
+    ],
+    "single_agent": true,
+    "agent_settings": {
+      "max_steps": 20,
+      "parallel_reads": true,
+      "verify_reminder": true,
+      "subagent_notify": true,
+      "verify_before_end": true,
+      "doom_loop_reminder": true,
+      "session_end_ritual": false,
+      "long_task_discipline": false
+    },
+    "permission_mode": "ask",
+    "sampling": {
+      "max_tokens_per_response": 8192,
+      "temperature_parameter_sent": false,
+      "top_p_parameter_sent": false
+    },
+    "prompts": {
+      "default_registered_prompt_sha256": "f8d6d354cb4bbb8cd61efa600e61a709993d4bf141046e06c2b5be396db27587",
+      "variant_registered_prompt_sha256": "d502b174265019144f6f54df0da596983b65ca3c2a8e074b8b12ef79a091fd65",
+      "appendix_sha256": "5da57fd04bbb57a3bbfb904fbe434785b39f3e5247183612f77d791e85b40254",
+      "variant_source_sha256": "d70c18c4c19d2e6e25f77e53aa598b68376a48f2b8e0dc8b9a3e459b135251c2"
+    },
+    "source_hashes": {
+      "runner_sha256": "e1162c3e91e10efd193a413254c42c0e5f319cef4ad65a0341ee72f2b3065c52",
+      "offline_check_sha256": "6d9e4f46e6a0e10627e05111a9c2d4e7d58cf6c3b82d1e33afa2f6c459551842",
+      "offline_result_sha256": "940bf179a30aa775215e5b0347f6c02b50b6a9b277f7a038ec17dc6119ab1adb",
+      "shared_trial_engine_sha256": "cf77a766e51769adcd7b680dcfd74213c20e1feeb0ea03cedc8282cba4005bfd",
+      "offline_gate_sha256": "00cbfe6ef2aa888ecfddc587b414d05db646e07d571129991cdfe96be00e419d"
+    }
+  },
+  "budget": {
+    "schedule": [
+      {
+        "pair": 1,
+        "arm": "default"
+      },
+      {
+        "pair": 1,
+        "arm": "variant"
+      }
+    ],
+    "max_trial_launches_total": 2,
+    "max_steps_per_trial": 55,
+    "wall_timeout_seconds_per_trial": 480,
+    "max_model_responses_per_trial": 55,
+    "max_tokens_per_trial_including_cache": 1440000,
+    "max_tokens_total_including_cache": 3000000,
+    "oracle_runs_per_case": 5,
+    "token_boundary": "每个完整 provider response 后检查；单个在途响应可能跨过单臂上限。",
+    "budget_adjustment_reason": "历史四槽最大单响应用量为 53,022 tokens；每臂 1,440,000 上限为该观测值预留至少 60,000 tokens，总额度 3,000,000 可在首臂按历史最大单响应超额后继续完整预留第二臂。"
+  },
+  "primary_metrics": [
+    "完整 FULL 配对的含缓存评测 token、provider 响应数、首改前用量和 wall time。",
+    "同时报告 correctness、工具 timeout、外部源码探查与 unknown。"
+  ],
+  "interpretation_rules": [
+    "仅一组配对，只作个案探索性描述，不作统计显著性或稳定节流结论。",
+    "任一槽未达到 SCORED/FULL 或用量不完整时不估计提示效果。",
+    "每个槽最多启动一次，不重试、不创建第二组配对。",
+    "含缓存 token 是评测额度单位，不等于美元成本；context_pct 只表示上下文占用。"
+  ],
+  "preflight": {
+    "case_id": "HC02",
+    "valid": true,
+    "baseline_target_fails": true,
+    "baseline_regression_passes": true,
+    "oracle_runs_passed": 5,
+    "oracle_runs_required": 5,
+    "workspace_isolation": true,
+    "hidden_isolation": true,
+    "nop_rejected": true,
+    "errors": []
+  },
+  "offline_evidence": {
+    "path": "experiments/phase7b_probe_audit/offline_isolation_result_20260929.json",
+    "sha256": "940bf179a30aa775215e5b0347f6c02b50b6a9b277f7a038ec17dc6119ab1adb",
+    "real_api_called": false
+  },
+  "plan_fingerprint_sha256": "92dfd078b5ffa7b90b23f798c705181c2abf1543ff4cf7074a857a93dc39e42a",
+  "offline_gate_evidence": {
+    "path": "experiments/phase7b_probe_audit/offline_acceptance_gate_v2_20260929.json",
+    "sha256": "00cbfe6ef2aa888ecfddc587b414d05db646e07d571129991cdfe96be00e419d",
+    "real_api_called": false
+  }
+}

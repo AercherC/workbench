@@ -51,9 +51,7 @@ async def test_unattended_permission_smoke_executes_safe_actions(tmp_path: Path)
         [
             LlmResponse(
                 stop_reason="tool_use",
-                tool_calls=[
-                    ToolCallBlock(id="bash-1", name="bash", input={"command": "ls -la"})
-                ],
+                tool_calls=[ToolCallBlock(id="bash-1", name="bash", input={"command": "ls -la"})],
             ),
             LlmResponse(
                 stop_reason="tool_use",
@@ -89,9 +87,7 @@ async def test_unattended_permission_smoke_executes_safe_actions(tmp_path: Path)
 
     event_path = store.runs_dir(session_id) / "permission-smoke" / "events.jsonl"
     events = [
-        json.loads(line)
-        for line in event_path.read_text(encoding="utf-8").splitlines()
-        if line
+        json.loads(line) for line in event_path.read_text(encoding="utf-8").splitlines() if line
     ]
     requested = [event for event in events if event["type"] == "permission.requested"]
     pending = manager.pending_requests(session_id)

@@ -3,7 +3,8 @@
 
 职责：用临时目录建立隔离 workspace、按 fixture 重建初始文件、记录快照并在结束后清理。
 架构位置：位于 Eval 执行支撑层，为 TrialRunner 提供隔离工作空间。
-主要流程：prepare 生成 per-trial nonce → 复制 fixture 并渲染 {{nonce}} 占位符 → 建立 workspace → 拍初始快照；cleanup 删除临时目录。
+主要流程：prepare 生成 per-trial nonce → 复制 fixture 并渲染 {{nonce}} 占位符 → 建立 workspace →
+拍初始快照；cleanup 删除临时目录。
 """
 
 from __future__ import annotations
@@ -30,9 +31,11 @@ class LocalEnvironment(BaseEnvironment):
     """基于临时目录的本地隔离环境；每次 Trial 都从原始 fixture 完整重建，并注入 per-trial nonce。"""
 
     async def prepare(self, case: EvalCase, case_dir: Path) -> TrialEnvironment:
+        # 控制目录不进入 workspace 快照或补丁；路径分离不限制同一 OS 用户的 shell 访问。
         nonce = _generate_nonce()
         env = {NONCE_ENV_VAR: nonce}
         workspace = Path(tempfile.mkdtemp(prefix="kama_eval_"))
+        control_dir = Path(tempfile.mkdtemp(prefix="kama_eval_control_"))
         fixture_dir = case_dir / case.fixture if case.fixture else None
         if fixture_dir is not None and fixture_dir.is_dir():
             # 从原始 fixture 完整复制到 workspace，渲染 {{nonce}} 占位符；
@@ -55,12 +58,14 @@ class LocalEnvironment(BaseEnvironment):
         return TrialEnvironment(
             workspace=workspace,
             initial_snapshot=snapshot,
-            cleanup_paths=[workspace],
+            cleanup_paths=[workspace, control_dir],
             env=env,
             nonce=nonce,
+            control_dir=control_dir,
         )
 
     async def cleanup(self, env: TrialEnvironment) -> None:
+        # workspace 与控制目录均由本 Trial 独占，评分与证据归档后一起释放。
         for path in env.cleanup_paths:
             if path.is_dir():
                 shutil.rmtree(path)

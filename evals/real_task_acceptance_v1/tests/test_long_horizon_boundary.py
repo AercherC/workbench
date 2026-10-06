@@ -32,7 +32,7 @@ class LongHorizonBoundaryTests(unittest.TestCase):
         try:
             workspace = Path(str(prepared["workspace"]))
             (workspace / "records" / "fields.py").write_text(
-                "\"\"\"Field helpers.\"\"\"\n", encoding="utf-8"
+                '"""Field helpers."""\n', encoding="utf-8"
             )
             result = verify(Path(str(prepared["config_path"])), agent_finished=True)
             self.assertEqual(result["verifier"]["boundary"], "pass")
@@ -48,7 +48,9 @@ class LongHorizonBoundaryTests(unittest.TestCase):
         try:
             workspace = Path(str(prepared["workspace"]))
             test_file = workspace / "tests" / "test_public.py"
-            test_file.write_text(test_file.read_text(encoding="utf-8") + "\n# mutation\n", encoding="utf-8")
+            test_file.write_text(
+                test_file.read_text(encoding="utf-8") + "\n# mutation\n", encoding="utf-8"
+            )
             result = verify(Path(str(prepared["config_path"])), agent_finished=True)
             self.assertEqual(result["verifier"]["boundary"], "fail")
             self.assertIn("tests/test_public.py", result["protected_path_violations"])

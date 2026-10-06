@@ -67,6 +67,7 @@ def _failed(
     tool_name: str = "bash",
     tool_use_id: str = "u0",
     error_class: str = "runtime_error",
+    workspace_changes: list[str] | None = None,
 ) -> ToolCallFailedEvent:
     """构造一条 tool.call_failed 原始事件。"""
     return ToolCallFailedEvent(
@@ -76,6 +77,7 @@ def _failed(
         error_class=error_class,
         error_message="boom",
         elapsed_ms=1,
+        workspace_changes=workspace_changes,
         ts="t",
     )
 
@@ -392,6 +394,20 @@ async def test_mutating_actions_counts_only_workspace_writers() -> None:
     observer.observe(_started("task_plan", "u5", title="x"))  # 记账，非工作区
     observer.observe(_started("read_file", "u6", path="a.py"))
     diagnostics = observer.observe(_finish(status="success", steps=6))
+
+    assert _warnings(diagnostics) == ["possible_early_stop"]
+    assert diagnostics[0].diagnostics.metrics["mutating_actions"] == 1
+
+
+# 功能：验证失败 Bash 的已观测文件差异计入一次 mutation
+# 设计：重复投递同一 tool_use_id 的失败事件，锁定重放去重与部分副作用口径
+async def test_observed_bash_mutation_is_counted_once_per_call() -> None:
+    observer = Observer(EventBus())
+    observer.observe(_started("bash", "copy-1", command="cp source.py target.py"))
+    observer.observe(_failed(tool_use_id="copy-1", workspace_changes=["target.py"]))
+    observer.observe(_failed(tool_use_id="copy-1", workspace_changes=["target.py"]))
+
+    diagnostics = observer.observe(_finish(status="success", steps=2))
 
     assert _warnings(diagnostics) == ["possible_early_stop"]
     assert diagnostics[0].diagnostics.metrics["mutating_actions"] == 1

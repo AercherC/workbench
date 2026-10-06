@@ -11,10 +11,13 @@ bash 工具 shell 解析与输出解码的单元测试。
 
 from __future__ import annotations
 
+import asyncio
 import sys
+import time
 from pathlib import Path
 
 import pytest
+from evals.kama_eval.execution_diagnostics import append_phase_record
 
 import kama_claude.core.tools.builtin.bash as bash_mod
 from kama_claude.core.tools.builtin.bash import BashTool, _decode_output, _resolve_bash
@@ -96,6 +99,88 @@ async def test_bash_tool_runs_posix_syntax(tmp_path: Path) -> None:
     result = await tool.invoke({"command": "cat <<'EOF'\nheredoc-ok\nEOF", "timeout": 30})
     assert result.is_error is False
     assert "heredoc-ok" in result.content
+
+
+# 功能：验证 Bash 的 pipefail 保留 tail/head 前级命令的非零退出状态
+# 设计：上游 Python 故意退出 7，末级过滤器仍成功；工具结果必须继续暴露 7
+@pytest.mark.skipif(not _has_bash, reason="no real bash on this machine")
+async def test_bash_pipeline_propagates_upstream_failure() -> None:
+    tool = BashTool()
+    executable = Path(sys.executable).as_posix()
+    for sink in ("tail -n 1", "head -n 1"):
+        result = await tool.invoke(
+            {
+                "command": f'"{executable}" -c \'import sys; sys.exit(7)\' | {sink}',
+                "timeout": 30,
+            }
+        )
+        assert result.is_error is True
+        assert result.exit_code == 7
+
+
+# 功能：验证 Bash 失败前留下的真实文件变化进入 ToolResult
+# 设计：不分析命令文本，只比较绑定工作区的调用前后文件状态
+@pytest.mark.skipif(not _has_bash, reason="no real bash on this machine")
+async def test_bash_partial_write_is_reported_on_nonzero_exit(tmp_path: Path) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    result = await BashTool(workspace).invoke(
+        {"command": "printf partial > created.txt; exit 7", "timeout": 30}
+    )
+    assert result.is_error is True
+    assert result.exit_code == 7
+    assert result.workspace_changes == ["created.txt"]
+
+
+# 功能：验证 Bash 只读期间并发写入 control_dir 诊断不会变成工作区改动。
+# 设计：让真实 Bash 调用跨过外部 append 时段，断言其前后快照仍为空而控制文件确实落盘。
+@pytest.mark.skipif(not _has_bash, reason="no real bash on this machine")
+async def test_bash_read_only_ignores_concurrent_control_diagnostics(tmp_path: Path) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "stable.py").write_text("VALUE = 1\n", encoding="utf-8")
+    control_dir = tmp_path / "control"
+    control_dir.mkdir()
+    diagnostics_path = control_dir / ".eval_execution_diagnostics.jsonl"
+
+    bash_task = asyncio.create_task(
+        BashTool(workspace).invoke({"command": "sleep 0.2; cat stable.py", "timeout": 5})
+    )
+    await asyncio.sleep(0.05)
+    started = time.monotonic()
+    await asyncio.to_thread(
+        append_phase_record,
+        diagnostics_path,
+        phase="provider",
+        outcome="COMPLETED",
+        started=started,
+        ended=time.monotonic(),
+        clock_domain="parent",
+    )
+    result = await bash_task
+
+    assert result.is_error is False
+    assert result.workspace_changes == []
+    assert diagnostics_path.is_file()
+    assert not (workspace / diagnostics_path.name).exists()
+
+
+# 功能：验证 shell 回退仍以系统原生方式执行命令
+# 设计：pipefail 是真实 Bash 选项，不应拼接到 cmd.exe 或 /bin/sh 命令前
+async def test_fallback_shell_receives_unmodified_command(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, object] = {}
+
+    async def fake_shell(command: str, **kwargs: object) -> _FakeProc:
+        captured["command"] = command
+        return _FakeProc()
+
+    monkeypatch.setattr(bash_mod, "_resolve_bash", lambda: None)
+    monkeypatch.setattr(bash_mod.asyncio, "create_subprocess_shell", fake_shell)
+    result = await BashTool().invoke({"command": "printf native-shell", "timeout": 10})
+    assert result.is_error is False
+    assert captured["command"] == "printf native-shell"
 
 
 @pytest.mark.skipif(not _has_bash, reason="no real bash on this machine")

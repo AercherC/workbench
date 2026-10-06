@@ -269,3 +269,94 @@ async def test_assistant_message_blocks_added_to_context() -> None:
     blocks = assistant_msg["content"]
     assert blocks[0]["type"] == "text"  # type: ignore[index]
     assert blocks[0]["text"] == "answer"  # type: ignore[index]
+
+
+# 功能：验证 thinking、文本和 tool_use 按原顺序提交且响应对象未被修改
+# 设计：用真实 AgentLoop 执行 echo 工具，联立检查块对象身份、签名字段、工具结果和成功终态
+async def test_assistant_response_blocks_preserve_order_and_input() -> None:
+    thinking_block = {
+        "type": "thinking",
+        "thinking": "test-thinking-placeholder",
+        "signature": "test-signature",
+    }
+    tool_input = {"msg": "preserved input"}
+    tool_call = _tc(uid="thinking-call", inp=tool_input)
+    response = LlmResponse(
+        stop_reason="tool_use",
+        tool_calls=[tool_call],
+        text="calling echo",
+        thinking_blocks=[thinking_block],
+    )
+    provider = _MockProvider([response, LlmResponse(stop_reason="end_turn", text="done")])
+    registry = ToolRegistry()
+    registry.register(_EchoTool())
+    loop, _ = _make_loop(provider, registry)
+    ctx = _ctx()
+
+    await loop.run(ctx)
+
+    assert ctx.status == "success"
+    assistant_message = ctx.messages[1]
+    blocks = assistant_message["content"]
+    assert blocks == [
+        thinking_block,
+        {"type": "text", "text": "calling echo"},
+        {
+            "type": "tool_use",
+            "id": "thinking-call",
+            "name": "echo",
+            "input": tool_input,
+        },
+    ]
+    assert blocks[0] is thinking_block  # type: ignore[index]
+    assert blocks[0]["signature"] == "test-signature"  # type: ignore[index]
+    assert response.thinking_blocks == [thinking_block]
+    assert response.thinking_blocks[0] is thinking_block
+    assert tool_input == {"msg": "preserved input"}
+    assert blocks[2]["input"] is tool_input  # type: ignore[index]
+
+    tool_result_message = ctx.messages[2]
+    assert tool_result_message["content"] == [
+        {
+            "type": "tool_result",
+            "tool_use_id": "thinking-call",
+            "content": "preserved input",
+        }
+    ]
+
+
+# 功能：验证重复 tool_call id 在 assistant history commit 前被拒绝且不执行工具
+# 设计：用两个合法 echo 请求复用同一 id，并对真实工具 invoke 做最小计数，锁定校验先于提交与 dispatch
+async def test_duplicate_tool_call_ids_rejected_before_history_commit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tool_input = {"msg": "first"}
+    duplicate_calls = [
+        _tc(uid="duplicate-call", inp=tool_input),
+        _tc(uid="duplicate-call", inp={"msg": "second"}),
+    ]
+    provider = _MockProvider([
+        LlmResponse(stop_reason="tool_use", tool_calls=duplicate_calls),
+    ])
+    tool = _EchoTool()
+    invocation_count = 0
+    original_invoke = tool.invoke
+
+    # 记录工具是否在响应契约校验前被错误调度
+    async def counted_invoke(params: dict[str, object]) -> ToolResult:
+        nonlocal invocation_count
+        invocation_count += 1
+        return await original_invoke(params)
+
+    monkeypatch.setattr(tool, "invoke", counted_invoke)
+    registry = ToolRegistry()
+    registry.register(tool)
+    loop, _ = _make_loop(provider, registry)
+    ctx = _ctx()
+
+    await loop.run(ctx)
+
+    assert ctx.status == "failed"
+    assert ctx.reason == "invalid_llm_response"
+    assert ctx.messages == [{"role": "user", "content": "test goal"}]
+    assert invocation_count == 0

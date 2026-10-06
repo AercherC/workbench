@@ -79,10 +79,11 @@ def offline_metrics(records: list[TraceRecord]) -> dict[str, Any]:
     verified_after: bool | None = None
     if edit_count > 0:
         last_edit = max(
-            i for i, r in enumerate(records)
+            i
+            for i, r in enumerate(records)
             if r.type == "tool.called" and is_structured_write_tool(str(r.tool))
         )
-        verified_after = any(r.type == "test.finished" for r in records[last_edit + 1:])
+        verified_after = any(r.type == "test.finished" for r in records[last_edit + 1 :])
     return {
         "verification_events": verification_events,
         "max_same_tool_failure_streak": best,
@@ -102,12 +103,14 @@ def reconcile(records: list[TraceRecord], snapshot: dict[str, Any] | None) -> Re
     for key, expected in offline.items():
         actual: Any = snapshot.get(key)
         match = expected == actual
-        findings.append({
-            "field": key,
-            "offline": expected,
-            "runtime": actual,
-            "match": match,
-        })
+        findings.append(
+            {
+                "field": key,
+                "offline": expected,
+                "runtime": actual,
+                "match": match,
+            }
+        )
     status = "match" if all(f["match"] for f in findings) else "mismatch"
     return ReconcileReport(run_id=run_id, status=status, findings=findings)
 

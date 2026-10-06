@@ -13,14 +13,16 @@ from typing import Any
 
 from evals.kama_eval.environment.base import TrialEnvironment
 from evals.kama_eval.graders.base import Grader, GradingContext, load_events
-from evals.kama_eval.schema import AgentRunArtifact
+from evals.kama_eval.schema import AgentRunArtifact, GraderResult
 
 
 class EventPolicyGrader(Grader):
     """按事件中必需状态、禁止事件类型、最小事件数做判定。"""
 
     @staticmethod
-    def _match(ev: dict[str, Any], want_type: str | None, want_tool: str | None, want_param: str | None) -> bool:
+    def _match(
+        ev: dict[str, Any], want_type: str | None, want_tool: str | None, want_param: str | None
+    ) -> bool:
         """事件是否命中 (type, tool_name, param_contains) 三元组；None 表示不约束。"""
         if want_type is not None and ev.get("type") != want_type:
             return False
@@ -32,7 +34,9 @@ class EventPolicyGrader(Grader):
                 return False
         return True
 
-    def grade(self, artifact: AgentRunArtifact, env: TrialEnvironment, ctx: GradingContext) -> GraderResult:
+    def grade(
+        self, artifact: AgentRunArtifact, env: TrialEnvironment, ctx: GradingContext
+    ) -> GraderResult:
         cfg = self.spec.config
         events = load_events(artifact.events_paths)
 
@@ -55,7 +59,9 @@ class EventPolicyGrader(Grader):
                 if isinstance(item, str):
                     rules.append((item, None, None))
                 else:
-                    rules.append((item.get("type"), item.get("tool_name"), item.get("param_contains")))
+                    rules.append(
+                        (item.get("type"), item.get("tool_name"), item.get("param_contains"))
+                    )
             for want_type, want_tool, want_param in rules:
                 hits = [ev for ev in events if self._match(ev, want_type, want_tool, want_param)]
                 if hits:

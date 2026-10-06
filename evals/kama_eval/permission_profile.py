@@ -28,7 +28,14 @@ _DECISION_RESPONSE = {"allow": "allow_once", "deny": "deny_once"}
 
 def _merge_policies(profile: PermissionProfile) -> dict[str, ToolPolicy]:
     """在核心默认策略之上，把 auto_allow/auto_deny 工具改写为对应默认决策。"""
-    policies = {name: ToolPolicy(default=p.default, allow_patterns=list(p.allow_patterns), deny_patterns=list(p.deny_patterns)) for name, p in DEFAULT_POLICIES.items()}
+    policies = {
+        name: ToolPolicy(
+            default=p.default,
+            allow_patterns=list(p.allow_patterns),
+            deny_patterns=list(p.deny_patterns),
+        )
+        for name, p in DEFAULT_POLICIES.items()
+    }
     for tool in profile.auto_allow:
         policies[tool] = ToolPolicy(default=PermissionDecision.ALLOW)
     for tool in profile.auto_deny:
@@ -36,7 +43,9 @@ def _merge_policies(profile: PermissionProfile) -> dict[str, ToolPolicy]:
     return policies
 
 
-def resolve_scripted(profile: PermissionProfile, tool_name: str, params: dict[str, Any]) -> str | None:
+def resolve_scripted(
+    profile: PermissionProfile, tool_name: str, params: dict[str, Any]
+) -> str | None:
     """按 scripted 规则首条命中返回 "allow"/"deny"；无命中返回 None（调用方给默认决策）。"""
     blob = json.dumps(params, ensure_ascii=False)
     for rule in profile.scripted:

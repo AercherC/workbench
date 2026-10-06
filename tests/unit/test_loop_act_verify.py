@@ -20,7 +20,11 @@ from kama_claude.core.config import KamaConfig, _apply_env, _apply_toml
 from kama_claude.core.context import ExecutionContext
 from kama_claude.core.events.bus import EventBus
 from kama_claude.core.llm.types import LlmResponse, ToolCallBlock
-from kama_claude.core.loop import _END_VERIFY_REMINDER, AgentLoop
+from kama_claude.core.loop import (
+    _END_VERIFY_REMINDER,
+    _VERIFIED_CHANGES_CLOSEOUT,
+    AgentLoop,
+)
 from kama_claude.core.tools.base import BaseTool, ToolResult
 from kama_claude.core.tools.registry import ToolRegistry
 
@@ -293,7 +297,42 @@ async def test_verify_reminder_skipped_when_verified_in_same_step() -> None:
     loop = _make_loop(provider, _probe_registry(ledger))
     ctx = _ctx()
     await loop.run(ctx)
-    assert _reminder_texts(ctx) == []
+    assert _END_VERIFY_REMINDER not in _reminder_texts(ctx)
+
+
+# 功能：验证工作区变更经成功本地测试后收到一次收尾判断提醒
+# 设计：让模型的正常 end_turn 决定结束，提醒不设置额外工具或步骤门槛
+async def test_verified_workspace_change_gets_one_closeout_reminder() -> None:
+    ledger: list[str] = []
+    provider = _MockProvider(
+        [
+            LlmResponse(
+                stop_reason="tool_use",
+                tool_calls=[
+                    _tc("write_file", "write-1"),
+                    _tc("bash", "verify-1", {"command": "pytest -q"}),
+                ],
+            ),
+            LlmResponse(
+                stop_reason="tool_use",
+                tool_calls=[_tc("bash", "verify-2", {"command": "pytest -q"})],
+            ),
+            LlmResponse(stop_reason="end_turn", text="done"),
+        ]
+    )
+    loop = _make_loop(
+        provider,
+        _probe_registry(ledger),
+        tracker=ActionSemanticsTracker(),
+    )
+    context = _ctx()
+
+    await loop.run(context)
+
+    reminders = _reminder_texts(context)
+    assert reminders.count(_VERIFIED_CHANGES_CLOSEOUT) == 1
+    assert context.status == "success"
+    assert context.result == "done"
 
 
 # 功能：验证写之后只有非验证 bash（如 ls）时仍然注入提醒

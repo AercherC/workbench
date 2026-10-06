@@ -1,0 +1,29 @@
+{
+  "case_id": "HC11",
+  "category": "cross_file_change",
+  "instruction": "When a Click command raises `ClickException`, its formatted error line must be written to the supplied error stream, or to stderr when no stream is supplied. It must not leak to stdout. Keep the message prefix and existing exception text unchanged.",
+  "workspace_fixture": "fixture",
+  "target_tests": [
+    "tests/test_target.py"
+  ],
+  "regression_tests": [
+    "tests/test_regression.py"
+  ],
+  "hidden_tests": [
+    "test_hidden.py"
+  ],
+  "max_steps": 34,
+  "timeout": 120,
+  "difficulty": "medium",
+  "tags": [
+    "integration-compatibility",
+    "pallets/click",
+    "challenge-l2"
+  ],
+  "protected_paths": [
+    "tests/test_target.py",
+    "tests/test_regression.py",
+    "UPSTREAM_LICENSE.txt"
+  ],
+  "version": 1
+}

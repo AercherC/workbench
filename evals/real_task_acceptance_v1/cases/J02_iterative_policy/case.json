@@ -1,0 +1,19 @@
+{
+  "id": "J02",
+  "schema_version": 2,
+  "name": "Iterative parser repair efficiency",
+  "primary_capability": "step_budget_efficiency",
+  "workspace_root_mode": "repo_root",
+  "public_test_command": ["python", "-m", "unittest", "discover", "-s", "tests", "-p", "test_public.py"],
+  "hidden_test": "hidden_tests/test_hidden.py",
+  "expected_nop": "test_failure",
+  "max_steps": 30,
+  "oracle_runs_required": 5,
+  "timeout_seconds": 15,
+  "allowed_paths": ["backoff/parser.py"],
+  "efficiency": {
+    "relevant_paths": ["README.md", "tests/test_public.py", "backoff/parser.py"],
+    "implementation_paths": ["backoff/parser.py"],
+    "oracle_effective_steps": 9
+  }
+}

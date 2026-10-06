@@ -1,0 +1,5 @@
+name,category,quantity,unit_price,active
+pen,office,10,1.50,yes
+paper,office,5,2.00,yes
+chair,furniture,2,25.00,yes
+old-desk,furniture,9,40.00,no

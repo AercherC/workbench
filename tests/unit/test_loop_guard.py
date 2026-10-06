@@ -155,6 +155,19 @@ def test_guard_param_normalization() -> None:
     assert guard2.observe("write_file", {"path": "x", "content": "yo"}) is None
 
 
+# 功能：验证改用另一条命令操作同一目标时打断重复命令计数
+# 设计：守卫按规范化后的工具参数识别连续调用，不推断命令的文件副作用
+def test_guard_changed_command_same_target_starts_new_streak() -> None:
+    guard = RepetitionGuard()
+    original = {"command": "cp source.py target.py"}
+    revised = {"command": "install -m 644 source.py target.py"}
+    assert guard.observe("bash", original) is None
+    assert guard.observe("bash", original) is None
+    assert guard.observe("bash", revised) is None
+    assert guard.observe("bash", revised) is None
+    assert guard.observe("bash", revised) == DOOM_LOOP_REMINDER
+
+
 # 功能：验证同一键每次 run 最多提醒一次（节流），异键打断后返回同键也不再提醒
 # 设计：提醒本身不能成为新循环——这是防"提醒死循环"的关键口径；持续重复是 L2/L3
 # 的升级信号，由跑批触发率判定，L1 不重复打扰

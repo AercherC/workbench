@@ -19,7 +19,9 @@ from evals.kama_eval.schema import CaseOutcome, TrialResult
 def _outcome(case_id: str, statuses: list[str]) -> CaseOutcome:
     trials = [
         TrialResult(  # type: ignore[arg-type]
-            case_id=case_id, repeat_index=i, status=s,
+            case_id=case_id,
+            repeat_index=i,
+            status=s,
             agent_status="success" if s == "pass" else "failed",
         )
         for i, s in enumerate(statuses)

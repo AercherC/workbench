@@ -1,0 +1,29 @@
+{
+  "case_id": "HC02",
+  "category": "regression_sensitive_fix",
+  "instruction": "A Click option declared with `multiple=True` can receive a tuple default representing repeated scalar values. The inferred parameter type should remain a scalar type, and retrieving the default should return those values without treating the tuple as one composite occurrence. Existing explicitly typed composite defaults must continue to work.",
+  "workspace_fixture": "fixture",
+  "target_tests": [
+    "tests/test_target.py"
+  ],
+  "regression_tests": [
+    "tests/test_regression.py"
+  ],
+  "hidden_tests": [
+    "test_hidden.py"
+  ],
+  "max_steps": 34,
+  "timeout": 120,
+  "difficulty": "medium",
+  "tags": [
+    "real-history-derived",
+    "pallets/click",
+    "challenge-l2"
+  ],
+  "protected_paths": [
+    "tests/test_target.py",
+    "tests/test_regression.py",
+    "UPSTREAM_LICENSE.txt"
+  ],
+  "version": 1
+}

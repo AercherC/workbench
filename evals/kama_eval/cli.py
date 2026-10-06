@@ -34,6 +34,16 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="开启 per-trial LLM 载荷 trace（统计 system-reminder 注入证据；产物体积增大）",
     )
     p.add_argument(
+        "--provider-attempt-timeout",
+        type=float,
+        help="可选 provider 单次调用截止；默认关闭，不改变既有 wall timeout",
+    )
+    p.add_argument(
+        "--provider-stream-idle-timeout",
+        type=float,
+        help="可选 provider 流空闲截止；默认关闭，不改变既有 wall timeout",
+    )
+    p.add_argument(
         "--auto-rerun",
         action=argparse.BooleanOptionalAction,
         default=True,
@@ -58,7 +68,12 @@ def main(argv: list[str] | None = None) -> int:
         print("没有匹配的用例", file=sys.stderr)
         return 1
     extra_tools = [t.strip() for t in args.whitelist_extra.split(",") if t.strip()]
-    adapter = DirectSubprocessAgentAdapter(payload_trace=args.payload_trace, extra_tools=extra_tools)
+    adapter = DirectSubprocessAgentAdapter(
+        payload_trace=args.payload_trace,
+        extra_tools=extra_tools,
+        provider_attempt_timeout_seconds=args.provider_attempt_timeout,
+        provider_stream_idle_timeout_seconds=args.provider_stream_idle_timeout,
+    )
     environment = LocalEnvironment()
     output_dir = Path(args.output_dir)
     runner = EvalRunner(

@@ -1,0 +1,26 @@
+{
+  "case_id": "HC12",
+  "origin_type": "integration-compatibility",
+  "source_repo": "pallets/click",
+  "source_license": "BSD-3-Clause",
+  "source_date": "2021-10-07",
+  "base_commit": "f74dbbbca52d02ba2f6fec098cd5778a542e1e18",
+  "base_commit_date": "2021-10-07",
+  "fix_commit": "f82ee1ff81bd466493d8746a0146065c306da747",
+  "fix_commit_date": "2021-10-08",
+  "issue_or_pr": [
+    "https://github.com/pallets/click/issues/2085",
+    "https://github.com/pallets/click/pull/2086"
+  ],
+  "fixture_hash": "637fc586fe2c73e20576df5102a0a1f4e644f395ccabaaba389805d2c295214b",
+  "local_adaptation": "使用 Click 8.0.1 issue 修復前源碼快照，提取 src/click 到工作區根目錄；以 pytest 測試 ParamType 公開 convert 調用和 CLI 返回值。保留 LICENSE，省略完整上游測試/構建樹。歸檔中不含 .git。",
+  "clean_history": {
+    "git_directory_in_fixture": false,
+    "git_directory_in_oracle": false,
+    "future_history_exposed": false,
+    "verification": "Fixture and oracle were assembled from exact source archives with only package source and license material; no .git data was copied."
+  },
+  "controlled_defect": null,
+  "task_rationale": "default 經過取值、幫助生成和命令執行等路徑；Custom ParamType 調用時機影響 side effect 與 typed object 兼容，需要同時檢查 default、default_map 和顯式 argv。",
+  "fixture_hash_algorithm": "sha256 over sorted fixture-relative path UTF-8, NUL byte, then file bytes"
+}

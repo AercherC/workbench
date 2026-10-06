@@ -1,0 +1,25 @@
+{
+  "case_id": "HC08",
+  "origin_type": "controlled-defect",
+  "source_repo": "pypa/packaging",
+  "source_license": "Apache-2.0 OR BSD-2-Clause",
+  "source_date": "2023-10-02",
+  "base_commit": "c52d2b30465ace6d11f54c01b6ea30419a94b5ef",
+  "base_commit_date": "2023-10-02",
+  "fix_commit": null,
+  "fix_commit_date": null,
+  "issue_or_pr": [],
+  "fixture_hash": "f5de4f9c3f749022c946f3a2af2c2164d24906b7875857e4ca909b090117aae6",
+  "local_adaptation": "從 packaging 23.2 known-good 提交提取 src/packaging，保留 Apache/BSD 雙許可文本；使用本地 pytest 調用 public Marker API。對環境覆蓋合併路徑注入控制缺陷，oracle 恢復原文件。歸檔中不含 .git。",
+  "clean_history": {
+    "git_directory_in_fixture": false,
+    "git_directory_in_oracle": false,
+    "future_history_exposed": false,
+    "verification": "Fixture and oracle were assembled from exact source archives with only package source and license material; no .git data was copied."
+  },
+  "controlled_defect": "Marker.evaluate 不再以 default_environment 填充未顯式覆蓋的 marker 變量。Oracle 是同一 upstream commit 的原始實現。",
+  "task_rationale": "問題來自 marker 環境的配置傳播：部分 override 必須與當前進程的默認維度合併；可見與隱藏測試覆蓋 public Marker 路徑、顯式值和多個缺省維度。",
+  "fixture_hash_algorithm": "sha256 over sorted fixture-relative path UTF-8, NUL byte, then file bytes",
+  "benchmark_version": "challenge-l2-v2",
+  "selection_basis": "source authenticity, explicit behavior, reproducibility and capability diversity; all HC01-HC10 retained without filtering on v1 model result"
+}

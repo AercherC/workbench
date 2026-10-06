@@ -53,7 +53,9 @@ class Grader(ABC):
         self.spec = spec
 
     @abstractmethod
-    def grade(self, artifact: AgentRunArtifact, env: TrialEnvironment, ctx: GradingContext) -> GraderResult:
+    def grade(
+        self, artifact: AgentRunArtifact, env: TrialEnvironment, ctx: GradingContext
+    ) -> GraderResult:
         """返回该评分器的判定结果。"""
 
     def _result(

@@ -105,6 +105,8 @@ class _RunState:
     pending_failures: dict[str, str] = field(default_factory=dict)
     # 提前结束检测的改动数量仍用于诊断指标；是否缺少验证由 Tracker 统一判断。
     mutating_actions: int = 0
+    # 同一 tool_use_id 的重放或内部重试只代表一个观测到的改动调用。
+    mutating_action_ids: set[str] = field(default_factory=set)
 
 
 class Observer:
@@ -190,7 +192,15 @@ class Observer:
         # 改动数量仍从唯一语义入口派生；验证不在 Observer 重复判定。
         sem = profile_action(event.tool_name, event.params)
         if sem.kind is ActionKind.WRITE:
-            state.mutating_actions += 1
+            self._note_mutating_action(state, event.tool_use_id)
+
+    # 按工具调用身份去重结构化写尝试和已观测 workspace 变化。
+    @staticmethod
+    def _note_mutating_action(state: _RunState, tool_use_id: str) -> None:
+        if tool_use_id in state.mutating_action_ids:
+            return
+        state.mutating_action_ids.add(tool_use_id)
+        state.mutating_actions += 1
 
     # 重复失败检测：同工具 + 同错误类型 + 连续 >= threshold 次（按调用去重，见下方说明）
     def _on_failure(self, event: ToolCallFailedEvent) -> list[AgentObserverEvent]:
@@ -198,8 +208,13 @@ class Observer:
         tracker = self._tracker_for(event.run_id)
         if event.run_id not in self._externally_managed_trackers:
             tracker.on_tool_finished(
-                event.tool_use_id, ok=False, error_class=event.error_class
+                event.tool_use_id,
+                ok=False,
+                error_class=event.error_class,
+                workspace_changes=event.workspace_changes,
             )
+        if event.workspace_changes:
+            self._note_mutating_action(state, event.tool_use_id)
         if is_control_outcome(event.error_class):
             # 控制面拒绝不是执行失败；清掉连续链，但不制造 recovery_success。
             state.fail_key = None
@@ -246,7 +261,14 @@ class Observer:
             return []
         tracker = self._tracker_for(event.run_id)
         if event.run_id not in self._externally_managed_trackers:
-            tracker.on_tool_finished(event.tool_use_id, ok=True, error_class=None)
+            tracker.on_tool_finished(
+                event.tool_use_id,
+                ok=True,
+                error_class=None,
+                workspace_changes=event.workspace_changes,
+            )
+        if event.workspace_changes:
+            self._note_mutating_action(state, event.tool_use_id)
         diagnostics: list[AgentObserverEvent] = []
         if state.pending_failures:
             diagnostics.append(

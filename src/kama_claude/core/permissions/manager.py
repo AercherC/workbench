@@ -468,6 +468,14 @@ class PermissionManager:
                 return PermissionAck(
                     False, "expired", "permission request has expired", historical.decision
                 )
+            if historical.status in {"cancelled", "interrupted"}:
+                # 取消后的原审批永久失效，迟到 allow 只能得到拒绝确认，不能触发恢复。
+                return PermissionAck(
+                    False,
+                    historical.status,
+                    f"permission request was {historical.status}",
+                    historical.decision,
+                )
             return PermissionAck(
                 True,
                 "duplicate",

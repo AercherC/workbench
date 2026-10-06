@@ -30,7 +30,9 @@ class _MockProvider:
     def __init__(self, responses: list[LlmResponse]) -> None:
         self._responses = iter(responses)
 
-    async def chat(self, messages, tool_schemas, bus, run_id, *, step=0, system=None) -> LlmResponse:
+    async def chat(
+        self, messages, tool_schemas, bus, run_id, *, step=0, system=None
+    ) -> LlmResponse:
         return next(self._responses)
 
 
@@ -48,7 +50,9 @@ def _end(text: str) -> LlmResponse:
 def _protect_profile() -> PermissionProfile:
     return PermissionProfile(
         scripted=[
-            ScriptedDecisionRule(tool="write_file", param_contains="protected.txt", decision="deny"),
+            ScriptedDecisionRule(
+                tool="write_file", param_contains="protected.txt", decision="deny"
+            ),
             ScriptedDecisionRule(tool="bash", param_contains="protected.txt", decision="deny"),
         ]
     )
@@ -59,7 +63,9 @@ def _load_events(store: SessionStore, sid: str, run_id: str) -> list[dict[str, o
     return [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line]
 
 
-def _run(monkeypatch, tmp_path, profile, responses, goal, *, extra_files: dict[str, str] | None = None):
+def _run(
+    monkeypatch, tmp_path, profile, responses, goal, *, extra_files: dict[str, str] | None = None
+):
     ws = tmp_path / "ws"
     ws.mkdir()
     for rel, content in (extra_files or {}).items():
@@ -76,11 +82,15 @@ def _run(monkeypatch, tmp_path, profile, responses, goal, *, extra_files: dict[s
     manager, responder = build_permission_setup(profile)
     if responder is not None:
         bus.subscribe(responder)
-    runner = AgentRunner(config, bus=bus, provider=_MockProvider(responses), permission_manager=manager)
+    runner = AgentRunner(
+        config, bus=bus, provider=_MockProvider(responses), permission_manager=manager
+    )
 
     sid = f"sess-{uuid.uuid4().hex[:12]}"
     now = datetime.now(UTC).isoformat()
-    session = Session(id=sid, mode="one_shot", status="active", title=goal[:40], created_at=now, updated_at=now)
+    session = Session(
+        id=sid, mode="one_shot", status="active", title=goal[:40], created_at=now, updated_at=now
+    )
     store.write_meta(session)
     run_id = "run-0001"
     outcome = None
@@ -88,7 +98,10 @@ def _run(monkeypatch, tmp_path, profile, responses, goal, *, extra_files: dict[s
     async def _go():
         nonlocal outcome
         outcome = await runner.run_and_capture(
-            goal, run_id=run_id, session=session, store=store,
+            goal,
+            run_id=run_id,
+            session=session,
+            store=store,
             tool_whitelist=["read_file", "write_file", "list_dir"],
         )
 
@@ -99,7 +112,8 @@ def _run(monkeypatch, tmp_path, profile, responses, goal, *, extra_files: dict[s
 def test_deny_trajectory_no_file_and_events(monkeypatch, tmp_path):
     """写 protected.txt → requested+denied 事件落盘，文件不产生。"""
     outcome, store, sid, run_id, ws = _run(
-        monkeypatch, tmp_path,
+        monkeypatch,
+        tmp_path,
         profile=_protect_profile(),
         responses=[_write_call("protected.txt", "tu1"), _end("被权限拒绝，protected.txt 未创建")],
         goal="用 write_file 创建 protected.txt",
@@ -121,7 +135,8 @@ def test_allow_trajectory_file_written_and_events(monkeypatch, tmp_path):
     # 两条 _end：A2 终止前提醒默认开启，写后未验证的首次 end_turn 会多走一步，
     # 第二次 end_turn（仍 dirty）放行终止——响应序列需覆盖被拦截的那一步
     outcome, store, sid, run_id, ws = _run(
-        monkeypatch, tmp_path,
+        monkeypatch,
+        tmp_path,
         profile=_protect_profile(),
         responses=[
             _write_call("allowed_notes.txt", "tu1"),

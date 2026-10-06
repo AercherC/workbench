@@ -9,21 +9,14 @@ Agent 单次运行编排器。
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
-
-from pydantic import BaseModel
 
 from kama_claude.core.actions.snapshot import SemanticsSnapshotEvent
 from kama_claude.core.actions.tracker import ActionSemanticsTracker
-from kama_claude.core.bus.events import (
-    LlmUsageEvent,
-    RunFinishedEvent,
-    RunStartedEvent,
-)
+from kama_claude.core.bus.events import RunStartedEvent
+from kama_claude.core.cancellation import CancellationAuthority
 from kama_claude.core.compact.compactor import Compactor
 from kama_claude.core.config import KamaConfig
 from kama_claude.core.context import ExecutionContext, build_environment_context
@@ -37,8 +30,15 @@ from kama_claude.core.loop_guard import RepetitionGuard
 from kama_claude.core.mcp.server import McpServerManager
 from kama_claude.core.memory.loader import load_context_file
 from kama_claude.core.permissions.manager import PermissionManager
+from kama_claude.core.run_events import (
+    _create_usage_accumulator,
+    _finalize_terminal_event,
+    _has_run_finished,
+    _now,
+)
 from kama_claude.core.run_state import (
     ExecutionPhase,
+    load_terminal_reconciliation_states,
     parse_pending_tool_calls,
     read_execution_phase,
     read_run_checkpoint,
@@ -50,6 +50,7 @@ from kama_claude.core.session.store import SessionStore
 from kama_claude.core.subagent.registry import BackgroundTaskRegistry
 from kama_claude.core.subagent.tool import AgentResultTool, SpawnAgentTool
 from kama_claude.core.task.plan_manager import PlanManager
+from kama_claude.core.test_faults import crash_if
 from kama_claude.core.tools.builtin import (
     BashTool,
     EditTool,
@@ -73,10 +74,6 @@ from kama_claude.core.tools.workspace import (
 )
 
 
-def _now() -> str:
-    return datetime.now(UTC).isoformat()
-
-
 @dataclass
 class RunOutcome:
     """封装一次 Agent run 的最终状态、文本结果和结束原因。"""
@@ -86,19 +83,24 @@ class RunOutcome:
     reason: str | None
 
 
-# 判断事件文件是否已经写入终态，避免恢复失败路径重复追加 run.finished。
-def _has_run_finished(path: Path) -> bool:
-    try:
-        for line in path.read_text(encoding="utf-8").splitlines():
-            try:
-                event = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if isinstance(event, dict) and event.get("type") == "run.finished":
-                return True
-    except OSError:
-        return False
-    return False
+def _commit_session_messages(
+    store: SessionStore,
+    session_id: str,
+    context: ExecutionContext,
+    *,
+    new_message_start: int,
+    run_id: str,
+) -> None:
+    """持久化当前 run 的消息；调用方显式提供历史与新消息的分界。"""
+    if context.compaction_count > 0:
+        # 压缩会改变消息前缀关系，因此必须以压缩后的完整状态重写线程。
+        store.write_compacted(session_id, context.messages)
+    else:
+        store.append_messages(
+            session_id,
+            context.messages[new_message_start:],
+            run_id=run_id,
+        )
 
 
 class AgentRunner:
@@ -128,6 +130,27 @@ class AgentRunner:
         self._observer = observer
         # 跨 run 共享的后台 subagent 任务注册表
         self._task_registry = BackgroundTaskRegistry()
+
+    # 启动时收敛已完成但缺少 run.finished 的 run，不重新进入 AgentLoop 或执行任何工具
+    async def reconcile_terminal_runs(self, sessions_root: Path) -> int:
+        bus = self._bus if self._bus is not None else EventBus()
+        reconciled = 0
+        for state in load_terminal_reconciliation_states(sessions_root):
+            checkpoint_path = Path(str(state["checkpoint_path"]))
+            events_path = Path(str(state["events_path"]))
+            run_id = str(state["run_id"])
+            await _finalize_terminal_event(
+                bus,
+                checkpoint_path,
+                events_path,
+                run_id=run_id,
+                status=str(state["status"]),
+                reason=(state["reason"] if isinstance(state.get("reason"), str) else None),
+                steps=int(state["steps"]),
+            )
+            if _has_run_finished(events_path):
+                reconciled += 1
+        return reconciled
 
     # 将恢复前置失败写入 run_state 并广播唯一 run.finished，供 CLI/TUI 看到明确原因。
     async def _finish_recovery_failure(
@@ -159,19 +182,16 @@ class AgentRunner:
 
         run_path = store.runs_dir(session.id) / run_id
         events_path = run_path / "events.jsonl"
-        if not _has_run_finished(events_path):
-            bus = self._bus if self._bus is not None else EventBus()
-            async with EventWriter(events_path) as writer:
-                writer.subscribe(bus)
-                await bus.publish(
-                    RunFinishedEvent(
-                        run_id=run_id,
-                        status="failed",
-                        reason=reason,
-                        steps=context.step if context is not None else 0,
-                        ts=_now(),
-                    )
-                )
+        bus = self._bus if self._bus is not None else EventBus()
+        await _finalize_terminal_event(
+            bus,
+            checkpoint_path or run_path / "run_state.json",
+            events_path,
+            run_id=run_id,
+            status="failed",
+            reason=reason,
+            steps=context.step if context is not None else 0,
+        )
         return RunOutcome(status="failed", result="", reason=reason)
 
     # 构建工具注册表，注入 PlanManager（任务工具共享同一实例）；可选注入 SpawnAgentTool
@@ -283,17 +303,8 @@ class AgentRunner:
 
         # token 消耗统计：订阅 llm.usage 累加 run 级总量（run.finished 汇总携带），
         # bus 可能为 daemon 共享，run 结束后必须退订，避免跨 run 泄漏订阅者
-        usage_totals = {"input": 0, "output": 0, "cache_read": 0, "cache_create": 0}
-
-        # 仅累加当前 run 的 LLM 用量事件，避免共享总线上的子 run 污染汇总
-        async def _accumulate_usage(event: BaseModel) -> None:
-            if isinstance(event, LlmUsageEvent) and event.run_id == run_id:
-                usage_totals["input"] += event.input_tokens
-                usage_totals["output"] += event.output_tokens
-                usage_totals["cache_read"] += event.cache_read_input_tokens
-                usage_totals["cache_create"] += event.cache_creation_input_tokens
-
-        bus.subscribe(_accumulate_usage)
+        usage_totals, accumulate_usage = _create_usage_accumulator(run_id)
+        bus.subscribe(accumulate_usage)
 
         # Planning State：active plan 属于 session，跨 run 复用同一份状态并继续旁路发布事件。
         plan_path = (
@@ -333,6 +344,8 @@ class AgentRunner:
             await bus.publish(RunStartedEvent(run_id=run_id, goal=goal, ts=_now()))
 
             cancelled = False
+            # 当前 run 的取消事实只在本次 runner 生命周期内有效。
+            cancellation = CancellationAuthority()
             deferred_terminal = False
             try:
                 provider: LLMProvider = self._provider or make_provider(
@@ -392,9 +405,16 @@ class AgentRunner:
                     workspace=workspace,
                     checkpoint_path=run_path / "run_state.json",
                     tool_whitelist=tool_whitelist,
+                    cancellation=cancellation,
                 )
                 await loop.run(context)
+                # provider 或工具若吞掉 task cancellation，提交终态前仍要让取消获胜。
+                if not cancellation.may_commit():
+                    raise asyncio.CancelledError()
+                # 测试专用 W7 故障点：step_finished 已由 AgentLoop 写盘，但终态事件尚未发布。
+                crash_if("after_step_finished_before_run_finished")
             except asyncio.CancelledError:
+                cancellation.accept()
                 cancelled = True
                 deferred_terminal = (
                     self._permission_manager is not None
@@ -402,8 +422,33 @@ class AgentRunner:
                 )
                 if not deferred_terminal and self._permission_manager is not None:
                     self._permission_manager.cancel_run(run_id)
-                if not deferred_terminal and not context.is_done():
+                if not deferred_terminal:
                     context.mark_failed("cancelled")
+                if not deferred_terminal:
+                    try:
+                        cancelled_checkpoint = read_run_checkpoint(run_path / "run_state.json")
+                        cancelled_pending = parse_pending_tool_calls(
+                            cancelled_checkpoint.get("pending_tool_calls", [])
+                            if cancelled_checkpoint is not None
+                            else []
+                        )
+                        cancelled_phase = (
+                            read_execution_phase(cancelled_checkpoint)
+                            if cancelled_checkpoint is not None
+                            else None
+                        )
+                        write_run_checkpoint(
+                            run_path / "run_state.json",
+                            context,
+                            cancelled_pending,
+                            phase="run_failed",
+                            execution_phase=cancelled_phase,
+                            tool_whitelist=tool_whitelist,
+                        )
+                    except OSError:
+                        logging.getLogger(__name__).exception(
+                            "cannot persist cancelled run path=%s", run_path / "run_state.json"
+                        )
             except Exception:
                 logging.getLogger(__name__).exception(
                     "agent run failed run_id=%s step=%d", run_id, context.step
@@ -425,28 +470,27 @@ class AgentRunner:
                 )
 
             if not deferred_terminal:
-                await bus.publish(
-                    RunFinishedEvent(
-                        run_id=run_id,
-                        status=context.status,
-                        reason=context.reason,
-                        steps=context.step,
-                        input_tokens=usage_totals["input"],
-                        output_tokens=usage_totals["output"],
-                        cache_read_input_tokens=usage_totals["cache_read"],
-                        cache_creation_input_tokens=usage_totals["cache_create"],
-                        ts=_now(),
-                    )
+                await _finalize_terminal_event(
+                    bus,
+                    run_path / "run_state.json",
+                    run_path / "events.jsonl",
+                    run_id=run_id,
+                    status=context.status,
+                    reason=context.reason,
+                    steps=context.step,
+                    usage_totals=usage_totals,
+                    writer_active=True,
                 )
-            bus.unsubscribe(_accumulate_usage)
+            bus.unsubscribe(accumulate_usage)
 
         if not deferred_terminal and session is not None and store is not None:
-            if context.compaction_count > 0:
-                # 自动压缩已整体替换消息列表：旧线程与新列表不再是"前缀"关系，
-                # 以压缩后状态重写会话线程（write_compacted 自动留 .bak 备份）
-                store.write_compacted(session.id, context.messages)
-            else:
-                store.append_messages(session.id, context.messages[prefill_len:], run_id=run_id)
+            _commit_session_messages(
+                store,
+                session.id,
+                context,
+                new_message_start=prefill_len,
+                run_id=run_id,
+            )
 
         if cancelled:
             raise asyncio.CancelledError()
@@ -620,17 +664,9 @@ class AgentRunner:
             pending_tool_calls = []
 
         bus = self._bus if self._bus is not None else EventBus()
-        usage_totals = {"input": 0, "output": 0, "cache_read": 0, "cache_create": 0}
-
-        # 只统计恢复后的新模型调用，避免重启前的用量重复计入
-        async def _accumulate_usage(event: BaseModel) -> None:
-            if isinstance(event, LlmUsageEvent) and event.run_id == run_id:
-                usage_totals["input"] += event.input_tokens
-                usage_totals["output"] += event.output_tokens
-                usage_totals["cache_read"] += event.cache_read_input_tokens
-                usage_totals["cache_create"] += event.cache_creation_input_tokens
-
-        bus.subscribe(_accumulate_usage)
+        # 恢复阶段创建全新账本，只统计恢复后的模型调用。
+        usage_totals, accumulate_usage = _create_usage_accumulator(run_id)
+        bus.subscribe(accumulate_usage)
         provider: LLMProvider = self._provider or make_provider(self._config.llm.default_model)
         registry = self._build_registry(
             plan_manager,
@@ -685,6 +721,8 @@ class AgentRunner:
         )
         if self._observer is not None and semantics_tracker is not None:
             self._observer.bind_tracker(run_id, semantics_tracker)
+        # 恢复 run 也拥有独立取消事实，不能借用其他 run 的生命周期状态。
+        cancellation = CancellationAuthority()
         loop = AgentLoop(
             provider,
             registry,
@@ -707,15 +745,41 @@ class AgentRunner:
                 if isinstance(checkpoint.get("tool_whitelist"), list)
                 else None
             ),
+            cancellation=cancellation,
         )
 
         async with EventWriter(run_path / "events.jsonl") as writer:
             writer.subscribe(bus)
+            cancelled = False
             try:
                 await loop.resume_pending(context, pending_tool_calls)
+                if not cancellation.may_commit():
+                    raise asyncio.CancelledError()
             except asyncio.CancelledError:
+                cancellation.accept()
+                cancelled = True
                 context.mark_failed("cancelled")
-                raise
+                try:
+                    cancelled_pending = parse_pending_tool_calls(
+                        checkpoint.get("pending_tool_calls", [])
+                    )
+                    cancelled_phase = read_execution_phase(checkpoint)
+                    write_run_checkpoint(
+                        checkpoint_path,
+                        context,
+                        cancelled_pending,
+                        phase="run_failed",
+                        execution_phase=cancelled_phase,
+                        tool_whitelist=(
+                            [str(name) for name in checkpoint.get("tool_whitelist", [])]
+                            if isinstance(checkpoint.get("tool_whitelist"), list)
+                            else None
+                        ),
+                    )
+                except OSError:
+                    logging.getLogger(__name__).exception(
+                        "cannot persist cancelled recovered run path=%s", checkpoint_path
+                    )
             except Exception:
                 logging.getLogger(__name__).exception(
                     "resumed agent run failed run_id=%s step=%d", run_id, context.step
@@ -730,22 +794,25 @@ class AgentRunner:
                         ts=_now(),
                     )
                 )
-            await bus.publish(
-                RunFinishedEvent(
-                    run_id=run_id,
-                    status=context.status,
-                    reason=context.reason,
-                    steps=context.step,
-                    input_tokens=usage_totals["input"],
-                    output_tokens=usage_totals["output"],
-                    cache_read_input_tokens=usage_totals["cache_read"],
-                    cache_creation_input_tokens=usage_totals["cache_create"],
-                    ts=_now(),
-                )
+            await _finalize_terminal_event(
+                bus,
+                checkpoint_path,
+                run_path / "events.jsonl",
+                run_id=run_id,
+                status=context.status,
+                reason=context.reason,
+                steps=context.step,
+                usage_totals=usage_totals,
+                writer_active=True,
             )
-        bus.unsubscribe(_accumulate_usage)
-        if context.compaction_count > 0:
-            store.write_compacted(session.id, context.messages)
-        else:
-            store.append_messages(session.id, context.messages[len(history):], run_id=run_id)
+        bus.unsubscribe(accumulate_usage)
+        _commit_session_messages(
+            store,
+            session.id,
+            context,
+            new_message_start=len(history),
+            run_id=run_id,
+        )
+        if cancelled:
+            raise asyncio.CancelledError()
         return RunOutcome(status=context.status, result=context.result, reason=context.reason)
