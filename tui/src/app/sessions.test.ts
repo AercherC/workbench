@@ -896,7 +896,7 @@ describe("NanobotTui session navigation", () => {
       await setup.renderOnce()
       const compact = setup.captureCharFrame()
       expect(occurrences(compact, "Agent context")).toBe(0)
-      expect(occurrences(compact, "Ask nanobot anything")).toBe(1)
+      expect(occurrences(compact, "Ask Workbench anything")).toBe(1)
 
       setup.mockInput.pressEscape()
       await waitUntil(() => !ui.contextPanel.visible)
@@ -970,7 +970,7 @@ describe("NanobotTui session navigation", () => {
     expect(frame).toContain("1/2  src/first.ts  +2 -1")
     expect(frame).toContain("const newValue = 2")
     expect(frame).toContain("Diff truncated by the gateway")
-    expect(frame).not.toContain("Ask nanobot anything")
+    expect(frame).not.toContain("Ask Workbench anything")
 
     const rows = frame.split("\n")
     const y = rows.findIndex((row) => row.includes("const newValue = 2"))
@@ -1007,6 +1007,6 @@ describe("NanobotTui session navigation", () => {
     setup.mockInput.pressEscape()
     await waitUntil(() => !ui.diffViewer.visible)
     await setup.flush()
-    expect(setup.captureCharFrame()).toContain("Ask nanobot anything")
+    expect(setup.captureCharFrame()).toContain("Ask Workbench anything")
   })
 })

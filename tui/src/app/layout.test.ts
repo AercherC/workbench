@@ -71,7 +71,7 @@ describe("NanobotTui layout and themes", () => {
 
       expect(setup.renderer.width).toBe(width)
       expect(setup.renderer.height).toBe(height)
-      expect(occurrences(frame, "Ask nanobot anything")).toBe(1)
+      expect(occurrences(frame, "Ask Workbench anything")).toBe(1)
       expect(occurrences(frame, "Ready")).toBe(0)
       expect(occurrences(frame, "Getting ready…")).toBe(1)
       expect(occurrences(frame, "default ▾")).toBe(1)
@@ -522,7 +522,7 @@ describe("NanobotTui layout and themes", () => {
     await setup.renderOnce()
 
     const composerLine = setup.captureCharFrame().split("\n")
-      .find((line) => line.includes("Ask nanobot anything")) || ""
+      .find((line) => line.includes("Ask Workbench anything")) || ""
     expect(composerLine).toContain("│")
     expect(composerLine).not.toContain("┌")
     expect(composerLine).not.toContain("┐")
@@ -658,7 +658,7 @@ describe("NanobotTui layout and themes", () => {
     const frame = setup.captureCharFrame()
     const userLine = frame.split("\n").find((line) => line.includes("User question")) || ""
     const agentLine = frame.split("\n").find((line) => line.includes("Agent **answer**")) || ""
-    const headerLine = frame.split("\n").find((line) => line.includes(">_  nanobot")) || ""
+    const headerLine = frame.split("\n").find((line) => line.includes(">_  Workbench")) || ""
     const headerBorder = frame.split("\n").find((line) => line.includes("╭")) || ""
 
     expect(userLine).toContain("› User question")
@@ -704,13 +704,13 @@ describe("NanobotTui layout and themes", () => {
       return line
     }
     const messageLine = lineContaining("Aligned message")
-    const composerLine = lineContaining("Ask nanobot anything")
+    const composerLine = lineContaining("Ask Workbench anything")
     const contentColumn = messageLine.indexOf("Aligned message")
 
     expect(lineContaining("default ▾").indexOf("default ▾")).toBe(contentColumn)
     expect(lineContaining("Ready").indexOf("Ready")).toBe(contentColumn)
     expect(composerLine.indexOf("│")).toBe(messageLine.indexOf("›"))
-    expect(composerLine.indexOf("Ask nanobot anything")).toBe(contentColumn)
+    expect(composerLine.indexOf("Ask Workbench anything")).toBe(contentColumn)
   })
 
   test("shows context usage in the idle footer", async () => {

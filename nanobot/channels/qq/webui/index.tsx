@@ -17,7 +17,7 @@ export default {
     color: "#12B7F5",
     setup: {
       mode: "connect",
-      command: "nanobot channels login qq",
+      command: "workbench channels login qq",
       manualFields: [
         { key: "channels.qq.appId", section: "credentials" },
         { key: "channels.qq.secret", section: "credentials" },

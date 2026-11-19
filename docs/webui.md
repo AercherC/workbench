@@ -1,36 +1,36 @@
-# Nanobot WebUI: Browser Workbench for Self-Hosted AI Agents
+# Workbench WebUI: Browser Workbench for Self-Hosted AI Agents
 
-<!-- Meta description: Run nanobot from a browser WebUI with persistent and temporary chats, visible tool activity, workspace controls, Apps, skill discovery, settings, and Automations. -->
+<!-- Meta description: Run Workbench from a browser WebUI with persistent and temporary chats, visible tool activity, workspace controls, Apps, skill discovery, settings, and Automations. -->
 
-The WebUI is nanobot's browser workbench for persistent topics, grouped conversation panes, temporary chats, visible agent activity, workspace controls, Apps, skill discovery, settings, and Automations in one place. It shares the gateway and saved sessions with the native terminal client.
+The WebUI is Workbench's browser workbench for persistent topics, grouped conversation panes, temporary chats, visible agent activity, workspace controls, Apps, skill discovery, settings, and Automations in one place. It shares the gateway and saved sessions with the native terminal client.
 
 For a screenshot, see the [project README](../README.md). This guide follows the current source tree; some features are newer than the published release.
 
-The published `nanobot-ai` wheel already includes the WebUI bundle. You only need the `webui/` source directory when you are changing the frontend itself.
+A Workbench wheel built with the WebUI assets includes the bundle. You only need the `webui/` source directory when you are changing the frontend itself.
 
 ## Open the WebUI
 
 Use the launcher:
 
 ```bash
-nanobot webui
+workbench webui
 ```
 
-`nanobot webui` asks for one confirmation on a new installation, creates the config/workspace, enables the local WebSocket channel, and generates a WebUI bootstrap secret when one is missing. It starts or joins the same gateway used by the native TUI and opens the browser. Fresh official-installer environments start it persistently and return control to the terminal; other installations keep the attached on-demand launch. With a fresh config, it can open before a model is configured so you can finish setup in **Settings → Models**. The first-run path binds the WebUI to `127.0.0.1` by default, so it is not available from other devices on your LAN. The startup summary groups the login link, model setup guidance, config, and exit controls with blank lines. While attached, the launcher displays new gateway warnings and errors; use the printed logs command for full output.
+`workbench webui` asks for one confirmation on a new installation, creates the config/workspace, enables the local WebSocket channel, and generates a WebUI bootstrap secret when one is missing. It starts or joins the same gateway used by the native TUI and opens the browser. Fresh official-installer environments start it persistently and return control to the terminal; other installations keep the attached on-demand launch. With a fresh config, it can open before a model is configured so you can finish setup in **Settings → Models**. The first-run path binds the WebUI to `127.0.0.1` by default, so it is not available from other devices on your LAN. The startup summary groups the login link, model setup guidance, config, and exit controls with blank lines. While attached, the launcher displays new gateway warnings and errors; use the printed logs command for full output.
 
-Outside an installer-managed environment, use `nanobot webui --detach` to open the browser and keep the gateway running after the terminal closes. Alternatively, start or promote the same shared gateway explicitly:
+Outside an installer-managed environment, use `workbench webui --detach` to open the browser and keep the gateway running after the terminal closes. Alternatively, start or promote the same shared gateway explicitly:
 
 ```bash
-nanobot gateway --background
+workbench gateway --background
 ```
 
-`nanobot webui --background` remains deprecated and prints migration guidance. All launch routes use the same gateway lifecycle owner and state.
+`workbench webui --background` remains deprecated and prints migration guidance. All launch routes use the same gateway lifecycle owner and state.
 
-Each foreground WebUI or TUI launcher releases only its own client. The last interactive launcher stops an on-demand gateway, but not a persistent one. Manage the persistent gateway with `nanobot gateway status`, `nanobot gateway logs`, `nanobot gateway restart`, and `nanobot gateway stop`. Use the printed instance-specific commands when you selected a custom config or workspace. `--detach --dev` is unsupported; development remains attached.
+Each foreground WebUI or TUI launcher releases only its own client. The last interactive launcher stops an on-demand gateway, but not a persistent one. Manage the persistent gateway with `workbench gateway status`, `workbench gateway logs`, `workbench gateway restart`, and `workbench gateway stop`. Use the printed instance-specific commands when you selected a custom config or workspace. `--detach --dev` is unsupported; development remains attached.
 
 The browser signs in automatically using the generated credential in the launch URL. The terminal also prints the complete login link: if automatic opening fails, copy that link into your browser, including the fragment after `#`. In WSL, the launcher opens your Windows default browser through Windows PowerShell; an explicit `BROWSER` setting takes precedence. If Windows integration is unavailable, open the printed link in your Windows browser. The plain page address does not sign in a new browser. Treat the login link as a credential and do not share it.
 
-`nanobot webui --no-open` prints the same login link without opening a browser. Development mode uses the Vite address, normally `http://127.0.0.1:5173`, with the same gateway authentication.
+`workbench webui --no-open` prints the same login link without opening a browser. Development mode uses the Vite address, normally `http://127.0.0.1:5173`, with the same gateway authentication.
 
 If no provider is configured, follow the **Next step** prompt to open **Settings → Models**. Errors for a configured provider appear with that prompt.
 
@@ -58,11 +58,11 @@ The WebUI is served by the WebSocket channel on port `8765` by default. The gate
 
 ### macOS Dock icon
 
-In a local macOS desktop session, `nanobot webui` shows the nanobot cat in the Dock. Click it to open the current local WebUI in your default browser. `--no-open` keeps the icon but does not open a page automatically. SSH, headless, Windows and Linux launches keep their existing behavior. A one-shot connection to an unmanaged gateway does not leave an icon behind.
+In a local macOS desktop session, `workbench webui` shows the Workbench cat in the Dock. Click it to open the current local WebUI in your default browser. `--no-open` keeps the icon but does not open a page automatically. SSH, headless, Windows and Linux launches keep their existing behavior. A one-shot connection to an unmanaged gateway does not leave an icon behind.
 
-Ordinary foreground launchers for the same instance, browser address and installation share an icon. The last WebUI launcher removes it when it exits, including after a terminal crash. For `--detach` and official-installer automatic background launch, the gateway owns the icon instead: closing the terminal does not remove it. An ordinary restart, successful update or supported automatic restoration shows it again once that gateway is activated. The icon can disappear while the service is stopped for an update; it is not an update-progress indicator. `nanobot gateway stop` removes it without changing configuration or chats.
+Ordinary foreground launchers for the same instance, browser address and installation share an icon. The last WebUI launcher removes it when it exits, including after a terminal crash. For `--detach` and official-installer automatic background launch, the gateway owns the icon instead: closing the terminal does not remove it. An ordinary restart, successful update or supported automatic restoration shows it again once that gateway is activated. The icon can disappear while the service is stopped for an update; it is not an update-progress indicator. `workbench gateway stop` removes it without changing configuration or chats.
 
-Use `--no-dock` to disable the icon for a launcher. In detached mode this also remembers the choice for that instance's later restarts; running `nanobot webui` without it enables the background icon again. The request is stored beside the runtime state as a small `.dock` file, without a URL or credentials. Choosing **Hide Dock Icon** or quitting the icon hides only this shortcut, not the gateway or its tasks. It stays hidden until another explicit launch or service restart. The icon is not a standalone launcher to keep pinned when nanobot is stopped.
+Use `--no-dock` to disable the icon for a launcher. In detached mode this also remembers the choice for that instance's later restarts; running `workbench webui` without it enables the background icon again. The request is stored beside the runtime state as a small `.dock` file, without a URL or credentials. Choosing **Hide Dock Icon** or quitting the icon hides only this shortcut, not the gateway or its tasks. It stays hidden until another explicit launch or service restart. The icon is not a standalone launcher to keep pinned when Workbench is stopped.
 
 The helper uses the installed Python and macOS frameworks, with no Xcode, extra Python dependency, executable download or separate updater. Its temporary application wrapper is private to the OS user. The login URL stays in memory and a private socket, never in process arguments or a file. The helper holds no installation or data lease, and protected restart does not start it until activation. A missing image or unavailable desktop does not prevent WebUI startup, updates or independent recovery. Non-loopback browser addresses continue to use the normal browser launcher.
 
@@ -72,7 +72,7 @@ On wide screens, use the message rail on the left to browse saved prompts; click
 
 ## Sharing access
 
-The WebUI is an administration interface for one nanobot instance. Signed-in WebUI users can work with its saved topics and manage models, channels, Apps, automations, and settings within the gateway's supported capabilities. There are no per-user roles or private topic ownership boundaries. Remote package installation has an additional restriction described under [LAN Access](#lan-access); that restriction does not turn other WebUI users into read-only users.
+The WebUI is an administration interface for one Workbench instance. Signed-in WebUI users can work with its saved topics and manage models, channels, Apps, automations, and settings within the gateway's supported capabilities. There are no per-user roles or private topic ownership boundaries. Remote package installation has an additional restriction described under [LAN Access](#lan-access); that restriction does not turn other WebUI users into read-only users.
 
 Share WebUI access only with people you trust to administer the same agent. To give someone chat access without the administration interface, connect a [chat platform](./chat-apps.md) and configure its access policy. Channel approval still does not create a separate agent or memory store. For separate clients or users whose data must not mix, use [separate instances](./multiple-instances.md).
 
@@ -107,8 +107,6 @@ This path avoids hand-editing `config.json` for normal setup. Use the reference 
 
 ### Optional GitHub invitation
 
-Returning users may see an illustrated invitation to star nanobot on GitHub. It follows the WebUI language and theme; the button's star animation also supports keyboard focus and respects reduced-motion preferences. **Maybe later**, the close button, or Escape dismisses it for now. **Don't ask again** or opening GitHub from the invitation stops future reminders for the gateway instance, including in other browsers. Starring is optional and never required to use nanobot.
-
 ## Topic Workspace
 
 The sidebar is the topic switcher. Each topic keeps its own history, title, workspace selection, and linked automations. Use a new topic when you want a separate context; use fork when you want to continue from an existing point without changing the original thread.
@@ -123,7 +121,7 @@ Open a topic's sidebar action menu and choose **Create group** to turn it into a
 
 Use **Pane layout** to choose columns, rows, a grid, BSP, or a main pane with a stack. Drag a divider to resize panes. Each pane has its own conversation; select one to direct the shared composer to that topic. Group membership and layout persist across refreshes. Grouping topics does not merge their histories.
 
-To use work from another topic, mention it with `@` and tell nanobot what you need. See [Composer](#composer) for how to add a topic reference.
+To use work from another topic, mention it with `@` and tell Workbench what you need. See [Composer](#composer) for how to add a topic reference.
 
 ### Activity and context usage
 
@@ -153,7 +151,7 @@ Select a file reference to preview it. Right-click the reference or its preview 
 
 File previews follow the active topic's access mode. Restricted workspace access previews only files under the selected workspace. Full Access can preview files outside the workspace when that access mode is allowed by the gateway.
 
-Website links normally open in a new browser tab. Right-click a link (or press **Shift+F10** while it is focused) for link actions. On mobile, use the reply's **Message actions → View links** menu. **Preview website** appears only when the current browser and URL allow credential-isolated embedding; otherwise the menu explains the restriction and keeps **Open in browser** and **Copy link** available. Sites can still refuse embedding through their own security headers. nanobot does not proxy pages or bypass those restrictions; use **Open in browser** instead.
+Website links normally open in a new browser tab. Right-click a link (or press **Shift+F10** while it is focused) for link actions. On mobile, use the reply's **Message actions → View links** menu. **Preview website** appears only when the current browser and URL allow credential-isolated embedding; otherwise the menu explains the restriction and keeps **Open in browser** and **Copy link** available. Sites can still refuse embedding through their own security headers. Workbench does not proxy pages or bypass those restrictions; use **Open in browser** instead.
 
 On touch devices with Visual Viewport support, the app follows the visible area when the on-screen keyboard opens or pans the page. Navigation and the composer stay in view while messages scroll independently. Session search also follows the visible area: the search field stays above the keyboard and results scroll inside the dialog. In short landscape viewports, its input and results sit side by side so a result remains reachable. Taller dialogs scroll from their top instead of centering content outside the visible area. The `@` mention and `/` command menus use the visible app area above or below the composer, including when the keyboard pans the page. Scroll within a menu to reach more results. Mention rows use the app's larger touch targets on phones while retaining desktop density. In very short, wide viewports (such as landscape with the keyboard open), menus sit beside the input instead of overflowing the scrollable composer. Scroll the menu for more candidates and the input area for its controls. If the browser bars and keyboard leave no usable page area, dismiss the keyboard or return to portrait. Pinch zoom keeps the existing layout instead of resizing it to the magnified area; normal fitting resumes when you return to the default zoom. Non-touch desktop and native-host layout remain unchanged.
 
@@ -163,7 +161,7 @@ On touch devices, preview tab controls and the full-screen image viewer's close 
 
 Open the context indicator beside the composer model badge to see how much of the model's context window is in use. The **Recent rounds** chart shows input tokens for each logical model round, including tool-call rounds. Hover or focus a bar for input tokens, output tokens, generation time, and the KV cache hit rate when reported. Provider usage may be estimated or unavailable; these figures are not a billing statement.
 
-When nanobot compacts context, the timeline shows its progress and outcome. The model continues with a summary and any messages after it; messages covered by the summary remain in your chat history but are no longer sent to the model verbatim. Use `/compact` to compact the current topic's context manually. See [Memory](./memory.md) for compaction and Dream consolidation.
+When Workbench compacts context, the timeline shows its progress and outcome. The model continues with a summary and any messages after it; messages covered by the summary remain in your chat history but are no longer sent to the model verbatim. Use `/compact` to compact the current topic's context manually. See [Memory](./memory.md) for compaction and Dream consolidation.
 
 ### Model failures
 
@@ -171,17 +169,17 @@ After a model request fails and automatic retries stop, the WebUI shows the fail
 
 ### Delegated work
 
-When nanobot delegates work to subagents, a work group appears under the request that started it. Progress continues to update after the main reply finishes. Completed tasks stay available for inspection, and refreshing or reopening the WebUI restores saved progress and results without restarting the work.
+When Workbench delegates work to subagents, a work group appears under the request that started it. Progress continues to update after the main reply finishes. Completed tasks stay available for inspection, and refreshing or reopening the WebUI restores saved progress and results without restarting the work.
 
 Work groups follow the browser's **Activity details** preference: **Auto** opens running work and folds it when all tasks finish; **Expanded** keeps it open by default. You can also expand or fold a group manually to check individual outcomes, including failures and partial results.
 
-Select a task to open its read-only conversation on the right, or across the screen on mobile. Read its messages, tool activity, file edits, and results, including formatted Markdown. Closing the details leaves the task running; its stop button cancels only that task. Give follow-up instructions to nanobot in the main conversation.
+Select a task to open its read-only conversation on the right, or across the screen on mobile. Read its messages, tool activity, file edits, and results, including formatted Markdown. Closing the details leaves the task running; its stop button cancels only that task. Give follow-up instructions to Workbench in the main conversation.
 
 These controls appear when the connected host supports subagent tasks. See [Subagents](./concepts.md#subagents) for cancellation, saved history, and gateway restart behavior.
 
 ## Temporary Chats
 
-Use a temporary chat for a conversation that should not be added to nanobot's topic history or long-term memory:
+Use a temporary chat for a conversation that should not be added to Workbench's topic history or long-term memory:
 
 1. Select **New topic**.
 2. Select the **Temporary chat** control in the page header.
@@ -195,7 +193,7 @@ Temporary does not mean consequence-free. Requests still go to the configured mo
 
 ## Workspace and Access
 
-Use the workspace picker to browse folders on the connected nanobot host, enter an absolute path, or return to recent and starred projects; favorites persist across gateway restarts. The host name appears above saved locations. Project paths refer to that machine, not the browser's filesystem.
+Use the workspace picker to browse folders on the connected Workbench host, enter an absolute path, or return to recent and starred projects; favorites persist across gateway restarts. The host name appears above saved locations. Project paths refer to that machine, not the browser's filesystem.
 
 Use the breadcrumb nodes or Back and Forward controls to navigate. **Last visited folder** returns directly to the folder you most recently left, restoring its directory columns, selected rows, filter, and scroll positions. **Filter this folder** only filters the current directory. Click the empty area in the path bar or press **Cmd/Ctrl+Shift+G** to enter a host path; Tab completes it and Enter opens it. Click outside the input or press Escape to cancel path editing; **Confirm** confirms the edited path. Browsing does not change the workspace until you choose **Confirm**. **Cancel** leaves the current workspace unchanged. Desktop uses directory columns with Shift+wheel horizontal scrolling; narrow screens show one folder at a time, with favorites and recent projects under **Saved locations**. Directory columns settle on complete rows after scrolling.
 
@@ -223,7 +221,7 @@ The composer supports plain messages, image attachments, slash commands, and `@`
 
 To reference another topic, type or paste its complete handle (such as `@luma`), choose it from the `@` menu, or drag it from the sidebar into the composer. Recognized handles are highlighted; unknown handles remain plain text. You can reference up to eight different topics in one message.
 
-Ask nanobot to find, read, or send messages to other saved topics, including those in other projects. For example, “Summarize @luma” or “Send this update to @luma.” Mentioning a topic alone does not send a message to it.
+Ask Workbench to find, read, or send messages to other saved topics, including those in other projects. For example, “Summarize @luma” or “Send this update to @luma.” Mentioning a topic alone does not send a message to it.
 
 On touch-primary phones and tablets, **Enter** inserts a newline; tap the send arrow to submit. This also applies when a coarse-pointer tablet has a hardware keyboard attached. On desktop, **Enter** sends and **Shift+Enter** adds a newline. An open slash-command or mention menu takes precedence: Enter selects its item.
 
@@ -252,16 +250,16 @@ Test a new channel with a private DM. When a supported channel sends a pairing c
 Open Apps from the sidebar to review and manage installable capabilities. The default **Ready** view shows only capabilities that can be used immediately:
 
 - **Agent Plugins** are local packages that can bundle skills, MCP servers, or both. A package under `<workspace>/plugins/` is installed but remains inactive until you enable it in Apps.
-- **CLI Apps** are local command-line adapters that nanobot runs on your machine. Their installer manages the executable and exposes its adapter through the same plugin activation model. Installing an adapter does not modify the native desktop or web app it connects to.
+- **CLI Apps** are local command-line adapters that Workbench runs on your machine. Their installer manages the executable and exposes its adapter through the same plugin activation model. Installing an adapter does not modify the native desktop or web app it connects to.
 - **MCP** lists Model Context Protocol servers. Presets provide known configurations, and the **Add MCP server** panel accepts stdio, HTTP, and SSE servers. Custom HTTP/SSE servers can use no authentication, OAuth, or request headers. After saving an OAuth server, choose **Connect** to open its sign-in page. Presets such as Xmind, Notion, and Linear already use OAuth. HTTPS and localhost WebUIs return automatically; a remote plain-HTTP WebUI shows one field for pasting the complete localhost callback URL.
 
 CLI Apps run with a limited environment that excludes provider API keys. On Unix, they inherit `XDG_RUNTIME_DIR` when it is set in the gateway's environment, so desktop CLIs such as Obsidian can locate the running application. Start the gateway in the same desktop session as the app to inherit that runtime directory.
 
-Apps intentionally does not list nanobot runtime support packages such as `api` or `bedrock`. Those packages enable providers, servers, or channels; they are not tools that can be attached to a turn with `@`. Manage them from **System**, **Models**, or **Web**. PDF and common Office document readers are included in nanobot and activate automatically when a file is attached. The equivalent CLI for optional integrations remains `nanobot plugins`. See [`cli-reference.md`](./cli-reference.md#optional-features). That command manages nanobot runtime extras, not Agent Plugin packages.
+Apps intentionally does not list Workbench runtime support packages such as `api` or `bedrock`. Those packages enable providers, servers, or channels; they are not tools that can be attached to a turn with `@`. Manage them from **System**, **Models**, or **Web**. PDF and common Office document readers are included in Workbench and activate automatically when a file is attached. The equivalent CLI for optional integrations remains `workbench plugins`. See [`cli-reference.md`](./cli-reference.md#optional-features). That command manages Workbench runtime extras, not Agent Plugin packages.
 
-Some MCP presets connect to hosted keyless endpoints. For example, the Firecrawl preset uses Firecrawl's hosted MCP endpoint for search, scrape, crawl, and extraction tools without requiring an API key. This does not replace nanobot's built-in web search provider; mention the Firecrawl MCP preset with `@` when a turn needs Firecrawl's richer web data tools.
+Some MCP presets connect to hosted keyless endpoints. For example, the Firecrawl preset uses Firecrawl's hosted MCP endpoint for search, scrape, crawl, and extraction tools without requiring an API key. This does not replace Workbench's built-in web search provider; mention the Firecrawl MCP preset with `@` when a turn needs Firecrawl's richer web data tools.
 
-The Parallel Search preset connects to the free, anonymous Parallel Search MCP endpoint and exposes `web_search` and `web_fetch` without requiring an API key. It is an optional integration and does not replace nanobot's built-in web search provider; mention `@parallel-search` when a turn should use it.
+The Parallel Search preset connects to the free, anonymous Parallel Search MCP endpoint and exposes `web_search` and `web_fetch` without requiring an API key. It is an optional integration and does not replace Workbench's built-in web search provider; mention `@parallel-search` when a turn should use it.
 
 After a CLI App or MCP server is available, mention it from the composer with `@` to attach that tool to the next message. Plugin-provided skills participate in normal skill discovery and can be invoked with `$skill-name`.
 
@@ -275,14 +273,14 @@ Marketplace skills are third-party instructions and may include executable scrip
 
 ## Automations
 
-Automations are agent turns that run later in a linked topic. Create them from the topic or channel where they are supposed to run so nanobot keeps the correct target context. When an automation runs, it normally delivers the result back to that topic.
+Automations are agent turns that run later in a linked topic. Create them from the topic or channel where they are supposed to run so Workbench keeps the correct target context. When an automation runs, it normally delivers the result back to that topic.
 
 For the full automation model, creation flow, trigger CLI usage, and delivery semantics, see [`automations.md`](./automations.md).
 
 There are two user-facing automation types:
 
 - Scheduled automations, created by the agent's cron tool, run at a time, interval, or cron expression.
-- Local triggers, created with `/trigger <name>`, run when you call a local command such as `nanobot trigger trg_8K4P2Q9X "Review PR #4502"`.
+- Local triggers, created with `/trigger <name>`, run when you call a local command such as `workbench trigger trg_8K4P2Q9X "Review PR #4502"`.
 
 For recurring background checks that should stay quiet unless there is something useful to report, use the protected heartbeat job by editing `HEARTBEAT.md` instead of creating a chat automation.
 
@@ -298,9 +296,9 @@ Use the Automations view to:
 
 Search accepts plain text and field filters such as `name:backup`, `chat:WeChat`, `schedule:09:30`, `cron:"0 23 * * *"`, `trigger`, and `status:paused`.
 
-An automation without a linked topic cannot be enabled or run from the WebUI, because nanobot would not know where to deliver the scheduled turn. Recreate it from the target topic or channel so the automation has complete context.
+An automation without a linked topic cannot be enabled or run from the WebUI, because Workbench would not know where to deliver the scheduled turn. Recreate it from the target topic or channel so the automation has complete context.
 
-Local triggers do not have a WebUI "Run now" action because each run needs a message. Use the copied `nanobot trigger ...` command and replace `"message"` with the content that should be delivered.
+Local triggers do not have a WebUI "Run now" action because each run needs a message. Use the copied `workbench trigger ...` command and replace `"message"` with the content that should be delivered.
 
 ## Settings
 
@@ -332,7 +330,7 @@ The gateway refuses to start with `host` set to `"0.0.0.0"` unless `token` or `t
 
 For HTTPS, configure [`sslCertfile` and `sslKeyfile`](./websocket.md#tlsssl) on the WebSocket channel or terminate TLS at a reverse proxy.
 
-Remote WebUI clients with a valid token can view and use Apps and installed skills. Actions that install missing nanobot support packages or third-party marketplace skills are blocked by default. To let trusted remote administrators perform those installations through the WebUI, opt in explicitly:
+Remote WebUI clients with a valid token can view and use Apps and installed skills. Actions that install missing Workbench support packages or third-party marketplace skills are blocked by default. To let trusted remote administrators perform those installations through the WebUI, opt in explicitly:
 
 <details>
 <summary>Manual configuration</summary>
@@ -347,7 +345,7 @@ Remote WebUI clients with a valid token can view and use Apps and installed skil
 
 </details>
 
-Use this only for a private deployment where every authenticated WebUI user is trusted to change nanobot's Python environment and install workspace skill instructions or scripts. If you publish the WebUI through Nginx, Caddy, Cloudflare Tunnel, or a similar service, treat it as remote access and leave package and skill installs disabled unless that is intentional.
+Use this only for a private deployment where every authenticated WebUI user is trusted to change Workbench's Python environment and install workspace skill instructions or scripts. If you publish the WebUI through Nginx, Caddy, Cloudflare Tunnel, or a similar service, treat it as remote access and leave package and skill installs disabled unless that is intentional.
 
 Optional feature installs use pip's configured package index, including `PIP_INDEX_URL`. skills.sh marketplace installs use `npx` instead.
 
@@ -359,21 +357,21 @@ Leave remote package installs disabled when the WebUI is exposed beyond a privat
 
 HTTP(S) links in replies have a **Link actions** menu: right-click the link or press Shift+F10 while it is focused. Touch and hold keeps the browser's native link menu. For in-app actions on touch devices, open the message's existing **Message actions → View links** entry. It lists only the web links rendered in that message, not URLs inside code blocks or file references. Choose a link to copy it, open it externally, or preview it beside the current conversation. On phone-sized screens, Copy and Message actions sit below the message, leaving the full text width available. Message actions opens a bottom sheet; close it with its close button, by tapping outside, or with Escape. Desktop keeps the hover-triggered message popover. On desktop, hovering or focusing a message also reveals a short timestamp below its actions: a 24-hour clock for today, or month/day for every other date. Hover or focus that label for the full local date and time, including the year. Replies use their completion timestamp when available, otherwise their creation timestamp. There is no persistent action button beside each link and no custom long-press gesture to interfere with scrolling or text selection. Ordinary clicks still open links in a browser tab. File and session links keep their own behavior.
 
-The sidebar shares space with file previews and has refresh, external-open and close controls. Escape closes it when focus is in the nanobot page, unless a menu or dialog handles Escape first. Once focus is inside a third-party page, use the sidebar's close button. The opened address and width are remembered per session for this app connection, not written to browser storage. Returning to a session reloads the original address; it does not preserve the website's DOM, navigation history or forms. The header shows the **original link**, not a live address bar for navigation inside the embedded page.
+The sidebar shares space with file previews and has refresh, external-open and close controls. Escape closes it when focus is in the Workbench page, unless a menu or dialog handles Escape first. Once focus is inside a third-party page, use the sidebar's close button. The opened address and width are remembered per session for this app connection, not written to browser storage. Returning to a session reloads the original address; it does not preserve the website's DOM, navigation history or forms. The header shows the **original link**, not a live address bar for navigation inside the embedded page.
 
 This is a restricted preview, not a full browser. It requires browser support for credentialless iframes and is disabled in the native host until a separate untrusted-content boundary is available. Unsupported browsers can still copy links and open new tabs. Previews use an opaque-origin sandbox with scripts but without same-origin access, forms, popups, downloads or top navigation. No gateway token, host bridge or parent storage is passed into the frame.
 
-Sites may refuse embedding via CSP or X-Frame-Options, and sign-in or some interactive features may not work. Use **Open in browser** if the frame is blank or reports a failure. The browser does not reliably expose an embedding failure to nanobot, so a frame load event is not presented as a success signal. Nanobot does not proxy pages or bypass their headers. Same-origin nanobot URLs and HTTP pages embedded from an HTTPS WebUI are not previewed.
+Sites may refuse embedding via CSP or X-Frame-Options, and sign-in or some interactive features may not work. Use **Open in browser** if the frame is blank or reports a failure. The browser does not reliably expose an embedding failure to Workbench, so a frame load event is not presented as a success signal. Workbench does not proxy pages or bypass their headers. Same-origin Workbench URLs and HTTP pages embedded from an HTTPS WebUI are not previewed.
 
-`localhost` and loopback addresses refer to the device running your browser, not a remote nanobot gateway. This feature does not forward remote ports.
+`localhost` and loopback addresses refer to the device running your browser, not a remote Workbench gateway. This feature does not forward remote ports.
 
 ### Connection checks
 
 If the page does not open, check these in order:
 
-1. `nanobot agent -m "Hello!"` works in the same Python environment.
+1. `workbench agent -m "Hello!"` works in the same Python environment.
 2. `~/.nanobot/config.json` does not explicitly set `channels.websocket.enabled` to `false`.
-3. `nanobot gateway` is still running.
+3. `workbench gateway` is still running.
 4. You are opening port `8765`, not the gateway health port.
 5. LAN access uses `host: "0.0.0.0"` and a token or token issue secret.
 

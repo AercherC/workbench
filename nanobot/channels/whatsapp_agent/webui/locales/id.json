@@ -2,8 +2,8 @@
   "setup": {
     "docsLabel": "Buka panduan penyiapan agen",
     "officialLabel": "Buka bantuan agen WhatsApp",
-    "summary": "Hubungkan nanobot melalui API WhatsApp Agent Platform. Hanya Anda yang dapat mengobrol dengannya, dan agen tidak dapat mengakses obrolan WhatsApp Anda yang lain.",
-    "privacyNotice": "Obrolan dengan agen tidak dienkripsi secara menyeluruh. Pesan diproses oleh nanobot dan penyedia model yang Anda konfigurasikan.",
+    "summary": "Hubungkan Workbench melalui API WhatsApp Agent Platform. Hanya Anda yang dapat mengobrol dengannya, dan agen tidak dapat mengakses obrolan WhatsApp Anda yang lain.",
+    "privacyNotice": "Obrolan dengan agen tidak dienkripsi secara menyeluruh. Pesan diproses oleh Workbench dan penyedia model yang Anda konfigurasikan.",
     "fields": {
       "token": {
         "label": "Token API",

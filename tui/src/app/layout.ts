@@ -22,7 +22,7 @@ import type { RuntimeControls } from "../views/runtime-controls"
 import type { UsagePanel } from "../views/usage-panel"
 import type { Palette } from "./theme"
 
-export const COMPOSER_PLACEHOLDER = "Ask nanobot anything"
+export const COMPOSER_PLACEHOLDER = "Ask Workbench anything"
 export const ACTIVE_COMPOSER_PLACEHOLDER = "Enter send now  Tab send next"
 export const COMPACT_ACTIVE_COMPOSER_PLACEHOLDER = "Enter now  Tab next"
 

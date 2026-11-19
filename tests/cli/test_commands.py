@@ -385,7 +385,7 @@ def test_onboard_fresh_install(mock_paths):
     assert result.exit_code == 0
     assert "Created config" in result.stdout
     assert "Created workspace" in result.stdout
-    assert "nanobot is ready" in result.stdout
+    assert "Workbench is ready" in result.stdout
     assert config_file.exists()
     assert (workspace_dir / "AGENTS.md").exists()
     assert (workspace_dir / "memory" / "MEMORY.md").exists()
@@ -398,7 +398,7 @@ def test_onboard_recommends_webui(mock_paths):
     result = runner.invoke(app, ["onboard"])
 
     assert result.exit_code == 0
-    assert "✓ nanobot is ready. Run: nanobot webui" in result.stdout
+    assert "✓ Workbench is ready. Run: nanobot webui" in result.stdout
 
 
 def test_onboard_existing_config_refresh(mock_paths):
@@ -2397,7 +2397,7 @@ def test_webui_detached_gateway_does_not_retain_launcher_lease(monkeypatch, tmp_
     assert "start_options" in seen
     assert "attached_runtime" not in seen
     assert "lease_release_wait_for_stop" not in seen
-    assert "Stop nanobot" in result.stdout
+    assert "Stop the Workbench gateway" in result.stdout
     assert len(requested) == 1
     assert requested[0][0].parent == tmp_path / "run"
     assert requested[0][1] is not no_dock

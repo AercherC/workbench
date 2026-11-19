@@ -1,5 +1,5 @@
 {
-  "description": "Gunakan nanobot dari issue Linear melalui Agent Session native.",
+  "description": "Gunakan Workbench dari issue Linear melalui Agent Session native.",
   "requirements": "Aplikasi OAuth Linear privat dan URL callback HTTPS publik yang stabil",
   "setup": {
     "docsLabel": "Buka panduan penyiapan Linear",
@@ -21,7 +21,7 @@
       "clientSecret": {
         "label": "Secret klien OAuth",
         "placeholder": "••••••",
-        "help": "Hanya disimpan oleh instans nanobot ini."
+        "help": "Hanya disimpan oleh instans Workbench ini."
       },
       "webhookSigningSecret": {
         "label": "Secret penandatanganan webhook",
@@ -52,7 +52,7 @@
       "allowFrom": {
         "label": "Pengguna Linear yang diizinkan",
         "placeholder": "ID pengguna Linear, dipisahkan koma",
-        "help": "Pilih siapa yang boleh memakai koneksi ini.\n\nBiarkan kosong untuk memakai pairing nanobot, atau gunakan * untuk mengizinkan semua pengguna di workspace yang terhubung."
+        "help": "Pilih siapa yang boleh memakai koneksi ini.\n\nBiarkan kosong untuk memakai pairing Workbench, atau gunakan * untuk mengizinkan semua pengguna di workspace yang terhubung."
       },
       "showReasoning": {
         "label": "Tampilkan penalaran",
@@ -67,7 +67,7 @@
     "enterSecret": "Masukkan rahasia",
     "secretSaveFailed": "Penyimpanan belum dapat dikonfirmasi. Coba lagi atau batalkan.",
     "authorizeTitle": "Otorisasi di Linear",
-    "authorizeDescription": "Otorisasi di Linear, lalu kembali ke sini.\n\nLanjutkan di Linear untuk memilih workspace dan mengizinkan nanobot. Kembali ke sini setelah selesai.",
+    "authorizeDescription": "Otorisasi di Linear, lalu kembali ke sini.\n\nLanjutkan di Linear untuk memilih workspace dan mengizinkan Workbench. Kembali ke sini setelah selesai.",
     "waiting": "Menunggu otorisasi Linear...",
     "connected": "Linear telah terhubung.",
     "stopped": "Otorisasi dihentikan.",
@@ -94,7 +94,7 @@
     "workspaceActions": "Kelola {{name}}",
     "reauthorize": "Otorisasi ulang",
     "disconnectTitle": "Hapus {{name}}?",
-    "disconnectDescription": "Hapus akses ruang kerja; simpan riwayat.\n\nCabut otorisasi ruang kerja ini dan hapus pengaturan akses anggotanya di nanobot. Issue, komentar, dan riwayat nanobot tetap disimpan. Ruang kerja lain tidak terpengaruh. Anda dapat mengotorisasi ulang nanti.",
+    "disconnectDescription": "Hapus akses ruang kerja; simpan riwayat.\n\nCabut otorisasi ruang kerja ini dan hapus pengaturan akses anggotanya di Workbench. Issue, komentar, dan riwayat Workbench tetap disimpan. Ruang kerja lain tidak terpengaruh. Anda dapat mengotorisasi ulang nanti.",
     "disconnectLast": "Ini adalah ruang kerja terakhir yang terhubung, jadi kanal Linear juga akan dinonaktifkan.",
     "disconnecting": "Menghapus…",
     "addWorkspace": "Hubungkan ruang kerja",
@@ -117,7 +117,7 @@
   },
   "members": {
     "title": "Akses anggota",
-    "help": "Izinkan anggota menggunakan nanobot tanpa kode pemasangan. Cakupan izin Linear tetap berlaku dan tidak memberikan akses ke antarmuka admin nanobot. Menonaktifkan akses memblokir permintaan baru, bukan tugas yang sedang berjalan.",
+    "help": "Izinkan anggota menggunakan Workbench tanpa kode pemasangan. Cakupan izin Linear tetap berlaku dan tidak memberikan akses ke antarmuka admin Workbench. Menonaktifkan akses memblokir permintaan baru, bukan tugas yang sedang berjalan.",
     "allowAll": "Pengaturan lanjutan mengizinkan semua anggota (*), termasuk anggota baru. Penonaktifan per anggota tetap diutamakan. Hapus * agar anggota baru memerlukan persetujuan.",
     "search": "Cari anggota",
     "refresh": "Segarkan anggota",
@@ -125,10 +125,10 @@
     "saved": "Tersimpan",
     "retry": "Segarkan anggota untuk memeriksa status terkini, lalu coba lagi.",
     "empty": "Tidak ada anggota aktif yang cocok.",
-    "allow": "Izinkan {{name}} memakai nanobot",
+    "allow": "Izinkan {{name}} memakai Workbench",
     "saveUnconfirmed": "Akses belum dikonfirmasi. Segarkan anggota sebelum mencoba lagi.",
     "guide": "Gunakan Akses anggota untuk menyetujui rekan tanpa kode pairing. Persetujuan lama tetap berlaku kecuali dinonaktifkan. Hubungkan Linear MCP untuk mencari atau mengedit issue.",
-    "intro": "Pilih siapa yang boleh memakai nanobot di Linear, tanpa kode pairing.",
+    "intro": "Pilih siapa yang boleh memakai Workbench di Linear, tanpa kode pairing.",
     "details": "Tentang akses anggota",
     "summary": "{{allowed}} diizinkan",
     "loading": "Mencari anggota…",

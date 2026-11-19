@@ -30,7 +30,7 @@ describe("NanobotTui lifecycle", () => {
     expect(state()).toBe(false)
     const restored = setup.captureCharFrame()
     expect(restored).not.toContain("stale partial response")
-    expect(occurrences(restored, ">_  nanobot")).toBe(1)
+    expect(occurrences(restored, ">_  Workbench")).toBe(1)
     app.accept({
       event: "goal_status",
       chat_id: "chat",
@@ -106,7 +106,7 @@ describe("NanobotTui lifecycle", () => {
       elapsedMs: 3_500,
       health: "unreachable",
     })
-    expect(ui.status.plainText).toBe("Nanobot is taking longer to respond…")
+    expect(ui.status.plainText).toBe("Workbench is taking longer to respond…")
     expect(ui.status.plainText).not.toContain("Unable")
 
     ui.handleStatus("error", "gateway bootstrap failed: HTTP 401", {
@@ -114,7 +114,7 @@ describe("NanobotTui lifecycle", () => {
       attempt: 9,
       elapsedMs: 3_800,
     })
-    expect(ui.status.plainText).toBe("Nanobot unavailable. Restart nanobot.")
+    expect(ui.status.plainText).toBe("Workbench is unavailable. Restart Workbench.")
     expect(ui.status.plainText).not.toContain("gateway")
     expect(ui.status.plainText).not.toContain("127.0.0.1")
     expect(ui.status.plainText).not.toContain("HTTP")

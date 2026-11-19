@@ -85,7 +85,7 @@ describe("NanobotTui composer", () => {
     const app = mount(setup)
     const composer = (app as unknown as { composer: TextareaRenderable }).composer
     await setup.renderOnce()
-    expect(setup.captureCharFrame()).toContain("Ask nanobot anything")
+    expect(setup.captureCharFrame()).toContain("Ask Workbench anything")
 
     setup.mockInput.typeText("bu")
     await setup.flush()
@@ -94,14 +94,14 @@ describe("NanobotTui composer", () => {
     expect(composer.plainText).toBe("bu")
     expect(composer.placeholder).toBeNull()
     expect(frame).toContain("bu")
-    expect(frame).not.toContain("Ask nanobot anything")
-    expect(frame).not.toContain("buAsk nanobot anything")
+    expect(frame).not.toContain("Ask Workbench anything")
+    expect(frame).not.toContain("buAsk Workbench anything")
 
     setup.mockInput.pressBackspace()
     setup.mockInput.pressBackspace()
     await setup.flush()
-    expect(composer.placeholder).toBe("Ask nanobot anything")
-    expect(setup.captureCharFrame()).toContain("Ask nanobot anything")
+    expect(composer.placeholder).toBe("Ask Workbench anything")
+    expect(setup.captureCharFrame()).toContain("Ask Workbench anything")
   })
 
   test("compacts large pastes in the composer without changing the sent text", async () => {

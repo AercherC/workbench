@@ -539,7 +539,7 @@ def api_service_payload(
         "timeout": config.api.timeout,
         "api_key_hint": masked_api_secret(config.api.api_key),
         "endpoint": f"http://{connect_host}:{config.api.port}/v1",
-        "command": "nanobot serve",
+        "command": "workbench serve",
         "log_path": str(status.log_path),
     }
     if last_action:

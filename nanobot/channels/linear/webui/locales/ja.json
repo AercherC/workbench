@@ -1,5 +1,5 @@
 {
-  "description": "Linear の issue からネイティブ Agent Session を通じて nanobot を利用します。",
+  "description": "Linear の issue からネイティブ Agent Session を通じて Workbench を利用します。",
   "requirements": "非公開の Linear OAuth アプリと、安定した公開 HTTPS コールバック URL",
   "setup": {
     "docsLabel": "Linear セットアップガイドを開く",
@@ -21,7 +21,7 @@
       "clientSecret": {
         "label": "OAuth クライアントシークレット",
         "placeholder": "••••••",
-        "help": "この nanobot インスタンス内にのみ保存されます。"
+        "help": "この Workbench インスタンス内にのみ保存されます。"
       },
       "webhookSigningSecret": {
         "label": "Webhook 署名シークレット",
@@ -52,7 +52,7 @@
       "allowFrom": {
         "label": "許可する Linear ユーザー",
         "placeholder": "Linear ユーザー ID（カンマ区切り）",
-        "help": "この接続を使えるユーザーを選びます。\n\nnanobot のペアリングを使う場合は空欄にします。接続済みワークスペースの全ユーザーを許可する場合のみ * を指定してください。"
+        "help": "この接続を使えるユーザーを選びます。\n\nWorkbench のペアリングを使う場合は空欄にします。接続済みワークスペースの全ユーザーを許可する場合のみ * を指定してください。"
       },
       "showReasoning": {
         "label": "推論を表示",
@@ -67,7 +67,7 @@
     "enterSecret": "シークレットを入力",
     "secretSaveFailed": "保存を確認できませんでした。再試行するかキャンセルしてください。",
     "authorizeTitle": "Linear で認証",
-    "authorizeDescription": "Linear で承認してから、ここに戻ります。\n\nLinear でワークスペースを選び、nanobot を認証してください。完了したらここに戻ってください。",
+    "authorizeDescription": "Linear で承認してから、ここに戻ります。\n\nLinear でワークスペースを選び、Workbench を認証してください。完了したらここに戻ってください。",
     "waiting": "Linear の認証を待っています...",
     "connected": "Linear に接続しました。",
     "stopped": "認証を中止しました。",
@@ -94,7 +94,7 @@
     "workspaceActions": "{{name}} を管理",
     "reauthorize": "再認可",
     "disconnectTitle": "{{name}} を削除しますか？",
-    "disconnectDescription": "ワークスペースの承認を解除し、履歴は残します。\n\nこのワークスペースの認可と nanobot のメンバーアクセス設定を削除します。Issue、コメント、nanobot の会話履歴は保持されます。他のワークスペースには影響しません。後で再認可できます。",
+    "disconnectDescription": "ワークスペースの承認を解除し、履歴は残します。\n\nこのワークスペースの認可と Workbench のメンバーアクセス設定を削除します。Issue、コメント、Workbench の会話履歴は保持されます。他のワークスペースには影響しません。後で再認可できます。",
     "disconnectLast": "接続済みの最後のワークスペースのため、Linear チャンネルも無効になります。",
     "disconnecting": "削除中…",
     "addWorkspace": "ワークスペースを接続",
@@ -117,7 +117,7 @@
   },
   "members": {
     "title": "メンバーのアクセス",
-    "help": "メンバーはペアリングコードなしで nanobot を利用できます。Linear の既存の認可範囲は変わらず、nanobot の管理画面へのアクセス権は付与されません。無効にすると新しいリクエストは拒否されますが、実行中のタスクは中断されません。",
+    "help": "メンバーはペアリングコードなしで Workbench を利用できます。Linear の既存の認可範囲は変わらず、Workbench の管理画面へのアクセス権は付与されません。無効にすると新しいリクエストは拒否されますが、実行中のタスクは中断されません。",
     "allowAll": "詳細設定では新規メンバーを含む全員（*）が許可されています。個別のオフ設定が優先されます。新規メンバーに承認を必須とするには * を削除してください。",
     "search": "メンバーを検索",
     "refresh": "メンバーを更新",
@@ -125,10 +125,10 @@
     "saved": "保存済み",
     "retry": "メンバーを更新して現在の状態を確認し、再試行してください。",
     "empty": "一致する有効なメンバーがいません。",
-    "allow": "{{name}} に nanobot の利用を許可",
+    "allow": "{{name}} に Workbench の利用を許可",
     "saveUnconfirmed": "保存を確認できませんでした。メンバーを更新してから再試行してください。",
     "guide": "「メンバーのアクセス」でコードなしで同僚を承認できます。既存の承認はオフにしない限り有効です。Issue の検索・編集には Linear MCP を接続してください。",
-    "intro": "Linear で nanobot を使えるメンバーを選びます。ペアリングコードは不要です。",
+    "intro": "Linear で Workbench を使えるメンバーを選びます。ペアリングコードは不要です。",
     "details": "メンバーのアクセスについて",
     "summary": "{{allowed}} 人が利用可能",
     "loading": "メンバーを検索中…",

@@ -3178,7 +3178,7 @@ describe("App layout", () => {
     expect(system.getByText("Timezone")).toBeInTheDocument();
     expect(within(screen.getByRole("complementary")).getByRole("button", { name: "Restart" })).toBeInTheDocument();
     expect(
-      system.queryByText("Restart nanobot to apply runtime changes."),
+      system.queryByText("Restart Workbench to apply runtime changes."),
     ).not.toBeInTheDocument();
   });
 

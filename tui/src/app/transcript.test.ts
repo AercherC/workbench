@@ -238,7 +238,7 @@ describe("NanobotTui transcript", () => {
     expect(status.plainText).not.toContain("pwd")
     app.accept({ event: "turn_end", chat_id: "chat" })
     await setup.flush()
-    expect(ui.composer.placeholder).toBe("Ask nanobot anything")
+    expect(ui.composer.placeholder).toBe("Ask Workbench anything")
     expect(status.plainText).toMatch(/^Ready/u)
     const stopped = status.content
     await Bun.sleep(200)

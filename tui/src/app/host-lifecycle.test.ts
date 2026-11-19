@@ -9,7 +9,7 @@ import { client, occurrences, options, waitUntil } from "./test-support"
 
 test("formats a reusable session ID after exit", () => {
   expect(sessionExitMessage("resume-chat")).toBe(
-    "Resume with: nanobot agent --session websocket:resume-chat\n",
+    "Resume with: workbench agent --session websocket:resume-chat\n",
   )
 })
 
@@ -73,7 +73,7 @@ describe("NanobotTui with a Herdr pane title reporter", () => {
     })
     await setup.flush()
     const activeFrame = setup.captureCharFrame()
-    expect(activeFrame).toContain(">_  nanobot")
+    expect(activeFrame).toContain(">_  Workbench")
     expect(activeFrame).toContain("default ▾")
     expect(occurrences(activeFrame, "› Ship the Herdr integration")).toBe(1)
     expect(occurrences(activeFrame, "app.ts")).toBe(1)
@@ -152,7 +152,7 @@ if (process.platform !== "win32") {
     expect(output).toContain("\x1b[?1049l")
     expect(output.indexOf("\x1b[?1049l")).toBeLessThan(output.indexOf("Resume with:"))
     expect(output).toContain(
-      "Resume with: nanobot agent --session websocket:resume-chat\n",
+      "Resume with: workbench agent --session websocket:resume-chat\n",
     )
   })
 }

@@ -24,7 +24,7 @@ export default {
     color: "#3370FF",
     setup: {
       mode: "connect",
-      command: "nanobot channels login feishu",
+      command: "workbench channels login feishu",
       manualFields: [
         { key: "channels.feishu.appId" },
         { key: "channels.feishu.appSecret" },

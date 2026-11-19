@@ -1,5 +1,5 @@
 {
-  "description": "Sử dụng nanobot từ issue Linear thông qua Agent Session gốc.",
+  "description": "Sử dụng Workbench từ issue Linear thông qua Agent Session gốc.",
   "requirements": "Ứng dụng OAuth Linear riêng tư và URL callback HTTPS công khai, ổn định",
   "setup": {
     "docsLabel": "Mở hướng dẫn thiết lập Linear",
@@ -21,7 +21,7 @@
       "clientSecret": {
         "label": "Mã bí mật máy khách OAuth",
         "placeholder": "••••••",
-        "help": "Chỉ được lưu trên phiên bản nanobot này."
+        "help": "Chỉ được lưu trên phiên bản Workbench này."
       },
       "webhookSigningSecret": {
         "label": "Mã bí mật ký webhook",
@@ -52,7 +52,7 @@
       "allowFrom": {
         "label": "Người dùng Linear được phép",
         "placeholder": "ID người dùng Linear, phân tách bằng dấu phẩy",
-        "help": "Chọn người được phép dùng kết nối này.\n\nĐể trống để dùng ghép đôi nanobot, hoặc dùng * để cho phép mọi người dùng trong các workspace đã kết nối."
+        "help": "Chọn người được phép dùng kết nối này.\n\nĐể trống để dùng ghép đôi Workbench, hoặc dùng * để cho phép mọi người dùng trong các workspace đã kết nối."
       },
       "showReasoning": {
         "label": "Hiện suy luận",
@@ -67,7 +67,7 @@
     "enterSecret": "Nhập khóa bí mật",
     "secretSaveFailed": "Chưa thể xác nhận đã lưu. Hãy thử lại hoặc hủy.",
     "authorizeTitle": "Cấp quyền trong Linear",
-    "authorizeDescription": "Cấp quyền trong Linear rồi quay lại đây.\n\nTiếp tục trong Linear để chọn workspace và cấp quyền cho nanobot. Quay lại đây khi hoàn tất.",
+    "authorizeDescription": "Cấp quyền trong Linear rồi quay lại đây.\n\nTiếp tục trong Linear để chọn workspace và cấp quyền cho Workbench. Quay lại đây khi hoàn tất.",
     "waiting": "Đang chờ cấp quyền Linear...",
     "connected": "Linear đã được kết nối.",
     "stopped": "Đã dừng cấp quyền.",
@@ -94,7 +94,7 @@
     "workspaceActions": "Quản lý {{name}}",
     "reauthorize": "Cấp quyền lại",
     "disconnectTitle": "Xóa {{name}}?",
-    "disconnectDescription": "Xóa quyền vùng làm việc; giữ lịch sử.\n\nThu hồi quyền và xóa cài đặt quyền thành viên của không gian này trong nanobot. Giữ lại issue, bình luận và lịch sử nanobot. Không ảnh hưởng đến không gian khác. Có thể cấp quyền lại sau.",
+    "disconnectDescription": "Xóa quyền vùng làm việc; giữ lịch sử.\n\nThu hồi quyền và xóa cài đặt quyền thành viên của không gian này trong Workbench. Giữ lại issue, bình luận và lịch sử Workbench. Không ảnh hưởng đến không gian khác. Có thể cấp quyền lại sau.",
     "disconnectLast": "Đây là không gian làm việc được kết nối cuối cùng, nên kênh Linear cũng sẽ bị tắt.",
     "disconnecting": "Đang xóa…",
     "addWorkspace": "Kết nối không gian làm việc",
@@ -117,7 +117,7 @@
   },
   "members": {
     "title": "Quyền truy cập của thành viên",
-    "help": "Cho phép thành viên dùng nanobot mà không cần mã ghép nối. Phạm vi cấp quyền hiện có của Linear vẫn áp dụng và không cấp quyền truy cập giao diện quản trị nanobot. Tắt quyền truy cập sẽ chặn yêu cầu mới, không dừng tác vụ đang chạy.",
+    "help": "Cho phép thành viên dùng Workbench mà không cần mã ghép nối. Phạm vi cấp quyền hiện có của Linear vẫn áp dụng và không cấp quyền truy cập giao diện quản trị Workbench. Tắt quyền truy cập sẽ chặn yêu cầu mới, không dừng tác vụ đang chạy.",
     "allowAll": "Cài đặt nâng cao đang cho phép mọi thành viên (*), kể cả người mới. Lựa chọn tắt riêng vẫn được ưu tiên. Xóa * để yêu cầu phê duyệt thành viên mới.",
     "search": "Tìm thành viên",
     "refresh": "Làm mới thành viên",
@@ -125,10 +125,10 @@
     "saved": "Đã lưu",
     "retry": "Làm mới danh sách để kiểm tra trạng thái hiện tại rồi thử lại.",
     "empty": "Không có thành viên đang hoạt động phù hợp.",
-    "allow": "Cho phép {{name}} dùng nanobot",
+    "allow": "Cho phép {{name}} dùng Workbench",
     "saveUnconfirmed": "Chưa xác nhận được quyền. Hãy làm mới danh sách trước khi thử lại.",
     "guide": "Dùng Quyền truy cập của thành viên để phê duyệt đồng nghiệp không cần mã. Phê duyệt cũ vẫn có hiệu lực trừ khi bị tắt. Kết nối Linear MCP để tìm hoặc sửa issue.",
-    "intro": "Chọn ai có thể dùng nanobot trong Linear mà không cần mã ghép nối.",
+    "intro": "Chọn ai có thể dùng Workbench trong Linear mà không cần mã ghép nối.",
     "details": "Về quyền truy cập của thành viên",
     "summary": "{{allowed}} người được phép",
     "loading": "Đang tìm thành viên…",

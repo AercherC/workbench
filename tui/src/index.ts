@@ -55,7 +55,7 @@ const options: AppOptions = {
     process.exitCode = TUI_DETACH_EXIT_CODE
     process.stdout.write("Detached; the agent continues in the background.\n")
     if (!desktop && chatId) process.stdout.write(sessionExitMessage(chatId))
-    process.stdout.write(desktop ? "Desktop remains running. Reconnect with nanobot.\n" : `Stop it with: ${gatewayStopCommand}\n`)
+    process.stdout.write(desktop ? "Desktop remains running. Reconnect with workbench.\n" : `Stop it with: ${gatewayStopCommand}\n`)
   },
   onExit: (chatId) => {
     process.stdout.write(desktop ? "Disconnected from Desktop; its backend remains running.\n" : sessionExitMessage(chatId))

@@ -2,13 +2,13 @@
 
 给 Agent 提供一个 MCP 工具 `sandbox_run`。它能运行生成的 Python 或 Shell 脚本、处理授权文件、试跑测试并返回产物。Agent 用它执行需要隔离的代码，联网取数和写回原项目由宿主的授权工具处理。
 
-## 接入 nanobot
+## 接入 Workbench
 
-Windows 宿主使用已有的 Python MCP 环境。执行环境使用 Ubuntu 24.04 或兼容环境，需有 Bubblewrap、Python 3、可用的用户级 systemd 和 cgroup v2。在 Windows 上通过 WSL2 启动 Linux 执行器。可用 `wsl --list --verbose` 查询发行版，安装前先确认对应 Ubuntu 已有 `bwrap`。 [WSL 命令](https://learn.microsoft.com/en-us/windows/wsl/basic-commands)
+沙箱需要手动接入。已安装 Workbench 时，直接使用项目已有的 Python 环境。执行环境使用 Ubuntu 24.04 或兼容环境，需有 Bubblewrap、Python 3、可用的用户级 systemd 和 cgroup v2。在 Windows 上通过 WSL2 启动 Linux 执行器。可用 `wsl --list --verbose` 查询发行版，安装前先确认对应 Ubuntu 已有 `bwrap`。 [WSL 命令](https://learn.microsoft.com/en-us/windows/wsl/basic-commands)
 
 ```powershell
-python -m venv examples/simple_sandbox/.venv
-& .\examples\simple_sandbox\.venv\Scripts\python.exe -m pip install -r examples/simple_sandbox/requirements.txt
+python -m venv .venv
+& .\.venv\Scripts\python.exe -m pip install -e .
 New-Item -ItemType Directory -Force 'D:/work/agent-sandbox/input'
 ```
 
@@ -17,12 +17,12 @@ New-Item -ItemType Directory -Force 'D:/work/agent-sandbox/input'
 ```json
 {
   "local_sandbox": {
-    "command": "D:/code/nanobot/examples/simple_sandbox/.venv/Scripts/python.exe",
+    "command": "D:/code/workbench/.venv/Scripts/python.exe",
     "args": [
-      "D:/code/nanobot/examples/simple_sandbox/server.py",
+      "D:/code/workbench/examples/simple_sandbox/server.py",
       "--input-dir", "D:/work/agent-sandbox/input",
       "--output-dir", "D:/work/agent-sandbox/output",
-      "--wsl-distro", "KamaUbuntu"
+      "--wsl-distro", "Ubuntu"
     ],
     "enabledTools": ["sandbox_run"],
     "toolTimeout": 110
@@ -54,14 +54,14 @@ New-Item -ItemType Directory -Force 'D:/work/agent-sandbox/input'
 - 每个作业只看到只读的 Linux 工具链和 `/in`，以及专用的 `/work`、`/tmp`、`/out`。Bubblewrap 使用独立的进程、挂载与网络命名空间，沙箱网络只有回环接口。脚本和文件通过标准流交给 Linux 执行器，工具调用不会传入宿主目录挂载。 [Bubblewrap](https://github.com/containers/bubblewrap) · [Anthropic Sandbox Runtime](https://github.com/anthropics/sandbox-runtime)
 - 每个 MCP 服务默认同时运行 2 个作业。其余作业最多等 10 秒，有空位后才复制文件，等待超时返回 `busy`。可通过 `--parallelism`、`--queue-timeout` 和 `--timeout` 调整。默认作业时限 60 秒，MCP 的 `toolTimeout` 需覆盖排队、运行和 WSL 启动及回包。
 - Linux 对每个作业限制 384 MiB 内存、64 个任务（线程计入）和相当于一个 CPU 的配额。每作业导入上限 16 MiB、导出上限 8 MiB，日志只保留末尾 12,000 字节。依赖在 Linux 环境中事先准备。启动失败、脚本非零退出、超时及产物导出失败均有独立状态。 [NsJail 的单作业资源限制](https://github.com/google/nsjail) · [systemd 资源控制](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html)
-- 收到标准 MCP 取消通知时，执行器终止该次调用的作业。Linux 侧还有独立硬时限。nanobot 当前 MCP 1.x 客户端的 `/stop` 会停止等待，活跃沙箱由 Linux 硬时限回收。该工具共享 Ubuntu 内核，适用于单用户的本机隔离执行。
+- 收到标准 MCP 取消通知时，执行器终止该次调用的作业。Linux 侧还有独立硬时限。Workbench 当前 MCP 1.x 客户端的 `/stop` 会停止等待，活跃沙箱由 Linux 硬时限回收。该工具共享 Ubuntu 内核，适用于单用户的本机隔离执行。
 
 ## 运行集成测试
 
-在已安装 nanobot 测试依赖的环境中执行。Windows 使用目标 WSL2 发行版名称，在原生 Ubuntu 上将环境变量设为 `native`。
+在已安装项目测试依赖的环境中执行。Windows 使用目标 WSL2 发行版名称，在原生 Ubuntu 上将环境变量设为 `native`。
 
 ```powershell
-$env:NANOBOT_TEST_LOCAL_SANDBOX = 'KamaUbuntu'
+$env:NANOBOT_TEST_LOCAL_SANDBOX = 'Ubuntu'
 & .\.venv\Scripts\python.exe -m pytest -q tests/tools/test_simple_sandbox.py
 ```
 

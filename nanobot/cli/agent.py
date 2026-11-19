@@ -13,6 +13,7 @@ from rich.console import Console
 
 from nanobot import __logo__
 from nanobot.cli.log_control import _set_nanobot_logs
+from nanobot.cli.process_identity import cli_program_name
 from nanobot.cli.runtime_config import (
     _load_runtime_config,
     _migrate_cron_store,
@@ -65,7 +66,7 @@ def agent(
     logs: bool = typer.Option(
         False,
         "--logs/--no-logs",
-        help="Show nanobot runtime logs during chat",
+        help="Show Workbench runtime logs during chat",
     ),
     classic: bool = typer.Option(
         False,
@@ -111,7 +112,9 @@ def agent(
             raise typer.BadParameter(str(exc), param_hint="--session") from exc
         except TuiUnavailableError as exc:
             console.print(f"[red]Native TUI unavailable: {exc}[/red]")
-            console.print("[dim]Use `nanobot agent --classic` only if you want the old prompt.[/dim]")
+            console.print(
+                f"[dim]Use `{cli_program_name()} agent --classic` for the classic prompt.[/dim]"
+            )
             raise typer.Exit(1) from exc
         else:
             if exit_code:

@@ -1,7 +1,7 @@
 [project]
 name = "nanobot-ai"
 version = "0.3.5"
-description = "A lightweight personal AI assistant framework"
+description = "Workbench, a local Agent workspace with tools, automation, and task approvals"
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.11"
 license = {text = "MIT"}

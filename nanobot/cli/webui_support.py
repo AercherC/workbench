@@ -606,8 +606,8 @@ def _print_webui_ready(
     console.print(Text(f"Logs: {log_command}", style="dim"), soft_wrap=True)
     if detached:
         stop_command = _gateway_instance_command("stop", config_path=config_path, workspace=workspace)
-        lifecycle = "Running in the background. Closing the browser or terminal does not stop nanobot.\n"
-        lifecycle += f"Stop nanobot: {stop_command}"
+        lifecycle = "Running in the background. Closing the browser or terminal does not stop the Workbench gateway.\n"
+        lifecycle += f"Stop the Workbench gateway: {stop_command}"
     elif managed:
         lifecycle = "Keep this terminal open while using WebUI.\n"
         lifecycle += "Ctrl+C stops development mode." if dev else "Press Ctrl+C to exit."

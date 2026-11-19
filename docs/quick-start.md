@@ -20,7 +20,7 @@ Activate it with `source .venv/bin/activate` on macOS/Linux or `.venv\Scripts\Ac
 
 ```sh
 python -m pip install -e .
-python -m nanobot webui
+python -m workbench webui
 ```
 
 The local launcher builds missing WebUI assets with Bun.
@@ -42,22 +42,22 @@ The WebUI launcher creates or updates:
 | `~/.nanobot/workspace/` | Memory, skills, automations, and generated files |
 | `~/.nanobot/sessions/<workspace-id>/` | Recent session history stored outside the workspace; the ID remains stable across workspace moves |
 
-If the installer did not open the browser, run:
+To open the WebUI again, run:
 
 ```bash
-nanobot webui
+workbench webui
 ```
 
 SSH, headless, existing-config, and older-release installs retain the terminal setup path:
 
 ```bash
-nanobot onboard --wizard
+workbench onboard --wizard
 ```
 
 ## 3. Check the Setup
 
 ```bash
-nanobot status
+workbench status
 ```
 
 You want:
@@ -70,7 +70,7 @@ Most other providers can say `not set`. This command validates local setup but d
 
 ## 4. Get the First Reply
 
-If the installer-started WebUI is no longer running, run `nanobot webui` again. The first-run WebUI is bound to localhost, so other devices on your network cannot reach it.
+If the WebUI is no longer running, run `workbench webui` again. The first-run WebUI is bound to localhost, so other devices on your network cannot reach it.
 
 Send:
 
@@ -78,38 +78,38 @@ Send:
 Hello!
 ```
 
-Any normal assistant answer is success. It proves that nanobot can load the config, reach the selected model, use the workspace, and serve the browser UI.
+Any normal assistant answer is success. It proves that Workbench can load the config, reach the selected model, use the workspace, and serve the browser UI.
 
-Fresh official-installer environments start a persistent gateway: closing the browser or terminal does not stop it. Other installations keep their on-demand lifetime unless you explicitly use `nanobot webui --detach` or the gateway command below. An attached on-demand launcher must stay open; closing its last local client stops that gateway.
+For a persistent gateway that keeps running after the browser or terminal closes, use `workbench webui --detach` or the gateway command below. An attached on-demand launcher must stay open; closing its last local client stops that gateway.
 
 To start or inspect a persistent gateway:
 
 ```bash
-nanobot gateway --background
-nanobot gateway status
+workbench gateway --background
+workbench gateway status
 ```
 
-Use `nanobot gateway logs`, `restart`, and `stop` to manage that background gateway.
+Use `workbench gateway logs`, `restart`, and `stop` to manage that background gateway.
 
 ## Terminal-Only Check
 
 If you do not want the browser or need to isolate a WebUI problem, send one message directly:
 
 ```bash
-nanobot -m "Hello!"
+workbench -m "Hello!"
 ```
 
 Then start an interactive terminal chat with:
 
 ```bash
-nanobot
+workbench
 ```
 
-In interactive mode, `Enter` sends and `Shift+Enter` inserts a newline (`Ctrl+J` is the universal fallback). While nanobot is working, `Enter` sends immediately, `Tab` waits until the current response is finished, and `Option+Up` on macOS (`Alt+Up` on Windows/Linux) edits the latest waiting message. Exit with `exit`, `/exit`, `:q`, or `Ctrl+D`.
+In interactive mode, `Enter` sends and `Shift+Enter` inserts a newline (`Ctrl+J` is the universal fallback). While Workbench is working, `Enter` sends immediately, `Tab` waits until the current response is finished, and `Option+Up` on macOS (`Alt+Up` on Windows/Linux) edits the latest waiting message. Exit with `exit`, `/exit`, `:q`, or `Ctrl+D`.
 
-## Continue with nanobot
+## Continue with Workbench
 
-After the first reply works, describe one next goal in the same chat. With the built-in `nanobot-document` skill, nanobot can consult documentation bundled with your installation to explain features, guide configuration, and troubleshoot. Include where you are using nanobot and what already works, for example:
+After the first reply works, describe one next goal in the same chat. With the built-in `nanobot-document` skill, Workbench can consult documentation bundled with your installation to explain features, guide configuration, and troubleshoot. Include where you are using Workbench and what already works, for example:
 
 - "I am already using the WebUI. Help me connect Telegram and allow only my account."
 - "Explain what is shared when I start a new topic or choose a different project."
@@ -139,7 +139,7 @@ This requires a model that supports tools and an enabled `nanobot-document` skil
 <details>
 <summary>Manual configuration</summary>
 
-Use this only when the wizard is unavailable or you intentionally manage JSON. First run `nanobot onboard`, then merge a provider and a named model preset into `~/.nanobot/config.json`.
+Use this only when the wizard is unavailable or you intentionally manage JSON. First run `workbench onboard`, then merge a provider and a named model preset into `~/.nanobot/config.json`.
 
 A generic OpenAI-compatible setup has this shape:
 
@@ -174,8 +174,8 @@ Replace the provider, endpoint, and model together. Do not pair a credential fro
 Update the checkout to a version you have chosen, then stop the local gateway and rebuild with the activated environment:
 
 ```sh
-python -m nanobot update --dev
-python -m nanobot webui
+python -m pip install -e .
+python -m workbench webui
 ```
 
 Check the running version in **Settings → About** after startup.
@@ -185,18 +185,18 @@ Check the running version in **Settings → About** after startup.
 Do not change several settings at once. Start with:
 
 ```bash
-nanobot --version
-nanobot status
-nanobot agent -m "Hello!"
+workbench --version
+workbench status
+workbench agent -m "Hello!"
 ```
 
 | Symptom | First check |
 |---|---|
-| `nanobot: command not found` | Reuse the installer command or method-specific runner described under [Other Install Methods](#other-install-methods) |
+| `workbench: command not found` | Activate the project environment and run `python -m workbench` |
 | JSON parse error | Check commas and braces; remember that docs examples are usually snippets |
 | `401` or invalid API key | Verify the selected provider owns that key and remove accidental spaces |
 | Model not found | Use a model ID available from the provider selected in the active preset |
 | CLI works but WebUI does not open | Use port `8765`, not gateway health port `18790` |
-| WebUI works but a chat app does not | Check **Channels**, then run `nanobot channels status` |
+| WebUI works but a chat app does not | Check **Channels**, then run `workbench channels status` |
 
 Continue with the ordered [Troubleshooting guide](./troubleshooting.md) if the cause is still unclear.

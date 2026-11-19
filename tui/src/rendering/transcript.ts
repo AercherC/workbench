@@ -219,7 +219,7 @@ export class Transcript {
       paddingLeft: 1,
       paddingRight: 1,
     })
-    const title = this.createText(`>_  nanobot  v${options.version}`, "text", true)
+    const title = this.createText(`>_  Workbench  v${options.version}`, "text", true)
     const context = this.createText(["", options.workspace].join("\n"), "muted")
     row.add(title)
     row.add(context)

@@ -1104,7 +1104,7 @@ export class NanobotTui {
   private applyStatus(status: ConnectionStatus, info?: ConnectionStatusInfo): void {
     this.connectionMessage = connectionStatusText(status, info)
     if (this.options.desktopGatewayId && status === "error") {
-      this.connectionMessage = "Desktop disconnected or incompatible. Exit and run nanobot to reconnect."
+      this.connectionMessage = "Desktop disconnected or incompatible. Exit and run workbench to reconnect."
     }
     if (status === "connected") {
       this.ready = false

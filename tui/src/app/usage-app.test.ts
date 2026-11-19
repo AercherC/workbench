@@ -103,7 +103,7 @@ describe("TUI /usage", () => {
       await setup!.renderOnce()
       frame = setup!.captureCharFrame()
       expect(frame).toContain("Context 9k / 262k")
-      expect(frame).toContain("Ask nanobot anything")
+      expect(frame).toContain("Ask Workbench anything")
     }
     await close(ui)
     await setup!.renderOnce()

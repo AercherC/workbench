@@ -250,7 +250,7 @@ describe("Settings channels", () => {
 
     const privacy = screen.getByText(/Agent chats are not end-to-end encrypted/);
     expect(privacy).toBeVisible();
-    expect(privacy).toHaveTextContent("nanobot and your configured model provider");
+    expect(privacy).toHaveTextContent("Workbench and your configured model provider");
     const token = screen.getByLabelText("API token");
     expect(token).toHaveValue("");
     expect(privacy.compareDocumentPosition(token) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -500,7 +500,7 @@ describe("Settings channels", () => {
     );
     finishInstall(installedPayload);
     expect(requestMutationMock).not.toHaveBeenCalledWith("settings.channel.connect.start", expect.anything(), expect.anything());
-    expect(await screen.findByText("Restart nanobot to apply updated channel support.")).toBeInTheDocument();
+    expect(await screen.findByText("Restart Workbench to apply updated channel support.")).toBeInTheDocument();
     const installedGroup = await screen.findByRole("region", { name: "Requires dependencies" });
     expect(within(installedGroup).getByRole("switch", { name: "WhatsApp channel" })).toBeDisabled();
     expect(requestMutationMock.mock.calls.map(([action]) => action)).toEqual([

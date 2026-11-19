@@ -245,7 +245,7 @@ export function AutomationsSettings({
               inputAriaLabel={tx("settings.automations.createInput", "Describe an automation")}
               placeholder={tx(
                 "settings.automations.createPrompt",
-                "What would you like nanobot to automate?",
+                "What would you like Workbench to automate?",
               )}
               variant="thread"
               compactWhenIdle

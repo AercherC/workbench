@@ -1,5 +1,5 @@
 {
-  "description": "Utilisez nanobot depuis les tickets Linear grâce aux sessions d’agent natives.",
+  "description": "Utilisez Workbench depuis les tickets Linear grâce aux sessions d’agent natives.",
   "requirements": "Une application OAuth Linear privée et une URL de rappel HTTPS publique et stable",
   "setup": {
     "docsLabel": "Ouvrir le guide de configuration Linear",
@@ -21,7 +21,7 @@
       "clientSecret": {
         "label": "Secret client OAuth",
         "placeholder": "••••••",
-        "help": "Enregistré uniquement sur cette instance nanobot."
+        "help": "Enregistré uniquement sur cette instance Workbench."
       },
       "webhookSigningSecret": {
         "label": "Secret de signature du webhook",
@@ -52,7 +52,7 @@
       "allowFrom": {
         "label": "Utilisateurs Linear autorisés",
         "placeholder": "ID utilisateur Linear séparés par des virgules",
-        "help": "Choisissez qui peut utiliser cette connexion.\n\nLaissez vide pour utiliser l’association nanobot, ou saisissez * pour autoriser tous les utilisateurs des espaces connectés."
+        "help": "Choisissez qui peut utiliser cette connexion.\n\nLaissez vide pour utiliser l’association Workbench, ou saisissez * pour autoriser tous les utilisateurs des espaces connectés."
       },
       "showReasoning": {
         "label": "Afficher le raisonnement",
@@ -67,7 +67,7 @@
     "enterSecret": "Saisir le secret",
     "secretSaveFailed": "Impossible de confirmer l’enregistrement. Réessayez ou annulez.",
     "authorizeTitle": "Autoriser dans Linear",
-    "authorizeDescription": "Autorisez dans Linear, puis revenez ici.\n\nContinuez dans Linear pour choisir un espace de travail et autoriser nanobot. Revenez ici une fois terminé.",
+    "authorizeDescription": "Autorisez dans Linear, puis revenez ici.\n\nContinuez dans Linear pour choisir un espace de travail et autoriser Workbench. Revenez ici une fois terminé.",
     "waiting": "En attente de l’autorisation Linear...",
     "connected": "Linear est connecté.",
     "stopped": "L’autorisation a été interrompue.",
@@ -94,7 +94,7 @@
     "workspaceActions": "Gérer {{name}}",
     "reauthorize": "Réautoriser",
     "disconnectTitle": "Retirer {{name}} ?",
-    "disconnectDescription": "Retirez l’accès à l’espace ; conservez l’historique.\n\nRévoque l’autorisation et efface les réglages d’accès de cet espace dans nanobot. Les tickets, commentaires et conversations nanobot sont conservés. Les autres espaces ne sont pas affectés. Vous pourrez le réautoriser plus tard.",
+    "disconnectDescription": "Retirez l’accès à l’espace ; conservez l’historique.\n\nRévoque l’autorisation et efface les réglages d’accès de cet espace dans Workbench. Les tickets, commentaires et conversations Workbench sont conservés. Les autres espaces ne sont pas affectés. Vous pourrez le réautoriser plus tard.",
     "disconnectLast": "C’est le dernier espace de travail connecté : le canal Linear sera également désactivé.",
     "disconnecting": "Suppression…",
     "addWorkspace": "Connecter un espace",
@@ -117,7 +117,7 @@
   },
   "members": {
     "title": "Accès des membres",
-    "help": "Autorisez les membres à utiliser nanobot sans code d’association. Les autorisations existantes de Linear restent applicables, sans donner accès à l’interface d’administration de nanobot. Désactiver l’accès bloque les nouvelles demandes, pas les tâches en cours.",
+    "help": "Autorisez les membres à utiliser Workbench sans code d’association. Les autorisations existantes de Linear restent applicables, sans donner accès à l’interface d’administration de Workbench. Désactiver l’accès bloque les nouvelles demandes, pas les tâches en cours.",
     "allowAll": "Les paramètres avancés autorisent tous les membres (*), y compris les nouveaux. Une désactivation individuelle reste prioritaire. Retirez * pour exiger l’approbation des nouveaux membres.",
     "search": "Rechercher des membres",
     "refresh": "Actualiser les membres",
@@ -125,10 +125,10 @@
     "saved": "Enregistré",
     "retry": "Actualisez les membres pour vérifier l’état actuel et réessayez.",
     "empty": "Aucun membre actif correspondant.",
-    "allow": "Autoriser {{name}} à utiliser nanobot",
+    "allow": "Autoriser {{name}} à utiliser Workbench",
     "saveUnconfirmed": "L’accès n’a pas été confirmé. Actualisez les membres avant de réessayer.",
     "guide": "Utilisez Accès des membres pour approuver vos collègues sans code. Les autorisations existantes restent valables sauf désactivation. Connectez Linear MCP pour rechercher ou modifier des issues.",
-    "intro": "Choisissez qui peut utiliser nanobot dans Linear, sans code d’association.",
+    "intro": "Choisissez qui peut utiliser Workbench dans Linear, sans code d’association.",
     "details": "À propos de l’accès des membres",
     "summary": "{{allowed}} autorisés",
     "loading": "Recherche des membres…",

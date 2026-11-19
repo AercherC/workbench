@@ -130,7 +130,7 @@ async function request<T>(
     throw new ApiError(
       res.status,
       isHtml
-        ? "Gateway returned WebUI HTML instead of JSON. Restart nanobot gateway and try again."
+        ? "Gateway returned WebUI HTML instead of JSON. Restart the Workbench gateway and try again."
         : "Gateway returned a non-JSON response.",
     );
   }

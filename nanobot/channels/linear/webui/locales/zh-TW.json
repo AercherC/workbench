@@ -1,5 +1,5 @@
 {
-  "description": "透過 Linear 原生 Agent Session 在 issue 中使用 nanobot。",
+  "description": "透過 Linear 原生 Agent Session 在 issue 中使用 Workbench。",
   "requirements": "一個私有 Linear OAuth 應用程式和穩定的公網 HTTPS 回呼網址",
   "setup": {
     "docsLabel": "開啟 Linear 設定指南",
@@ -21,7 +21,7 @@
       "clientSecret": {
         "label": "OAuth Client Secret",
         "placeholder": "••••••",
-        "help": "只儲存在此 nanobot 實例中。"
+        "help": "只儲存在此 Workbench 實例中。"
       },
       "webhookSigningSecret": {
         "label": "Webhook 簽署密鑰",
@@ -52,7 +52,7 @@
       "allowFrom": {
         "label": "允許的 Linear 使用者",
         "placeholder": "以逗號分隔 Linear 使用者 ID",
-        "help": "選擇允許使用的使用者\n\n留空使用 nanobot 配對；填寫 * 允許已連線工作區內的所有使用者。"
+        "help": "選擇允許使用的使用者\n\n留空使用 Workbench 配對；填寫 * 允許已連線工作區內的所有使用者。"
       },
       "showReasoning": {
         "label": "顯示推理",
@@ -62,7 +62,7 @@
   },
   "custom": {
     "authorizeTitle": "在 Linear 中授權",
-    "authorizeDescription": "去 Linear 授權，完成後返回\n\n前往 Linear 選擇工作區並授權 nanobot，完成後回到這裡。",
+    "authorizeDescription": "去 Linear 授權，完成後返回\n\n前往 Linear 選擇工作區並授權 Workbench，完成後回到這裡。",
     "waiting": "正在等待 Linear 授權……",
     "connected": "Linear 已連接。",
     "stopped": "授權已停止。",
@@ -89,7 +89,7 @@
     "workspaceActions": "管理 {{name}}",
     "reauthorize": "重新授權",
     "disconnectTitle": "移除 {{name}}？",
-    "disconnectDescription": "移除工作區授權，保留歷史記錄\n\n撤銷此工作區的授權，並清除它在 nanobot 中的成員訪問設定。保留 Linear 中的任務、評論和 nanobot 歷史會話，不影響其他工作區。之後可以重新授權連線。",
+    "disconnectDescription": "移除工作區授權，保留歷史記錄\n\n撤銷此工作區的授權，並清除它在 Workbench 中的成員訪問設定。保留 Linear 中的任務、評論和 Workbench 歷史會話，不影響其他工作區。之後可以重新授權連線。",
     "disconnectLast": "這是最後一個已連線的工作區，中斷後也會停用 Linear channel。",
     "disconnecting": "正在移除…",
     "addWorkspace": "連接工作區",
@@ -117,7 +117,7 @@
   },
   "members": {
     "title": "成員存取",
-    "help": "開啟後，成員無需配對碼即可使用 nanobot，仍受 Linear 的授權範圍限制，不會取得 nanobot 後台存取權限。關閉後將阻止新請求，不會中斷已在執行的任務。",
+    "help": "開啟後，成員無需配對碼即可使用 Workbench，仍受 Linear 的授權範圍限制，不會取得 Workbench 後台存取權限。關閉後將阻止新請求，不會中斷已在執行的任務。",
     "allowAll": "進階設定目前允許所有成員（*），包含新成員。個別關閉的成員仍會被拒絕；若希望新成員須經核准，請移除 *。",
     "search": "搜尋成員",
     "refresh": "重新整理成員",
@@ -125,10 +125,10 @@
     "saved": "已儲存",
     "retry": "請重新整理成員清單確認目前狀態後再試。",
     "empty": "沒有符合條件的活躍成員。",
-    "allow": "允許 {{name}} 使用 nanobot",
+    "allow": "允許 {{name}} 使用 Workbench",
     "saveUnconfirmed": "無法確認權限已儲存，請重新整理成員清單後再試。",
     "guide": "在「成員存取」中為同事開通免配對使用。既有授權仍然有效，除非手動關閉。連接 Linear MCP 後可搜尋或修改 issue。",
-    "intro": "選擇哪些成員可以在 Linear 中使用 nanobot，無需配對碼。",
+    "intro": "選擇哪些成員可以在 Linear 中使用 Workbench，無需配對碼。",
     "details": "關於成員存取權限",
     "summary": "{{allowed}} 人可用",
     "loading": "正在尋找成員…",

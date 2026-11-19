@@ -75,12 +75,12 @@ export function NanobotFeatureInstallDialog({
             {installOnly
               ? tx(
                 "settings.nanobotFeatures.installOnlyConfirmDescription",
-                "nanobot will install what {{name}} needs. You can connect it after installation.",
+                "Workbench will install what {{name}} needs. You can connect it after installation.",
                 { name },
               )
               : tx(
                 "settings.nanobotFeatures.installConfirmDescription",
-                "nanobot will add what {{name}} needs, then turn it on. Continue?",
+                "Workbench will add what {{name}} needs, then turn it on. Continue?",
                 { name },
               )}
           </DialogDescription>
