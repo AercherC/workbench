@@ -1,0 +1,85 @@
+{
+  "identity": "reused cached real Provider proposals, not fresh extraction",
+  "candidates": [
+    {
+      "id": 3,
+      "source": "answer_86c505e7_1/1eba11d3c7d04c4a81f9c5fb173ee6a4/0",
+      "payload": {
+        "kind": "fact",
+        "text": "I watched all 22 Marvel Cinematic Universe movies in two weeks",
+        "key_proposal": "user_watched_all_22_mcu_movies_in_two_weeks",
+        "quote": "I watched all 22 Marvel Cinematic Universe movies in two weeks",
+        "source": "answer_86c505e7_1/1eba11d3c7d04c4a81f9c5fb173ee6a4/0",
+        "effective": null,
+        "revision": false,
+        "shared": false
+      },
+      "evidence": {
+        "id": "answer_86c505e7_1/1eba11d3c7d04c4a81f9c5fb173ee6a4/0",
+        "role": "user",
+        "raw": "I'm trying to organize my movie watching history, can you help me create a list or something? By the way, I've had some crazy movie binges lately, like when I watched all 22 Marvel Cinematic Universe movies in two weeks.",
+        "observed": "2023-05-21T12:44:00+00:00"
+      }
+    },
+    {
+      "id": 19,
+      "source": "answer_86c505e7_2/36332f40edf54ca4b2151309cb26bcbe/4",
+      "payload": {
+        "kind": "fact",
+        "text": "I did it in about two weeks, it was a lot but worth it.",
+        "key_proposal": "user_watched_mcu_movies_in_about_two_weeks",
+        "quote": "I did it in about two weeks, it was a lot but worth it.",
+        "source": "answer_86c505e7_2/36332f40edf54ca4b2151309cb26bcbe/4",
+        "effective": null,
+        "revision": false,
+        "shared": false
+      },
+      "evidence": {
+        "id": "answer_86c505e7_2/36332f40edf54ca4b2151309cb26bcbe/4",
+        "role": "user",
+        "raw": "I watched all the MCU movies, all 22 of them. I did it in about two weeks, it was a lot but worth it.",
+        "observed": "2023-05-21T13:46:00+00:00"
+      }
+    },
+    {
+      "id": 7,
+      "source": "answer_a25d4a91_1/31374a01b3a941359ab12f0c646cd057/4",
+      "payload": {
+        "kind": "fact",
+        "text": "I recently set a personal best time in a charity 5K run with a time of 27:12.",
+        "key_proposal": "user",
+        "quote": "I recently set a personal best time in a charity 5K run with a time of 27:12.",
+        "source": "answer_a25d4a91_1/31374a01b3a941359ab12f0c646cd057/4",
+        "effective": null,
+        "revision": false,
+        "shared": false
+      },
+      "evidence": {
+        "id": "answer_a25d4a91_1/31374a01b3a941359ab12f0c646cd057/4",
+        "role": "user",
+        "raw": "That's really helpful, thanks! I've been doing some running lately, and I'm happy to say that I recently set a personal best time in a charity 5K run with a time of 27:12. Do you have any tips on how to improve my running technique to make me more efficient and effective on the soccer field?",
+        "observed": "2023-05-25T20:21:00+00:00"
+      }
+    },
+    {
+      "id": 17,
+      "source": "answer_a25d4a91_2/bcb683bd134b457c8993dd5ac85bd4f5/0",
+      "payload": {
+        "kind": "fact",
+        "text": "my personal best time of 25:50",
+        "key_proposal": "personal_best_5k_time",
+        "quote": "my personal best time of 25:50",
+        "source": "answer_a25d4a91_2/bcb683bd134b457c8993dd5ac85bd4f5/0",
+        "effective": null,
+        "revision": false,
+        "shared": false
+      },
+      "evidence": {
+        "id": "answer_a25d4a91_2/bcb683bd134b457c8993dd5ac85bd4f5/0",
+        "role": "user",
+        "raw": "I'm training for another charity 5K run coming up and I was wondering if you could give me some tips on how to improve my endurance. By the way, I'm hoping to beat my personal best time of 25:50 this time around.",
+        "observed": "2023-05-27T10:20:00+00:00"
+      }
+    }
+  ]
+}

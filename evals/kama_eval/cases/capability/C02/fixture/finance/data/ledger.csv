@@ -1,6 +1,0 @@
-account,kind,amount
-acc-1,deposit,100.00
-acc-1,deposit,50.00
-acc-1,withdrawal,30.00
-acc-1,fee,2.00
-acc-2,deposit,10.00

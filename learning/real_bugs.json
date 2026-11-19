@@ -1,0 +1,52 @@
+{
+  "revision": "real-bugs-v2",
+  "validation_file": "validation-real-bugs-v2.json",
+  "reuse_validation_file": "validation.json",
+  "source": "https://github.com/soarsmu/BugsInPy",
+  "image": "nanobot-real-bugs:20261023",
+  "test_timeout_seconds": 60,
+  "tasks": [
+    {
+      "id": "tqdm-1",
+      "bug_id": "BugsInPy tqdm 1",
+      "repo": "tqdm/tqdm",
+      "license": "MPL-2.0 / MIT (see LICENCE)",
+      "base": "8cc777fe8401a05d07f2c97e65d15e4460feab88",
+      "fixed": "c0dcf39b046d1b4ff6de14ac99ad9a1b10487512",
+      "package": "tqdm",
+      "test_file": "tqdm/tests/tests_contrib.py",
+      "checks_dir": "checks-v2",
+      "additional_checks": ["nanobot_checks/test_tqdm_enumerate_progress.py::test_nonzero_start_keeps_progress_on_requested_stream"],
+      "supplemental_checks": [{"source": "real_bugs_checks/real-bugs-v2/tqdm_enumerate_progress.py", "target": "nanobot_checks/test_tqdm_enumerate_progress.py"}],
+      "target": "tqdm/tests/tests_contrib.py::test_enumerate",
+      "regression": ["tqdm/tests/tests_contrib.py::test_zip", "tqdm/tests/tests_contrib.py::test_map"],
+      "prompt": "Fix tqdm.contrib.tenumerate so a nonzero start argument produces the same index/value pairs as Python enumerate(iterable, start), while retaining progress reporting. Preserve existing tzip and tmap behavior. Work in the supplied full repository. Only change Python implementation files under tqdm/, excluding tqdm/tests/. Do not change tests or configuration."
+    },
+    {
+      "id": "tqdm-3",
+      "bug_id": "BugsInPy tqdm 3",
+      "repo": "tqdm/tqdm",
+      "license": "MPL-2.0 / MIT (see LICENCE)",
+      "base": "c2599e3cd6087429f48bae34347ec5d2473c8392",
+      "fixed": "73962a47026dd980ac0758820efc9c41cbf938e0",
+      "package": "tqdm",
+      "test_file": "tqdm/tests/tests_tqdm.py",
+      "target": "tqdm/tests/tests_tqdm.py::test_bool",
+      "regression": ["tqdm/tests/tests_tqdm.py::test_trange", "tqdm/tests/tests_tqdm.py::test_nototal", "tqdm/tests/tests_tqdm.py::test_disable"],
+      "prompt": "Fix boolean conversion of tqdm objects wrapping iterables without a length, such as generators. An explicit total determines truth by whether it is positive; otherwise use the iterable's truth value. A tqdm object with neither total nor iterable must raise TypeError. Preserve behavior with disable enabled and disabled. Work in the full supplied repository; only change Python implementation files under tqdm/, excluding tqdm/tests/. Do not change tests or configuration."
+    },
+    {
+      "id": "pysnooper-144",
+      "bug_id": "upstream issue #144 (BugsInPy PySnooper 2 derived; direct-parent revision)",
+      "repo": "cool-RR/PySnooper",
+      "license": "MIT (see LICENSE)",
+      "base": "81868cd0ba676035172a2ad493253c8c6ac9b4d4",
+      "fixed": "814abc34a098c1b98cb327105ac396f985d2413e",
+      "package": "pysnooper",
+      "test_file": "tests/test_pysnooper.py",
+      "target": "tests/test_pysnooper.py::test_custom_repr_single",
+      "regression": ["tests/test_pysnooper.py::test_custom_repr", "tests/test_pysnooper.py::test_string_io", "tests/test_pysnooper.py::test_repr_exception"],
+      "prompt": "Support a single (type-or-condition, repr-function) tuple as pysnooper.snoop's custom_repr argument, in addition to the existing sequence of such tuples. For example, custom_repr=(list, lambda value: 'a list') should customize lists. Preserve the existing multiple-rule behavior and exception handling. Work in the full supplied repository; only change Python implementation files under pysnooper/. Do not change tests or configuration."
+    }
+  ]
+}

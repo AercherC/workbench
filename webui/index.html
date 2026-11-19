@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=auto"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="description"
+      content="Workbench 网页界面，与工作区中的助手对话。"
+    />
+    <meta
+      name="theme-color"
+      content="#faf9f5"
+      data-theme-color-light="#faf9f5"
+      data-theme-color-dark="#262421"
+    />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Workbench" />
+    <link rel="icon" type="image/svg+xml" href="/brand/nanobot_mark.svg" />
+    <link rel="alternate icon" type="image/png" sizes="32x32" href="/brand/nanobot_favicon_32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/brand/nanobot_apple_touch.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <style>
+      html,
+      body,
+      #root {
+        height: 100%;
+      }
+
+      /* App-like feel on touch devices: no double-tap zoom on interactive
+         elements (system-level accessibility zoom still works), and no text
+         size inflation on orientation change. */
+      html {
+        -webkit-text-size-adjust: 100%;
+        touch-action: manipulation;
+      }
+
+      body {
+        margin: 0;
+        background: #faf9f5;
+        color: #262521;
+        font-family:
+          system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, "Noto Sans", "Noto Sans SC",
+          "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+          sans-serif;
+      }
+
+      html.dark body {
+        background: #262421;
+        color: #f5f0e7;
+      }
+
+      /* Work around iOS standalone's scroll-edge blur with a fixed color surface.
+         Keep this outside React's root for cold starts and route changes.
+         See docs/guides/ios-pwa-status-bar.md for the WebKit sampling contract. */
+      .pwa-status-bar-surface { display: none; }
+      @supports (-webkit-touch-callout: none) and (background-clip: text) {
+        @media (display-mode: standalone) {
+          .pwa-status-bar-surface {
+            display: block;
+            position: fixed;
+            inset: 0 0 auto;
+            height: 11px; /* Must exceed WebKit's 10px thin-border threshold. */
+            z-index: 100;
+            pointer-events: none;
+            background-color: inherit;
+            -webkit-background-clip: text;
+            background-clip: text; /* Empty text paints nothing over the controls. */
+          }
+        }
+      }
+
+    </style>
+    <!--startup-style-->
+    <script>
+      (function () {
+        try {
+          var stored = null;
+          try {
+            stored = localStorage.getItem("nanobot-webui.theme");
+          } catch {}
+          var dark =
+            stored === "dark" ||
+            (stored !== "light" &&
+              window.matchMedia &&
+              window.matchMedia("(prefers-color-scheme: dark)").matches);
+          if (dark) document.documentElement.classList.add("dark");
+          var themeColor = document.querySelector('meta[name="theme-color"]');
+          if (themeColor) {
+            var color = themeColor.getAttribute(
+              dark ? "data-theme-color-dark" : "data-theme-color-light"
+            );
+            if (color) themeColor.setAttribute("content", color);
+          }
+        } catch {}
+      })();
+    </script>
+    <title>Workbench</title>
+  </head>
+  <body class="bg-background text-foreground antialiased">
+    <div class="pwa-status-bar-surface" aria-hidden="true"></div>
+    <div id="root"><!--startup-shell--></div>
+    <!--startup-script-->
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

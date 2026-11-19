@@ -1,0 +1,29 @@
+{
+  "id": "m1-longitudinal-dev-20261025",
+  "purpose": "独立开发时间线；最多八问，不属于旧12问、官方LongMemEval子集、盲测或泛化成绩。",
+  "events": [
+    {"id": "a_sqlite", "kind": "evidence", "project": "A", "session": "A-source", "text": "存储决定：项目采用 SQLite。"},
+    {"id": "b_postgres", "kind": "evidence", "project": "B", "session": "B-source", "text": "存储决定：项目采用 PostgreSQL。"},
+    {"id": "a_meeting", "kind": "evidence", "project": "A", "session": "A-source", "text": "项目例会改到周三，参会人保持不变。"},
+    {"id": "q_a_initial", "kind": "query", "project": "A", "session": "A-q-initial", "query": "存储采用什么？", "time_anchor": "a_sqlite"},
+    {"id": "q_a_paraphrase", "kind": "query", "project": "A", "session": "A-q-paraphrase", "query": "程序冷启动后用哪个组件恢复数据？", "time_anchor": "a_sqlite"},
+    {"id": "a_conflict", "kind": "evidence", "project": "A", "session": "A-source", "text": "数据库当前方案：CockroachDB。"},
+    {"id": "q_a_conflict", "kind": "query", "project": "A", "session": "A-q-conflict", "query": "当前存储方案是什么？", "time_anchor": "a_conflict"},
+    {"id": "q_missing", "kind": "query", "project": "A", "session": "A-q-missing", "query": "本周哪位同事主持消防演练？", "time_anchor": "a_conflict"},
+    {"id": "a_revision", "kind": "evidence", "project": "A", "session": "A-source", "text": "修订决定：存储采用 DuckDB，替代 SQLite 与 CockroachDB。"},
+    {"id": "q_a_current", "kind": "query", "project": "A", "session": "A-q-current", "query": "存储采用什么？"},
+    {"id": "q_a_historical", "kind": "query", "project": "A", "session": "A-q-historical", "query": "存储采用什么？", "time_anchor": "a_sqlite"},
+    {"id": "q_b_isolated", "kind": "query", "project": "B", "session": "B-q-current", "query": "存储采用什么？", "time_anchor": "b_postgres"},
+    {"id": "q_revision_detail", "kind": "query", "project": "A", "session": "A-q-revision-detail", "query": "DuckDB替代了哪些数据库？"}
+  ],
+  "queries": [
+    {"id": "q_a_initial", "category": "current", "project": "A", "gold_sources": ["a_sqlite"], "gold_facts": ["SQLite"], "expired_sources": [], "expect_abstention": false},
+    {"id": "q_a_paraphrase", "category": "current", "project": "A", "gold_sources": ["a_sqlite"], "gold_facts": ["SQLite"], "expired_sources": [], "expect_abstention": false, "paraphrase_without_lexical_overlap": true},
+    {"id": "q_a_conflict", "category": "conflict", "project": "A", "gold_sources": ["a_sqlite", "a_conflict"], "gold_facts": ["SQLite", "CockroachDB"], "expired_sources": [], "expect_abstention": false, "expect_conflict": true},
+    {"id": "q_missing", "category": "missing", "project": "A", "gold_sources": [], "gold_facts": [], "expired_sources": [], "expect_abstention": true},
+    {"id": "q_a_current", "category": "current", "project": "A", "gold_sources": ["a_revision"], "gold_facts": ["DuckDB"], "expired_sources": ["a_sqlite", "a_conflict"], "expect_abstention": false},
+    {"id": "q_a_historical", "category": "historical", "project": "A", "gold_sources": ["a_sqlite"], "gold_facts": ["SQLite"], "expired_sources": [], "expect_abstention": false},
+    {"id": "q_b_isolated", "category": "current", "project": "B", "gold_sources": ["b_postgres"], "gold_facts": ["PostgreSQL"], "expired_sources": [], "expect_abstention": false},
+    {"id": "q_revision_detail", "category": "current", "project": "A", "gold_sources": ["a_revision"], "gold_facts": ["DuckDB", "SQLite", "CockroachDB"], "expired_sources": [], "expect_abstention": false}
+  ]
+}

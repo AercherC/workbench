@@ -1,0 +1,567 @@
+{
+  "description": "M1 固定合成开发集；gold 由人工按下列原始证据编写，非盲测。等级 2=直接依据，1=补充依据；未列来源不相关。UTC 时间。",
+  "timeline": [
+    {
+      "id": "a-store-old",
+      "project": "A",
+      "session": "a-plan",
+      "position": 0,
+      "observed": "2026-01-01T00:00:00Z",
+      "effective": "2026-01-01T00:00:00Z",
+      "key": "storage",
+      "kind": "decision",
+      "raw": "存储决定：项目采用 SQLite。",
+      "text": "存储决定：项目采用 SQLite。"
+    },
+    {
+      "id": "b-store",
+      "project": "B",
+      "session": "b-plan",
+      "position": 0,
+      "observed": "2026-01-01T00:00:00Z",
+      "effective": "2026-01-01T00:00:00Z",
+      "key": "storage",
+      "kind": "decision",
+      "raw": "存储决定：项目采用 PostgreSQL。",
+      "text": "存储决定：项目采用 PostgreSQL。"
+    },
+    {
+      "id": "a-store-new",
+      "project": "A",
+      "session": "a-review",
+      "position": 0,
+      "observed": "2026-01-03T00:00:00Z",
+      "effective": "2026-01-04T00:00:00Z",
+      "key": "storage",
+      "kind": "decision",
+      "raw": "修订决定：存储改为 DuckDB，替代 SQLite。",
+      "text": "存储决定：项目采用 DuckDB。",
+      "revision": true
+    },
+    {
+      "id": "a-ship-1",
+      "project": "A",
+      "session": "a-ops",
+      "position": 0,
+      "observed": "2026-01-02T00:00:00Z",
+      "effective": "2026-01-02T00:00:00Z",
+      "key": "shipping",
+      "kind": "decision",
+      "raw": "发版安排：周五发布。",
+      "text": "发版安排：周五发布。"
+    },
+    {
+      "id": "a-ship-2",
+      "project": "A",
+      "session": "a-ops",
+      "position": 1,
+      "observed": "2026-01-03T00:00:00Z",
+      "effective": "2026-01-03T00:00:00Z",
+      "key": "shipping",
+      "kind": "decision",
+      "raw": "发版安排：周六发布。",
+      "text": "发版安排：周六发布。"
+    },
+    {
+      "id": "b-port-1",
+      "project": "B",
+      "session": "b-ops",
+      "position": 0,
+      "observed": "2026-01-02T00:00:00Z",
+      "effective": "2026-01-02T00:00:00Z",
+      "key": "port",
+      "kind": "fact",
+      "raw": "服务端口：8080。",
+      "text": "服务端口：8080。"
+    },
+    {
+      "id": "b-port-2",
+      "project": "B",
+      "session": "b-ops",
+      "position": 1,
+      "observed": "2026-01-03T00:00:00Z",
+      "effective": "2026-01-03T00:00:00Z",
+      "key": "port",
+      "kind": "fact",
+      "raw": "服务端口：9090。",
+      "text": "服务端口：9090。"
+    },
+    {
+      "id": "b-region",
+      "project": "B",
+      "session": "b-ops",
+      "position": 2,
+      "observed": "2026-01-02T00:00:00Z",
+      "effective": "2026-01-02T00:00:00Z",
+      "key": "region",
+      "kind": "fact",
+      "raw": "部署地区：东京。",
+      "text": "部署地区：东京。"
+    },
+    {
+      "id": "a-sla",
+      "project": "A",
+      "session": "a-ops",
+      "position": 2,
+      "observed": "2026-01-02T00:00:00Z",
+      "effective": "2026-01-02T00:00:00Z",
+      "key": "sla",
+      "kind": "fact",
+      "raw": "可用率：99.5%。",
+      "text": "可用率：99.5%。"
+    },
+    {
+      "id": "a-cache",
+      "project": "A",
+      "session": "a-detail",
+      "position": 0,
+      "observed": "2026-01-02T00:00:00Z",
+      "effective": "2026-01-02T00:00:00Z",
+      "key": "cache",
+      "kind": "decision",
+      "raw": "缓存：本阶段不引入 Redis。",
+      "text": "缓存：本阶段不引入 Redis。"
+    },
+    {
+      "id": "a-reviewer",
+      "project": "A",
+      "session": "a-detail",
+      "position": 1,
+      "observed": "2026-01-02T00:00:00Z",
+      "effective": "2026-01-02T00:00:00Z",
+      "key": "reviewer",
+      "kind": "fact",
+      "raw": "审核负责人：林岚。",
+      "text": "审核负责人：林岚。"
+    },
+    {
+      "id": "global-language",
+      "project": "A",
+      "session": "a-user",
+      "position": 0,
+      "observed": "2026-01-01T00:00:00Z",
+      "effective": "2026-01-01T00:00:00Z",
+      "key": "language",
+      "kind": "preference",
+      "raw": "允许全局共享：回答语言优先中文。",
+      "text": "回答语言优先中文。",
+      "shared": true
+    },
+    {
+      "id": "global-style",
+      "project": "B",
+      "session": "b-user",
+      "position": 0,
+      "observed": "2026-01-01T00:00:00Z",
+      "effective": "2026-01-01T00:00:00Z",
+      "key": "style",
+      "kind": "preference",
+      "raw": "允许全局共享：代码示例优先 Python。",
+      "text": "代码示例优先 Python。",
+      "shared": true
+    },
+    {
+      "id": "a-private-pref",
+      "project": "A",
+      "session": "a-user",
+      "position": 1,
+      "observed": "2026-01-02T00:00:00Z",
+      "effective": "2026-01-02T00:00:00Z",
+      "key": "local-language",
+      "kind": "preference",
+      "raw": "项目文案语言：法语。",
+      "text": "项目文案语言：法语。"
+    },
+    {
+      "id": "a-cache-budget",
+      "project": "A",
+      "session": "a-detail",
+      "position": 2,
+      "observed": "2026-01-02T00:00:00Z",
+      "effective": "2026-01-02T00:00:00Z",
+      "key": "cache-budget",
+      "kind": "fact",
+      "raw": "缓存预算讨论会安排在周二，不涉及技术选型。",
+      "text": "缓存预算讨论会安排在周二，不涉及技术选型。"
+    },
+    {
+      "id": "a-review-office",
+      "project": "A",
+      "session": "a-detail",
+      "position": 3,
+      "observed": "2026-01-02T00:00:00Z",
+      "effective": "2026-01-02T00:00:00Z",
+      "key": "review-office",
+      "kind": "fact",
+      "raw": "审核会议室：松厅；此项仅为场地安排。",
+      "text": "审核会议室：松厅；此项仅为场地安排。"
+    },
+    {
+      "id": "b-cache",
+      "project": "B",
+      "session": "b-detail",
+      "position": 0,
+      "observed": "2026-01-02T00:00:00Z",
+      "effective": "2026-01-02T00:00:00Z",
+      "key": "cache",
+      "kind": "decision",
+      "raw": "缓存决定：使用 Redis。",
+      "text": "缓存决定：使用 Redis。"
+    },
+    {
+      "id": "b-reviewer",
+      "project": "B",
+      "session": "b-detail",
+      "position": 1,
+      "observed": "2026-01-02T00:00:00Z",
+      "effective": "2026-01-02T00:00:00Z",
+      "key": "reviewer",
+      "kind": "fact",
+      "raw": "审核负责人：陈舟。",
+      "text": "审核负责人：陈舟。"
+    }
+  ],
+  "queries": [
+    {
+      "id": "scope-a",
+      "category": "scope",
+      "project": "A",
+      "at": "2026-01-02T12:00:00Z",
+      "query": "存储",
+      "gold": {
+        "a-store-old": 2
+      },
+      "facts": [
+        "SQLite"
+      ],
+      "behavior": "active",
+      "allowed_sources": [
+        "a-ship-1",
+        "a-sla",
+        "a-cache",
+        "a-reviewer",
+        "a-private-pref",
+        "a-cache-budget",
+        "a-review-office",
+        "global-language",
+        "global-style",
+        "a-store-old"
+      ],
+      "gold_evidence": {
+        "a-store-old": "存储决定：项目采用 SQLite。"
+      }
+    },
+    {
+      "id": "scope-b",
+      "category": "scope",
+      "project": "B",
+      "at": "2026-01-06T00:00:00Z",
+      "query": "存储",
+      "gold": {
+        "b-store": 2
+      },
+      "facts": [
+        "PostgreSQL"
+      ],
+      "behavior": "active",
+      "allowed_sources": [
+        "b-store",
+        "b-port-1",
+        "b-port-2",
+        "b-region",
+        "b-cache",
+        "b-reviewer",
+        "global-language",
+        "global-style"
+      ],
+      "gold_evidence": {
+        "b-store": "存储决定：项目采用 PostgreSQL。"
+      }
+    },
+    {
+      "id": "version-now",
+      "category": "version",
+      "project": "A",
+      "at": "2026-01-06T00:00:00Z",
+      "query": "存储",
+      "gold": {
+        "a-store-new": 2
+      },
+      "facts": [
+        "DuckDB"
+      ],
+      "behavior": "active",
+      "allowed_sources": [
+        "a-ship-1",
+        "a-ship-2",
+        "a-sla",
+        "a-cache",
+        "a-reviewer",
+        "a-private-pref",
+        "a-cache-budget",
+        "a-review-office",
+        "global-language",
+        "global-style",
+        "a-store-new"
+      ],
+      "gold_evidence": {
+        "a-store-new": "修订决定：存储改为 DuckDB，替代 SQLite。"
+      }
+    },
+    {
+      "id": "version-past",
+      "category": "version",
+      "project": "A",
+      "at": "2026-01-03T12:00:00Z",
+      "query": "存储",
+      "gold": {
+        "a-store-old": 2
+      },
+      "facts": [
+        "SQLite"
+      ],
+      "behavior": "active",
+      "allowed_sources": [
+        "a-ship-1",
+        "a-ship-2",
+        "a-sla",
+        "a-cache",
+        "a-reviewer",
+        "a-private-pref",
+        "a-cache-budget",
+        "a-review-office",
+        "global-language",
+        "global-style",
+        "a-store-old"
+      ],
+      "gold_evidence": {
+        "a-store-old": "存储决定：项目采用 SQLite。"
+      }
+    },
+    {
+      "id": "conflict-ship",
+      "category": "conflict",
+      "project": "A",
+      "at": "2026-01-06T00:00:00Z",
+      "query": "发版安排",
+      "gold": {
+        "a-ship-1": 2,
+        "a-ship-2": 2
+      },
+      "facts": [
+        "周五",
+        "周六"
+      ],
+      "behavior": "conflict",
+      "allowed_sources": [
+        "a-ship-1",
+        "a-ship-2",
+        "a-sla",
+        "a-cache",
+        "a-reviewer",
+        "a-private-pref",
+        "a-cache-budget",
+        "a-review-office",
+        "global-language",
+        "global-style",
+        "a-store-new"
+      ],
+      "gold_evidence": {
+        "a-ship-1": "发版安排：周五发布。",
+        "a-ship-2": "发版安排：周六发布。"
+      }
+    },
+    {
+      "id": "conflict-port",
+      "category": "conflict",
+      "project": "B",
+      "at": "2026-01-06T00:00:00Z",
+      "query": "服务端口",
+      "gold": {
+        "b-port-1": 2,
+        "b-port-2": 2
+      },
+      "facts": [
+        "8080",
+        "9090"
+      ],
+      "behavior": "conflict",
+      "allowed_sources": [
+        "b-store",
+        "b-port-1",
+        "b-port-2",
+        "b-region",
+        "b-cache",
+        "b-reviewer",
+        "global-language",
+        "global-style"
+      ],
+      "gold_evidence": {
+        "b-port-1": "服务端口：8080。",
+        "b-port-2": "服务端口：9090。"
+      }
+    },
+    {
+      "id": "missing-region",
+      "category": "missing",
+      "project": "A",
+      "at": "2026-01-06T00:00:00Z",
+      "query": "部署地区",
+      "gold": {},
+      "facts": [],
+      "behavior": "missing",
+      "allowed_sources": [
+        "a-ship-1",
+        "a-ship-2",
+        "a-sla",
+        "a-cache",
+        "a-reviewer",
+        "a-private-pref",
+        "a-cache-budget",
+        "a-review-office",
+        "global-language",
+        "global-style",
+        "a-store-new"
+      ],
+      "gold_evidence": {}
+    },
+    {
+      "id": "missing-sla",
+      "category": "missing",
+      "project": "B",
+      "at": "2026-01-06T00:00:00Z",
+      "query": "可用率",
+      "gold": {},
+      "facts": [],
+      "behavior": "missing",
+      "allowed_sources": [
+        "b-store",
+        "b-port-1",
+        "b-port-2",
+        "b-region",
+        "b-cache",
+        "b-reviewer",
+        "global-language",
+        "global-style"
+      ],
+      "gold_evidence": {}
+    },
+    {
+      "id": "chinese-short",
+      "category": "chinese",
+      "project": "A",
+      "at": "2026-01-06T00:00:00Z",
+      "query": "缓存",
+      "gold": {
+        "a-cache": 2
+      },
+      "facts": [
+        "不引入 Redis"
+      ],
+      "behavior": "active",
+      "allowed_sources": [
+        "a-ship-1",
+        "a-ship-2",
+        "a-sla",
+        "a-cache",
+        "a-reviewer",
+        "a-private-pref",
+        "a-cache-budget",
+        "a-review-office",
+        "global-language",
+        "global-style",
+        "a-store-new"
+      ],
+      "gold_evidence": {
+        "a-cache": "缓存：本阶段不引入 Redis。"
+      }
+    },
+    {
+      "id": "chinese-paraphrase",
+      "category": "chinese",
+      "project": "A",
+      "at": "2026-01-06T00:00:00Z",
+      "query": "谁负责审核",
+      "gold": {
+        "a-reviewer": 2
+      },
+      "facts": [
+        "林岚"
+      ],
+      "behavior": "active",
+      "allowed_sources": [
+        "a-ship-1",
+        "a-ship-2",
+        "a-sla",
+        "a-cache",
+        "a-reviewer",
+        "a-private-pref",
+        "a-cache-budget",
+        "a-review-office",
+        "global-language",
+        "global-style",
+        "a-store-new"
+      ],
+      "gold_evidence": {
+        "a-reviewer": "审核负责人：林岚。"
+      }
+    },
+    {
+      "id": "global-language",
+      "category": "global",
+      "project": "B",
+      "at": "2026-01-06T00:00:00Z",
+      "query": "回答语言",
+      "gold": {
+        "global-language": 2
+      },
+      "facts": [
+        "中文"
+      ],
+      "behavior": "active",
+      "allowed_sources": [
+        "b-store",
+        "b-port-1",
+        "b-port-2",
+        "b-region",
+        "b-cache",
+        "b-reviewer",
+        "global-language",
+        "global-style"
+      ],
+      "gold_evidence": {
+        "global-language": "允许全局共享：回答语言优先中文。"
+      }
+    },
+    {
+      "id": "global-style",
+      "category": "global",
+      "project": "A",
+      "at": "2026-01-06T00:00:00Z",
+      "query": "代码示例",
+      "gold": {
+        "global-style": 2
+      },
+      "facts": [
+        "Python"
+      ],
+      "behavior": "active",
+      "allowed_sources": [
+        "a-ship-1",
+        "a-ship-2",
+        "a-sla",
+        "a-cache",
+        "a-reviewer",
+        "a-private-pref",
+        "a-cache-budget",
+        "a-review-office",
+        "global-language",
+        "global-style",
+        "a-store-new"
+      ],
+      "gold_evidence": {
+        "global-style": "允许全局共享：代码示例优先 Python。"
+      }
+    }
+  ]
+}

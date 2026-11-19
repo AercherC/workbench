@@ -1,8 +1,0 @@
-{
-  "case_id": "HC13",
-  "origin_type": "controlled-defect",
-  "source_provenance": "Copied from the frozen challenge H10 event projection task; renamed for HC-v2-dev authoring calibration.",
-  "benchmark_version": "HC-v2-dev-1",
-  "selection_basis": "Selected before dev calibration to cover state/lifecycle consistency and atomic batch failure; never selected by KamaClaude pass/fail.",
-  "clean_history": true
-}

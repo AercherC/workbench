@@ -1,2 +1,0 @@
-{"canonical_test_nonzero_runs": 0, "canonical_test_observations": [{"mutation_generation": 0, "returncode": null, "status": "unknown"}, {"mutation_generation": 1, "returncode": null, "status": "unknown"}], "canonical_test_pass_runs": 0, "canonical_test_runs": 2, "mutation_generation": 1, "pending_permissions": 0, "permission_requested_count": 0, "possible_early_stop": null, "read_after_write": true, "recovery_count": 1, "run_finished_seen": true, "steps": 7, "tool_call_count": 10, "tool_call_failed_count": 1}
-

@@ -1,8 +1,0 @@
-{
-  "case_id": "HC14",
-  "origin_type": "controlled-defect",
-  "source_provenance": "Copied from the frozen challenge H12 retry planner task; renamed for HC-v2-dev authoring calibration.",
-  "benchmark_version": "HC-v2-dev-1",
-  "selection_basis": "Selected before dev calibration to cover long-horizon diagnose-patch-verify; never selected by KamaClaude pass/fail.",
-  "clean_history": true
-}

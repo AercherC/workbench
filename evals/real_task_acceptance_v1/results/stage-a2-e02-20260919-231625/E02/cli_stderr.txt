@@ -1,7 +1,0 @@
-[tool] read_file ERROR  file not found: D:\code\kamaclaude\KamaClaude-main\KamaClaude-main\README.md
-[permission] denied  id=call_00_fJjxOgtIxAEsbhHUFcM04572 reason=explicit
-[tool] bash ERROR  Permission denied by user. You may not execute this command.
-[permission] denied  id=call_00_NwACBCE0O6HHKx1MsbGA1203 reason=explicit
-[tool] bash ERROR  Permission denied by user. You may not execute this command.
-[permission] denied  id=call_00_D9LC397yAwLcXXEY6Q381792 reason=explicit
-[tool] bash ERROR  Permission denied by user. You may not execute this command.

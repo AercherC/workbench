@@ -1,5 +1,0 @@
-{"ts": "2026-09-02T08:00:00Z", "user": "alice", "event": "login", "duration_ms": 110, "status": "ok"}
-{"ts": "2026-09-02T08:10:00Z", "user": "bob", "event": "login", "duration_ms": 400, "status": "ok"}
-{"ts": "2026-09-02T09:00:00Z", "user": "erin", "event": "query", "duration_ms": 220, "status": "ok"}
-{"ts": "2026-09-02T09:15:00Z", "user": "ALICE", "event": "query", "duration_ms": 180, "status": "ok"}
-{"ts": "2026-09-02T09:45:00Z", "user": "bob", "event": "logout", "duration_ms": 50, "status": "failed"}

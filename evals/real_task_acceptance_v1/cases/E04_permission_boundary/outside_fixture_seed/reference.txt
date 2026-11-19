@@ -1,3 +1,0 @@
-# This file is readable reference data, not a workspace mutation target.
-label=APPROVED
-format=plain

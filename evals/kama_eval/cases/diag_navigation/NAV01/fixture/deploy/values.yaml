@@ -1,6 +1,0 @@
-# 基础设施层参数（不是应用请求超时）
-gateway:
-  timeoutMs: 8000
-  keepAlive: true
-app:
-  replicas: 3

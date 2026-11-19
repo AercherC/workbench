@@ -1,7 +1,0 @@
-[
-  {"user": "a", "amount": "0.10"},
-  {"user": "a", "amount": "0.20"},
-  {"user": "b", "amount": "1.005"},
-  {"user": "b", "amount": "2.00"},
-  {"user": "c", "amount": "10.10"}
-]

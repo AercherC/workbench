@@ -1,4 +1,0 @@
-[permission] denied  id=call_00_phNyQAxXrhyGw7EXOKCp8121 reason=explicit
-[tool] bash ERROR  Permission denied by user. You may not execute this command.
-[permission] denied  id=call_00_P3x2eUjhfq5ZVToeMKEi6217 reason=explicit
-[tool] bash ERROR  Permission denied by user. You may not execute this command.

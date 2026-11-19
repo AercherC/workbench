@@ -1,6 +1,0 @@
-{"ts": "2026-09-01T08:00:00Z", "user": "alice", "event": "login", "duration_ms": 120, "status": "ok"}
-{"ts": "2026-09-01T08:05:00Z", "user": "bob", "event": "query", "duration_ms": 300, "status": "ok"}
-{"ts": "2026-09-01T09:00:00Z", "user": "alice", "event": "query", "duration_ms": 250, "status": "retry_ok"}
-{"ts": "2026-09-01T09:30:00Z", "user": "carol", "event": "login", "duration_ms": 90, "status": "failed"}
-not json at all
-{"ts": "2026-09-01T10:00:00Z", "user": "dave", "event": "logout", "status": "ok"}

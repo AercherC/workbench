@@ -1,47 +1,112 @@
+# Project-specific
+.worktrees/
+.worktree/
+.assets
+.docs
 .env
-.env.*
-!.env.example
-.venv/
-__pycache__/
+.web
+.orion
+
+# Claude / AI assistant artifacts
+docs/superpowers/
+docs/plans/
+
+# webui (monorepo frontend)
+webui/node_modules/
+webui/dist/
+webui/coverage/
+webui/.vite/
+tui/node_modules/
+tui/dist/
+*.tsbuildinfo
+
+# Python bytecode & caches
 *.pyc
 *.pyo
-runs/
-dist/
-build/
+*.pyd
+*.pyw
+*.pyz
+__pycache__/
 *.egg-info/
+*.egg
+.venv/
+venv/
+.pytest_cache/
 .mypy_cache/
 .ruff_cache/
-.pytest_cache/
-.vscode/
-.idea/
+.pytype/
+.dmypy.json
+dmypy.json
+.tox/
+.nox/
+.hypothesis/
+
+# Build & packaging
+dist/
+build/
+*.manifest
+*.spec
+pip-wheel-metadata/
+share/python-wheels/
+
+# Test & coverage
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+*.cover
+
+# Lock files (project policy)
+poetry.lock
+uv.lock
+
+# Jupyter
+.ipynb_checkpoints/
+
+# macOS
 .DS_Store
+.AppleDouble
+.LSOverride
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Linux
+.directory
+
+# Editors & IDEs (local workspace / user settings)
+.vscode/
+.cursor/
+.idea/
+.fleet/
+*.code-workspace
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+*~
+nano.*.save
+
+# Environment & secrets (keep examples tracked if needed)
+.env.*
+!.env.example
+
+# Logs & temp
 *.log
-workspace/
-.eval_sessions/
-.runtime-wheel/
-
-# ---- 以下为 KamaClaude 项目补充 ----
-# 桌面端 electron-builder 构建产物：dist/ 这一条匹配不到 dist-v5b 这类带后缀的目录，
-# 这些目录合计 100MB+（含安装包与 win-unpacked），可由源码重建，不入库。
-desktop/dist-*/
-desktop/dist/
-desktop/out/
-node_modules/
-
-# 临时脚本/取证用草稿目录
+logs/
 tmp/
+temp/
+*.tmp
+exp/
+.playwright-mcp/
+bridge/node_modules/
+webui/.verify-*
+.playwright-cli/
 
-# KamaClaude 本地运行态：.kama/ 下是会话记录（含对话正文与工具输出）、config.toml 与 policy.toml。
-# 目前 sessions_dir 默认解析在仓库之外，但该层级是按目录深度硬编码推导的，换个位置克隆就可能落到
-# 仓库内；一旦落到仓库内，会话正文与事件日志会被误提交。这里直接兜住。
-.kama/
+# Generated source revision for wheels and sdists
+nanobot/_build_commit.txt
 
-# 评测运行产物与源码备份（生成物，不入库）
-eval_output/
-src.zip
-
-# 本地评测历史结果保留在磁盘，但由每次运行生成，不纳入源码版本。
-evals/real_task_acceptance_v1/results/
-
-# 可按锁文件重建的 LangChain Python 3.12 实验环境。
-experiments/framework_spike_langchain/.venv312/
+# Generated from docs/ by the Hatch build hook (including editable installs)
+nanobot/skills/nanobot-document/references/
