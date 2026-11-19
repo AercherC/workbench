@@ -47,7 +47,7 @@ from nanobot.cli.agent import agent  # noqa: E402
 from nanobot.cli.gateway import create_gateway_app  # noqa: E402
 from nanobot.cli.gateway_runtime import _run_gateway  # noqa: E402
 from nanobot.cli.log_control import _set_nanobot_logs  # noqa: E402
-from nanobot.cli.process_identity import set_cli_process_identity  # noqa: E402
+from nanobot.cli.process_identity import cli_program_name, set_cli_process_identity  # noqa: E402
 from nanobot.cli.provider import provider_app  # noqa: E402
 from nanobot.cli.runtime_config import (  # noqa: E402
     _load_inspection_config,
@@ -87,11 +87,8 @@ app = typer.Typer(
     cls=_DesktopAwareGroup,
     name="nanobot",
     context_settings={"help_option_names": ["-h", "--help"]},
-    help=f"{__logo__} nanobot - Personal AI Assistant",
-    epilog=(
-        "Run `nanobot` without a subcommand to start the terminal agent. "
-        "Use `nanobot agent --help` for agent options."
-    ),
+    help=f"{__logo__} Local Agent Workspace",
+    epilog="Run without a subcommand to start the terminal agent. Use `agent --help` for agent options.",
     invoke_without_command=True,
     no_args_is_help=False,
 )
@@ -106,7 +103,7 @@ app.add_typer(remote_app, name="remote")
 
 def version_callback(value: bool):
     if value:
-        console.print(f"{__logo__} nanobot v{__version__}")
+        console.print(f"{__logo__} {cli_program_name()} v{__version__}")
         raise typer.Exit()
 
 
@@ -121,7 +118,7 @@ def main(
         None, "--version", "-v", callback=version_callback, is_eager=True
     ),
 ):
-    """nanobot - Personal AI Assistant."""
+    """启动本地 Agent 工作台。"""
     if home is not None:
         from nanobot.config.home import get_selected_home_path, set_home_path
 
@@ -143,7 +140,7 @@ def main(
     if command is None:
         from nanobot.cli.entry import _run_agent
 
-        _run_agent([], prog_name="nanobot")
+        _run_agent([], prog_name=cli_program_name())
 
 
 # ============================================================================

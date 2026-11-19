@@ -198,7 +198,7 @@ sequenceDiagram
 
 **观测。** Runner hook 记录逻辑工具调用，并区分 success、failure、denied、cancelled、unknown；同轮相同 ID 去重，内部传输重试保留在同一个逻辑调用。候选验证与批准应用由 Host 记录各自的结果。可选 Langfuse 出口投影有限字段并复用 Provider generation 记录。本地任务 ID 关联阶段，平台确认需要读回业务关联的观察与分数。见 [任务观测](../nanobot/tasks/observation.py)、[Langfuse 实测](../learning/EVALUATION.md#如何用-langfuse-做评测)。
 
-**发布与更新。** WebUI 生产资源可打入 Python wheel，TUI 有独立客户端构建与启动路径。当前 Workbench 从源码重建并保留已保存更新任务的查看与恢复入口。支持在线发布源的完整更新协议进一步绑定精确产物与安装环境，将准备、审批、包变更和重启验证拆成可恢复阶段。当前本地版不广播在线计划与通道能力。见 [README 架构](../README.md#architecture)、[TUI 开发](../tui/README.md)、[当前更新方式](updating.md)、[通用更新协议](update-protocol.md)。
+**发布与更新。** WebUI 生产资源可打入 Python wheel，TUI 有独立客户端构建与启动路径。当前 Workbench 从源码重建并保留已保存更新任务的查看与恢复入口。支持在线发布源的完整更新协议进一步绑定精确产物与安装环境，将准备、审批、包变更和重启验证拆成可恢复阶段。当前本地版不广播在线计划与通道能力。见 [架构说明](architecture.md)、[TUI 开发](../tui/README.md)、[当前更新方式](updating.md)、[通用更新协议](update-protocol.md)。
 
 ### 11. 配置、附件与程序化入口
 

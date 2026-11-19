@@ -11,6 +11,13 @@ from typing import Final
 _ROLES: Final = {"agent", "gateway", "webui"}
 
 
+def cli_program_name() -> str:
+    """识别 Workbench 的安装命令或模块入口，旧入口沿用原有命令名。"""
+    launcher = Path(sys.argv[0])
+    is_module = launcher.name == "__main__.py" and launcher.parent.name == "workbench"
+    return "workbench" if is_module or launcher.stem.lower() == "workbench" else "nanobot"
+
+
 def _set_process_title(title: str) -> None:
     if sys.platform == "linux":
         os.environ.setdefault("SPT_NOENV", "1")
@@ -20,13 +27,14 @@ def _set_process_title(title: str) -> None:
 
 
 def set_cli_process_identity(args: list[str]) -> None:
-    """Name this CLI process after the nanobot role it is running."""
+    """按入口名称和运行角色设置 POSIX 进程名。"""
     if os.name == "nt":
         # Windows process managers use the console launcher's executable name,
         # which packaging already generates as ``nanobot.exe``.
         return
     role = args[0] if args and args[0] in _ROLES else None
-    _set_process_title(f"nanobot-{role}" if role else "nanobot")
+    name = cli_program_name()
+    _set_process_title(f"{name}-{role}" if role else name)
 
 
 def named_executable(executable: str, *, name: str, directory: Path) -> str:

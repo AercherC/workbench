@@ -17,6 +17,7 @@ from rich.console import Console
 from rich.markup import escape
 from rich.text import Text
 
+from nanobot.cli.process_identity import cli_program_name
 from nanobot.cli.runtime_config import (
     _load_config_for_cli,
     _print_model_setup_steps,
@@ -202,7 +203,7 @@ def _confirm_webui_action(message: str, *, yes: bool) -> None:
     if not _cli_can_prompt():
         console.print(
             "[red]Error: WebUI setup needs confirmation. Re-run with --yes or use "
-            "`nanobot onboard --wizard`.[/red]"
+            f"`{cli_program_name()} onboard --wizard`.[/red]"
         )
         raise typer.Exit(1)
     if not typer.confirm(message, default=True):
@@ -290,7 +291,7 @@ def _validate_gateway_startup(config: Config) -> str | None:
     try:
         webui_config = _webui_config_dict(config)
     except ValidationError as exc:
-        retry_command = f'nanobot gateway --config "{config_path}"'
+        retry_command = f'{cli_program_name()} gateway --config "{config_path}"'
         _print_runtime_config_validation_error(
             exc,
             config_path=config_path,
@@ -736,10 +737,10 @@ def _gateway_instance_command(
     config_path: Path,
     workspace: str | None,
 ) -> str:
-    """Return a copyable gateway command for the same config/workspace instance."""
+    """生成与当前入口和实例匹配的 Gateway 管理命令。"""
     import shlex
 
-    parts = ["nanobot", "gateway", subcommand, "--config", str(config_path)]
+    parts = [cli_program_name(), "gateway", subcommand, "--config", str(config_path)]
     if workspace:
         workspace_path = str(Path(workspace).expanduser().resolve(strict=False))
         parts.extend(["--workspace", workspace_path])

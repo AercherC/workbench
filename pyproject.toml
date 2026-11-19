@@ -115,6 +115,7 @@ dev = [
 ]
 
 [project.scripts]
+workbench = "workbench.__main__:main"
 nanobot = "nanobot.cli.entry:main"
 nanobot-desktop-tui = "nanobot.cli.desktop_tui:main"
 
@@ -135,6 +136,7 @@ allow-direct-references = true
 
 [tool.hatch.build]
 include = [
+    "workbench/**/*.py",
     "nanobot/**/*.py",
     "nanobot/cli/assets/*.png",
     "nanobot/update_contract.json",
@@ -153,7 +155,7 @@ artifacts = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["nanobot"]
+packages = ["nanobot", "workbench"]
 exclude = ["nanobot/channels/*/tests/**"]
 
 [tool.hatch.build.targets.wheel.sources]
@@ -162,6 +164,7 @@ exclude = ["nanobot/channels/*/tests/**"]
 [tool.hatch.build.targets.sdist]
 include = [
     "docs/**/*.md",
+    "workbench/",
     "nanobot/",
     "nanobot/web/dist/",
     "hatch_build.py",

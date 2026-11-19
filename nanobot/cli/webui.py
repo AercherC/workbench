@@ -11,6 +11,7 @@ from rich.console import Console
 
 from nanobot.cli import terminal as cli_terminal
 from nanobot.cli.dock import dock_icon, request_gateway_icon
+from nanobot.cli.process_identity import cli_program_name
 from nanobot.cli.runtime_config import (
     _print_config_error,
     _print_runtime_config_validation_error,
@@ -81,7 +82,7 @@ def webui(
     background: bool = typer.Option(
         False,
         "--background",
-        help="Deprecated; use `nanobot gateway --background`",
+        help="Deprecated; use the gateway command with --background",
     ),
     dev: bool = typer.Option(
         False,
@@ -116,26 +117,27 @@ def webui(
 
     cli_terminal._ensure_interactive_tty_mode()
     config_path = _resolve_webui_config_path(config)
+    program = cli_program_name()
     if background:
         import shlex
 
-        command = ["nanobot", "gateway", "--background", "--config", str(config_path)]
+        command = [program, "gateway", "--background", "--config", str(config_path)]
         if workspace:
             command.extend(
                 ["--workspace", str(Path(workspace).expanduser().resolve(strict=False))]
             )
         console.print(
-            "[red]`nanobot webui --background` no longer owns gateway lifecycle.[/red]"
+            f"[red]`{program} webui --background` no longer owns gateway lifecycle.[/red]"
         )
         console.print("Start the persistent gateway explicitly, then open the WebUI:")
         console.print("  [cyan]" + " ".join(shlex.quote(part) for part in command) + "[/cyan]")
         console.print(
-            "  [cyan]nanobot webui --config " + shlex.quote(str(config_path)) + "[/cyan]"
+            f"  [cyan]{program} webui --config " + shlex.quote(str(config_path)) + "[/cyan]"
         )
         raise typer.Exit(1)
     created_config = not config_path.exists()
     if created_config:
-        _confirm_webui_action("Set up nanobot and open WebUI on this device?", yes=yes)
+        _confirm_webui_action(f"Set up {program} and open WebUI on this device?", yes=yes)
 
     setup_config = _load_webui_setup_config(config_path)
     if workspace:
@@ -171,7 +173,7 @@ def webui(
         _warn_webui_bind_scope(resolved_webui_config)
         webui_url = _webui_browser_url(resolved_webui_config)
     except ValidationError as exc:
-        retry_command = f'nanobot webui --config "{config_path}"'
+        retry_command = f'{program} webui --config "{config_path}"'
         _print_runtime_config_validation_error(
             exc,
             config_path=config_path,

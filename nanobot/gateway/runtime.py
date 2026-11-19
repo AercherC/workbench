@@ -133,11 +133,13 @@ class GatewayAlreadyRunningError(RuntimeError):
 
 
 def build_gateway_command(python_executable: str, options: GatewayStartOptions) -> list[str]:
-    """Build a foreground gateway command for process supervisors."""
+    """用发起进程的模块入口启动 Gateway，沿用该入口的安装环境。"""
+    from nanobot.cli.process_identity import cli_program_name
+
     command = [
         python_executable,
         "-m",
-        "nanobot",
+        cli_program_name(),
     ]
     if options.home is not None:
         command.extend(["--home", options.home])

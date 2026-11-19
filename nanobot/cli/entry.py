@@ -6,7 +6,7 @@ import os
 import sys
 from contextlib import suppress
 
-from nanobot.cli.process_identity import set_cli_process_identity
+from nanobot.cli.process_identity import cli_program_name, set_cli_process_identity
 from nanobot.installation_lock import InstallationBusyError, installation_access
 
 _ROOT_OPTIONS = frozenset(
@@ -116,10 +116,11 @@ def _dispatch() -> None:
 
     configure_background_output_from_env()
     raw_args = sys.argv[1:]
+    program = cli_program_name()
     # Installed completion scripts call ``nanobot`` without positional arguments
     # and pass the request through this environment variable. Keep those requests
     # on the root command so subcommands remain discoverable.
-    shell_completion = bool(os.environ.get("_NANOBOT_COMPLETE"))
+    shell_completion = bool(os.environ.get(f"_{program.upper()}_COMPLETE"))
     agent_args = None if shell_completion else _agent_invocation_args(raw_args)
     dispatch_args = ["agent", *agent_args] if agent_args is not None else raw_args
     set_cli_process_identity(dispatch_args)
@@ -131,7 +132,7 @@ def _dispatch() -> None:
 
         update_app = typer.Typer(add_completion=False)
         update_app.command()(update)
-        typer.main.get_command(update_app).main(args=raw_args[1:], prog_name="nanobot update")
+        typer.main.get_command(update_app).main(args=raw_args[1:], prog_name=f"{program} update")
         return
     if not shell_completion and not raw_args:
         from nanobot.cli.desktop_target import dispatch_bare_desktop_target
@@ -145,10 +146,10 @@ def _dispatch() -> None:
     if agent_args is not None and (
         root_agent_alias or _native_tui_candidate(dispatch_args)
     ):
-        prog_name = "nanobot" if root_agent_alias else "nanobot agent"
+        prog_name = program if root_agent_alias else f"{program} agent"
         _run_agent(agent_args, prog_name=prog_name)
         return
 
     from nanobot.cli.commands import app
 
-    app()
+    app(prog_name=program)

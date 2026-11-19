@@ -1,34 +1,27 @@
 # Workbench
 
-Workbench 是基于 [nanobot](https://github.com/HKUDS/nanobot) 的本地 Agent 工作台，支持技术支持工单和可信 Git 仓库的代码修复。Agent 负责查证、起草或修改，用户在 WebUI 审核具体版本后批准写入。
+Workbench 是一个本地 Agent 工作台，提供模型对话、项目管理、工具调用和任务审批。
 
-![Workbench 界面](images/nanobot-workbench.png)
+![Workbench 本地运行截图](images/workbench-webui.jpg)
 
 ## 功能
 
-- **客服工单**　按请求 ID 查日志，在指定 GitHub 仓库查相似 Issue，生成可复核的草稿。用户确认已预览的最新版本后，系统才提交 Issue。
-- **仓库任务**　在任务副本生成修改，用固定命令独立验证。用户预览差异并批准后，系统核对原工作树版本再应用。验证进程使用当前用户权限，适用于可信本地项目。
-- **Agent 运行时**　Python Gateway 统一管理会话、模型和工具。WebUI 与终端客户端共用后端，可接入 MCP 和常用聊天渠道。
+- **对话与记忆**　多模型配置、流式对话、会话历史和长期记忆。
+- **工作区与工具**　项目工作区、文件操作、命令执行、MCP、技能和子 Agent。
+- **任务与审批**　执行计划、Git 候选独立验证、差异预览和人工审批。
+- **工单管理**　日志取证、GitHub Issue 检索、版本化草稿和发布审批。
+- **自动化与接入**　定时任务、本地触发、WebUI、终端和聊天渠道。
 
 ## 快速开始
 
-需要 Python 3.11+。创建并激活虚拟环境后，在项目根目录运行：
+需要 Python 3.11 或更新版本。在项目根目录的虚拟环境中运行以下命令。
 
 ```sh
-python -m pip install -e .
-python -m nanobot webui
+pip install -e .
+workbench webui
 ```
 
-首次运行时，启动器会使用 Bun 构建缺失的 WebUI 资源。在浏览器的「设置 → 模型」配置 Provider 和模型，发送一条消息即可检查连接。见[快速开始](docs/quick-start.md)和[模型配置](docs/providers.md)。
-
-<a id="architecture"></a>
-
-## 文档
-
-- [架构说明](docs/architecture.md)
-- [仓库任务与审批](learning/README.md)
-- [评测记录](learning/EVALUATION.md)
-- [项目架构与面试问答](docs/interview-architecture.zh-CN.md)
+首次启动时会使用 Bun 构建缺失的 WebUI 资源。打开浏览器后，在「设置 → 模型」配置模型。
 
 基于 [HKUDS/nanobot](https://github.com/HKUDS/nanobot) 开发，沿用 [MIT 许可证](LICENSE)。第三方组件见[版权声明](THIRD_PARTY_NOTICES.md)。
 
